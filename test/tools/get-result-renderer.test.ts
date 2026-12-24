@@ -3,6 +3,7 @@ import type { SubagentStatus } from "#src/lifecycle/subagent-state";
 import {
 	type GetResultDetails,
 	MAX_EXPANDED_LINES,
+  PRESERVED_EXPANDED_TAIL_LINES,
 	renderGetResultLines,
 } from "#src/tools/get-result-renderer";
 import type { Theme } from "#src/ui/display";
@@ -138,11 +139,33 @@ describe("renderGetResultLines", () => {
 			expect(lines).toEqual(["[dim:  one]", "[dim:  two]", "[dim:  three]"]);
 		});
 
-		it("caps the report body and adds one indicator line", () => {
+    it("caps the report body, preserves its head and tail, and adds one indicator line", () => {
 			const lines = renderGetResultLines(makeDetails(), longReport(200), true, theme);
 
+      const headLines = MAX_EXPANDED_LINES - PRESERVED_EXPANDED_TAIL_LINES;
 			expect(lines).toHaveLength(MAX_EXPANDED_LINES + 1);
-			expect(lines[MAX_EXPANDED_LINES - 1]).toBe(`[dim:  report line ${MAX_EXPANDED_LINES}]`);
+      expect(lines[headLines - 1]).toBe(`[dim:  report line ${headLines}]`);
+      expect(lines[MAX_EXPANDED_LINES - 1]).toBe("[dim:  report line 200]");
+    });
+
+    it("keeps final questions and updates visible when a verbose conversation overflows", () => {
+      const report = [
+        "Agent: agent-1",
+        ...Array.from({ length: 100 }, (_, index) => `conversation line ${index}`),
+        "Full transcript available at: /sessions/a.jsonl",
+        "Agent asked: Which config should I use?",
+        "Update: ready for your answer.",
+      ].join("\n");
+      const lines = renderGetResultLines(
+        makeDetails({ verbose: true, transcriptPath: "/sessions/a.jsonl" }),
+        report,
+        true,
+        theme,
+      );
+
+      expect(lines).toHaveLength(MAX_EXPANDED_LINES + 1);
+      expect(lines.join("\n")).toContain("Which config should I use?");
+      expect(lines.join("\n")).toContain("Update: ready for your answer.");
 		});
 
 		it("counts the dropped lines in the indicator", () => {

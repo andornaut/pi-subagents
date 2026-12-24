@@ -16,6 +16,8 @@ import { GLYPHS } from "#src/ui/glyphs";
 
 /** How many report lines the expanded view draws before it defers to the transcript. */
 export const MAX_EXPANDED_LINES = 50;
+/** How many final report lines stay visible so actionable addenda survive overflow. */
+export const PRESERVED_EXPANDED_TAIL_LINES = 15;
 
 /** How much of the result body the collapsed preview may carry into `details`. */
 export const PREVIEW_CHARS = 200;
@@ -82,14 +84,20 @@ function renderCollapsedSummary(details: GetResultDetails, theme: Theme): string
 	return lines;
 }
 
-/** The report text capped at MAX_EXPANDED_LINES, with an indicator when lines were dropped. */
+/** The report head and a bounded tail, capped at MAX_EXPANDED_LINES, with an overflow indicator. */
 function renderExpandedReport(
 	details: GetResultDetails,
 	reportText: string,
 	theme: Theme,
 ): string[] {
 	const reportLines = reportText.split("\n");
-	const shown = reportLines.slice(0, MAX_EXPANDED_LINES);
+  const overflows = reportLines.length > MAX_EXPANDED_LINES;
+  const shown = overflows
+    ? [
+        ...reportLines.slice(0, MAX_EXPANDED_LINES - PRESERVED_EXPANDED_TAIL_LINES),
+        ...reportLines.slice(-PRESERVED_EXPANDED_TAIL_LINES),
+      ]
+    : reportLines;
 	const lines = shown.map((line) => theme.fg("dim", `  ${line}`));
 	const dropped = reportLines.length - shown.length;
 	if (dropped > 0) lines.push(theme.fg("muted", `  ${renderOverflowNotice(details, dropped)}`));
