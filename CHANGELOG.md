@@ -20,7 +20,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Build
 
 - Make the extracted package standalone with a committed lockfile, frozen-install CI, packaged public-type consumer verification, and an isolated real-SDK project-policy check.
-- Rename the private package to `@andornaut/pi-subagents` and record exact upstream provenance in `NOTICE.md`.
+- Rename the npm-private package to `@andornaut/pi-subagents` and record exact upstream provenance in `NOTICE.md`.
+
+### Documentation
+
+- Make the source repository public while keeping the npm package private and unpublished, and register the project with the `pi-workspace` Coordination Kit.
 
 ## [27.0.0](https://github.com/gotgenes/pi-packages/compare/pi-subagents-v26.0.2...pi-subagents-v27.0.0) (2026-12-12)
 

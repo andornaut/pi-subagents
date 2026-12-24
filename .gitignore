@@ -54,6 +54,9 @@ vite.config.ts.timestamp-*
 # Linked worktrees
 /.worktrees/
 
+# Agent kit state
+/.*-kit/
+
 # Nix / devenv
 .devenv*
 .direnv
