@@ -6,7 +6,7 @@
  * `test/session/provider-inheritance.test.ts`, but those tests pass whether or
  * not the root calls it — only this file fails if the wiring is removed.
  */
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -67,12 +67,13 @@ import { createMockSession, createSubagentSessionStub, toSubagentSession } from 
 
 function makePi() {
   const tools = new Map<string, any>();
+  const commands = new Map<string, any>();
   const handlers = new Map<string, any[]>();
   return {
     pi: {
       registerMessageRenderer: vi.fn(),
       registerTool: vi.fn((tool: any) => tools.set(tool.name, tool)),
-      registerCommand: vi.fn(),
+      registerCommand: vi.fn((name: string, command: any) => commands.set(name, { name, ...command })),
       on: vi.fn((event: string, handler: any) => {
         const registered = handlers.get(event);
         if (registered) registered.push(handler);
@@ -85,6 +86,7 @@ function makePi() {
       getAllTools: vi.fn((): { name: string }[] => []),
     } as any,
     tools,
+    commands,
     handlers,
     /**
      * Invoke every handler registered for `event`, in registration order.
@@ -710,6 +712,89 @@ describe("composition root: project resource policy", () => {
 
     expect(description).toContain("project-only");
     expect(description).toContain("Project-only agent");
+  });
+});
+
+describe("composition root: session directory policy", () => {
+  let processDir: string;
+  let sessionDir: string;
+  let globalDir: string;
+  let originalAgentDir: string | undefined;
+
+  beforeEach(() => {
+    processDir = mkdtempSync(join(tmpdir(), "pi-root-process-a-"));
+    sessionDir = mkdtempSync(join(tmpdir(), "pi-root-session-b-"));
+    globalDir = mkdtempSync(join(tmpdir(), "pi-root-session-global-"));
+    for (const [dir, agent, marker] of [
+      [processDir, "process-only", "PROCESS-MARKER"],
+      [sessionDir, "session-only", "SESSION-MARKER"],
+    ] as const) {
+      mkdirSync(join(dir, ".pi", "agents"), { recursive: true });
+      writeFileSync(
+        join(dir, ".pi", "agents", `${agent}.md`),
+        `---\ndescription: ${marker}\n---\n\nProject prompt.`,
+      );
+    }
+    writeFileSync(join(processDir, ".pi", "subagents.json"), "not valid JSON {");
+    writeFileSync(join(sessionDir, ".pi", "subagents.json"), JSON.stringify({ maxConcurrent: 2 }));
+    writeFileSync(join(globalDir, "subagents.json"), JSON.stringify({ allowProjectResources: true }));
+    originalAgentDir = process.env.PI_CODING_AGENT_DIR;
+    process.env.PI_CODING_AGENT_DIR = globalDir;
+    vi.spyOn(process, "cwd").mockReturnValue(processDir);
+  });
+
+  afterEach(() => {
+    vi.mocked(process.cwd).mockRestore();
+    if (originalAgentDir === undefined) delete process.env.PI_CODING_AGENT_DIR;
+    else process.env.PI_CODING_AGENT_DIR = originalAgentDir;
+    rmSync(processDir, { recursive: true, force: true });
+    rmSync(sessionDir, { recursive: true, force: true });
+    rmSync(globalDir, { recursive: true, force: true });
+  });
+
+  async function startSession() {
+    const warnings: string[] = [];
+    const originalWarn = console.warn;
+    console.warn = (...args) => {
+      warnings.push(args.map(String).join(" "));
+    };
+    try {
+      const { pi, tools, commands, fire } = makePi();
+      subagentsExtension(pi);
+      const ctx = makeSessionStartCtx(makeParentRegistry().registry, makeRecordingUI());
+      ctx.cwd = sessionDir;
+      ctx.isProjectTrusted = vi.fn(() => true);
+      await fire("session_start", {}, ctx);
+      return { tools, commands, warnings };
+    } finally {
+      console.warn = originalWarn;
+    }
+  }
+
+  it("reads agents and settings from the trusted session directory, not process.cwd()", async () => {
+    const { tools, warnings } = await startSession();
+    const description = tools.get("subagent").description as string;
+
+    expect(description).toContain("SESSION-MARKER");
+    expect(description).not.toContain("PROCESS-MARKER");
+    expect(warnings.filter((warning) => warning.includes("[pi-subagents]"))).toEqual([]);
+  });
+
+  it("writes settings only into the trusted session directory", async () => {
+    const { commands, warnings } = await startSession();
+    const ui = {
+      select: vi.fn().mockResolvedValue("Max concurrency"),
+      input: vi.fn().mockResolvedValue("9"),
+      notify: vi.fn(),
+    };
+
+    await commands.get("subagents:settings").handler("", { ui });
+
+    expect(JSON.parse(readFileSync(join(sessionDir, ".pi", "subagents.json"), "utf-8"))).toEqual(
+      expect.objectContaining({ maxConcurrent: 9 }),
+    );
+    expect(readFileSync(join(processDir, ".pi", "subagents.json"), "utf-8")).toBe("not valid JSON {");
+    expect(warnings.filter((warning) => warning.includes("[pi-subagents]"))).toEqual([]);
   });
 });
 

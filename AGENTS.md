@@ -20,7 +20,10 @@ Do not weaken or skip a failing security test to make a change pass.
 
 - Project agents and project settings require **both** the global `allowProjectResources: true` opt-in and Pi's `isProjectTrusted() === true`.
   Default denial must remain fail-closed during extension loading and before `session_start`.
+- Bind project reads, settings writes, agent discovery, and workspace preparation to the trusted session's `ctx.cwd`, never a different `process.cwd()`.
+  Reset revoked project values on reload.
 - A project file must never grant itself access, override the global-only policy, or cause a settings write while project resources are disabled.
+  Public layered loaders remain global-only unless the caller explicitly authorizes project access.
 - Preserve the 30-turn default and the 50,000-character model-facing message bound.
   Explicit unlimited turns require trusted operator configuration.
 - Never read or write real `auth.json`, `mcp-auth.json`, credential stores, or secret-bearing MCP values.

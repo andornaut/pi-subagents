@@ -10,6 +10,7 @@ import type {
 	ResumeRefusalReason,
 	ResumeStart,
 } from "#src/lifecycle/subagent-manager";
+import { DEFAULT_MAX_TURNS } from "#src/lifecycle/turn-limits";
 import {
 	renderOutcomeAddenda,
 	renderOutcomeBody,
@@ -194,6 +195,10 @@ export class AgentTool {
 		const availableTypesText = this.availableTypesText;
 		const agentDir = this.agentDir;
 		const registry = this.registry;
+    const configuredDefaultTurns = this.settings.defaultMaxTurns;
+    const defaultTurnsText = configuredDefaultTurns === 0
+      ? "unlimited"
+      : configuredDefaultTurns ?? DEFAULT_MAX_TURNS;
 
 		const guidelines = [
 			"- Tool calls in a message that includes a subagent call run one at a time, so foreground agents never overlap. For parallel work, use run_in_background: true on each agent.",
@@ -231,7 +236,7 @@ ${guidelines}
 					description: "A short (3-5 word) description of the task (shown in UI).",
 				}),
 				subagent_type: Type.String({
-					description: `The type of specialized agent to use. Available types: ${availableTypesText}. Custom agents from .pi/agents/<name>.md (project) or ${agentDir}/agents/<name>.md (global) are also available.`,
+          description: `The type of specialized agent to use. Available types: ${availableTypesText}. Global custom agents from ${agentDir}/agents/<name>.md are available. Project agents from .pi/agents/<name>.md require both the global allowProjectResources opt-in and Pi project trust.`,
 				}),
 				model: Type.Optional(
 					Type.String({
@@ -248,7 +253,7 @@ ${guidelines}
 				max_turns: Type.Optional(
 					Type.Number({
 						description:
-              "Maximum number of agentic turns before stopping. Omit to use the agent's own limit, then the configured default (30 turns; explicit 0 means unlimited).",
+              `Maximum number of agentic turns before stopping. Omit to use the agent's own limit, then the operator-configured default (${defaultTurnsText}). This parameter must be at least 1; unlimited is set only in authorized agent or operator configuration.`,
 						minimum: 1,
 					}),
 				),

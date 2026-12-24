@@ -111,9 +111,9 @@ const source: LayeredSettingsSource<MyConfig> = {
   warnLabel: "my-extension",
 };
 
-const config: Partial<MyConfig> = loadLayeredSettings(source);
+const config: Partial<MyConfig> = loadLayeredSettings(source, true);
 const globalConfig: Partial<MyConfig> = loadGlobalSettings(source);
-const projectConfig: Partial<MyConfig> = loadProjectSettings(source);
+const projectConfig: Partial<MyConfig> = loadProjectSettings(source, true);
 void config;
 void globalConfig;
 void projectConfig;

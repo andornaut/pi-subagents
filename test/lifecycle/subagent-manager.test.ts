@@ -1605,6 +1605,17 @@ describe("SubagentManager", () => {
       expect(manager.workspaceProvider).toBe(second);
     });
 
+    it("uses the updated session directory for subsequent workspace preparation", async () => {
+      ({ manager } = createManager({ baseCwd: "/process/a" }));
+      const provider = makeWorkspaceProvider(makeWorkspace("/session/b/work"));
+      manager.registerWorkspaceProvider(provider);
+      manager.setBaseCwd("/session/b");
+
+      await spawnFg(manager);
+
+      expect(provider.prepare).toHaveBeenCalledWith(expect.objectContaining({ baseCwd: "/session/b" }));
+    });
+
     it("relays a held workspace's notice to the manager observer when the session is released", async () => {
       const onSubagentWorkspaceNotice = vi.fn<(record: Subagent, notice: string) => void>();
       const notice = "\n\n---\nChanges saved to branch `pi-agent-1`.";

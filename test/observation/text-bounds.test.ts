@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { boundModelText, MAX_MODEL_TEXT_CHARS } from "#src/observation/text-bounds";
+import { boundModelText, MAX_MODEL_TEXT_CHARS, PRESERVED_TAIL_CHARS } from "#src/observation/text-bounds";
 
 describe("boundModelText", () => {
   it("leaves short text unchanged", () => {
@@ -19,7 +19,16 @@ describe("boundModelText", () => {
     expect(bounded.startsWith("x".repeat(1000))).toBe(true);
     expect(bounded).toContain(`[Output truncated at ${MAX_MODEL_TEXT_CHARS} characters.`);
     expect(bounded).toContain("Full transcript: /tasks/agent.jsonl");
-    expect(bounded.endsWith("]")).toBe(true);
+    expect(bounded.endsWith("x".repeat(PRESERVED_TAIL_CHARS))).toBe(true);
+  });
+
+  it("preserves actionable addenda at the end of a truncated result", () => {
+    const addenda = '\n\nAnswer by calling subagent with resume: "agent-1" and your answer as the prompt.';
+    const bounded = boundModelText(`${"x".repeat(MAX_MODEL_TEXT_CHARS)}${addenda}`, "/tasks/agent.jsonl");
+
+    expect(bounded).toHaveLength(MAX_MODEL_TEXT_CHARS);
+    expect(bounded).toContain("[Output truncated");
+    expect(bounded).toContain(addenda);
   });
 
   it("points to the session viewer when no transcript path is available", () => {
@@ -29,13 +38,14 @@ describe("boundModelText", () => {
     expect(bounded).toContain("Use /subagents:sessions to read the full transcript.");
   });
 
-  it("bounds the marker even for an excessively long transcript path", () => {
+  it("uses the session-viewer fallback instead of truncating an overlong transcript path", () => {
     const bounded = boundModelText(
       "x".repeat(MAX_MODEL_TEXT_CHARS + 1),
       `/tasks/${"p".repeat(MAX_MODEL_TEXT_CHARS)}.jsonl`,
     );
 
     expect(bounded).toHaveLength(MAX_MODEL_TEXT_CHARS);
-    expect(bounded).toContain("Full transcript: /tasks/");
+    expect(bounded).toContain("Use /subagents:sessions to read the full transcript.");
+    expect(bounded).not.toContain("Full transcript: /tasks/");
   });
 });
