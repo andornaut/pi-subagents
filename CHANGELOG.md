@@ -14,7 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Make the public layered settings loaders global-only unless the caller explicitly authorizes project access.
 - Construct the concurrency limiter before initial settings loading so a non-default global limit cannot prevent extension startup.
 - Default normal spawns to 30 turns while preserving explicit operator-controlled unlimited configuration, and refresh advertised defaults after settings changes.
-- Cap every model-facing tool result and notification at 50,000 characters while preserving the head, a bounded tail of actionable addenda, transcript routes, and underlying records, including after large verbose conversations.
+- Cap every model-facing tool result and notification at 50,000 characters by default while preserving the head, a bounded tail of actionable addenda, transcript routes, and underlying records, including after large verbose conversations.
+- Expose the model-message and `notify_parent` character caps through `/subagents:settings`, preserving their 50,000- and 2,000-character defaults and the existing project-trust policy.
 - Preserve a bounded tail in expanded on-screen verbose reports so questions and updates remain visible after the line cap.
 
 ### Build

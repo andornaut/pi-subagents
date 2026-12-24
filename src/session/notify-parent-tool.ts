@@ -18,17 +18,14 @@
 
 import { defineTool } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
+import { DEFAULT_UPDATE_MESSAGE_MAX_LENGTH } from "#src/limits";
+
+export {
+  DEFAULT_UPDATE_MESSAGE_MAX_LENGTH,
+  UPDATE_MESSAGE_CHARS_CEILING,
+} from "#src/limits";
 
 export const NOTIFY_PARENT_TOOL_NAME = "notify_parent";
-
-/**
- * The longest update the channel carries.
- *
- * Neither carrier can be pulled from again — unlike a result, there is no
- * `get_subagent_result` that returns the untruncated text — so the cut is made
- * here, where the child is told about it and can be briefer next time.
- */
-export const UPDATE_MESSAGE_MAX_LENGTH = 2000;
 
 const RESULT_TEXT =
 	"Update sent to the delegating agent. Continue working; it may steer you if it wants to redirect.";
@@ -36,8 +33,18 @@ const RESULT_TEXT =
 /** Announces a child's update to its parent. */
 export type UpdateAnnouncer = (message: string) => void;
 
+/**
+ * A child update channel whose cap is fixed when the child is created.
+ *
+ * Neither carrier can be pulled from again — unlike a result, there is no
+ * `get_subagent_result` that returns the untruncated text — so the cut is made
+ * here, where the child is told about it and can be briefer next time.
+ */
 export class NotifyParentTool {
-	constructor(private readonly announce: UpdateAnnouncer) {}
+  constructor(
+    private readonly announce: UpdateAnnouncer,
+    private readonly maxMessageChars: number = DEFAULT_UPDATE_MESSAGE_MAX_LENGTH,
+  ) {}
 
 	execute(
 		_toolCallId: string,
@@ -46,10 +53,10 @@ export class NotifyParentTool {
 		_onUpdate: unknown,
 		_ctx: unknown,
 	) {
-		const truncated = params.message.length > UPDATE_MESSAGE_MAX_LENGTH;
-		this.announce(truncated ? params.message.slice(0, UPDATE_MESSAGE_MAX_LENGTH) : params.message);
+    const truncated = params.message.length > this.maxMessageChars;
+    this.announce(truncated ? params.message.slice(0, this.maxMessageChars) : params.message);
 		const note = truncated
-			? ` Your message was truncated to ${UPDATE_MESSAGE_MAX_LENGTH} characters; keep the next one shorter.`
+      ? ` Your message was truncated to ${this.maxMessageChars} characters; keep the next one shorter.`
 			: "";
 		// `details` is required by the SDK's result type; this tool renders none.
 		return { content: [{ type: "text" as const, text: RESULT_TEXT + note }], details: undefined };

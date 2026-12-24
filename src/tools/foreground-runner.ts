@@ -8,6 +8,7 @@ import {
   renderStatusNote,
   renderWorkspaceNotice,
 } from "#src/observation/outcome-delivery";
+import type { ModelTextBounds } from "#src/observation/text-bounds";
 import {
   buildDetails,
   formatLifetimeTokens,
@@ -34,6 +35,8 @@ export interface ForegroundParams {
   config: ResolvedSpawnConfig;
   snapshot: ParentSnapshot;
   parentSession: ParentSessionInfo;
+  /** Live model-text limit for the returned result. */
+  bounds?: ModelTextBounds;
 }
 
 /**
@@ -76,7 +79,12 @@ export async function runForeground(
       },
     );
   } catch (err) {
-    return textResult(err instanceof Error ? err.message : String(err));
+    return textResult(
+      err instanceof Error ? err.message : String(err),
+      undefined,
+      undefined,
+      params.bounds,
+    );
   } finally {
     stopStream();
   }
@@ -108,6 +116,7 @@ export async function runForeground(
         renderWorkspaceNotice(record.workspaceNotice),
       details,
       record.outputFile,
+      params.bounds,
     );
   }
 
@@ -121,5 +130,6 @@ export async function runForeground(
       renderOutcomeAddenda(record),
     details,
     record.outputFile,
+    params.bounds,
   );
 }

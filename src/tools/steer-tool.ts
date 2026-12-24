@@ -1,5 +1,6 @@
 import { defineTool } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
+import type { ModelTextBounds } from "#src/observation/text-bounds";
 import { formatLifetimeTokens, textResult } from "#src/tools/helpers";
 import type { SteerOutcome, Subagent } from "#src/types";
 
@@ -19,6 +20,7 @@ export class SteerTool {
 	constructor(
 		private readonly manager: SteerToolManager,
 		private readonly events: SteerToolEvents,
+    private readonly bounds?: ModelTextBounds,
 	) {}
 
 	async execute(
@@ -30,7 +32,7 @@ export class SteerTool {
 	) {
 		const record = this.manager.getRecord(params.agent_id);
 		if (!record) {
-			return textResult(
+      return this.result(
 				`Agent not found: "${params.agent_id}". Records are cleared at session start/switch, so it may be from a previous session.`,
 			);
 		}
@@ -39,19 +41,19 @@ export class SteerTool {
 		try {
 			outcome = await record.steer(params.message);
 		} catch (err) {
-			return textResult(
+      return this.result(
 				`Failed to steer agent: ${err instanceof Error ? err.message : String(err)}`,
 			);
 		}
 
 		switch (outcome.kind) {
 			case "rejected":
-				return textResult(
+        return this.result(
 					`Agent "${params.agent_id}" is not running (status: ${outcome.status}). Cannot steer a non-running agent.`,
 				);
 			case "buffered":
 				this.events.emit("subagents:steered", { id: record.id, message: params.message });
-				return textResult(
+        return this.result(
 					`Steering message queued for agent ${record.id}. It will be delivered once the session initializes.`,
 				);
 			case "delivered":
@@ -59,6 +61,10 @@ export class SteerTool {
 				return this.renderDelivered(record);
 		}
 	}
+
+  private result(message: string) {
+    return textResult(message, undefined, undefined, this.bounds);
+  }
 
 	/** Render the success message with live state for a delivered steer. */
 	private renderDelivered(record: Subagent) {
@@ -73,7 +79,7 @@ export class SteerTool {
 			stateParts.push(
 				`${record.compactionCount} compaction${record.compactionCount === 1 ? "" : "s"}`,
 			);
-		return textResult(
+    return this.result(
 			`Steering message sent to agent ${record.id}. The agent will process it after its current tool execution.\n` +
 				`Current state: ${stateParts.join(" · ")}`,
 		);

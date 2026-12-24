@@ -323,7 +323,7 @@ Pi's trust-requiring resource list does not include `.pi/agents/` or `.pi/subage
 `isProjectTrusted() === true` is therefore not proof of explicit human approval for these files.
 Enable the opt-in only if you accept project resources from every repository Pi marks trusted; keep it absent or `false` when you require per-project approval.
 
-Missing operational fields fall back to these defaults: max concurrency `4`, default max turns **`30`**, wrap-up turns `2`, consumed-session retention `10` minutes, unconsumed-session retention `720` minutes, abort-all-on-interrupt `true`, and mid-run updates `true`.
+Missing operational fields fall back to these defaults: max concurrency `4`, default max turns **`30`**, wrap-up turns `2`, model-message cap `50000` characters, mid-run-update cap `2000` characters, consumed-session retention `10` minutes, unconsumed-session retention `720` minutes, abort-all-on-interrupt `true`, and mid-run updates `true`.
 An explicit `defaultMaxTurns: 0` means unlimited and is honored only in configuration the operator is allowed to load.
 
 **Example — global defaults with project overrides enabled for trusted projects:**
@@ -336,6 +336,8 @@ cat > ~/.pi/agent/subagents.json <<'EOF'
   "maxConcurrent": 16,
   "defaultMaxTurns": 30,
   "wrapUpTurns": 3,
+  "maxModelTextChars": 50000,
+  "maxUpdateMessageChars": 2000,
   "unconsumedSessionRetentionMinutes": 1440,
   "abortAllOnInterrupt": false,
   "midRunUpdates": true
@@ -349,6 +351,12 @@ With the machine-wide opt-in enabled, projects Pi marks trusted can override ope
 `wrapUpTurns` is how many turns an agent has left when it is warned about its budget; see [Turn Budget](../README.md#turn-budget).
 It replaced `graceTurns`, which allowed extra turns past `max_turns`: a file that still sets `graceTurns` logs a `[pi-subagents] graceTurns was removed…` warning and the key is ignored, so replace it with `wrapUpTurns`.
 A `defaultMaxTurns` of `1` runs with `2`, the minimum, and logs a warning.
+
+`maxModelTextChars` bounds each model-facing tool result or notification and accepts integers from `1024` through `1000000`.
+`maxUpdateMessageChars` independently bounds each child's `notify_parent` update and accepts integers from `1` through `1000000`.
+Both are UTF-16 code-unit limits, not token budgets or aggregate context limits.
+Changes to `maxModelTextChars` apply to newly emitted results and notifications immediately; `maxUpdateMessageChars` is read when each child is created.
+Invalid or out-of-range values are dropped, and revoking project access resets both values to their defaults.
 
 **Failure behavior:** a missing file is silent.
 Malformed JSON in a file that policy allows logs a `[pi-subagents] Ignoring malformed settings at …` warning; a denied project file is not read and produces no warning.

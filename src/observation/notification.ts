@@ -9,7 +9,7 @@ import {
   renderStatusLabel,
   renderWorkspaceNotice,
 } from "#src/observation/outcome-delivery";
-import { boundModelText } from "#src/observation/text-bounds";
+import { boundModelText, type ModelTextBounds } from "#src/observation/text-bounds";
 import type { Subagent } from "#src/types";
 
 /** Details attached to custom notification messages for visual rendering. */
@@ -250,6 +250,7 @@ export class NotificationManager implements NotificationSystem {
       msg: { customType: string; content: string; display: boolean; details?: unknown },
       opts?: { triggerTurn?: boolean; deliverAs?: "steer" | "followUp" | "nextTurn" },
     ) => void,
+    private readonly bounds?: ModelTextBounds,
   ) {}
 
   /**
@@ -361,7 +362,7 @@ export class NotificationManager implements NotificationSystem {
     this.sendMessage(
       {
         customType: "subagent-workspace-notice",
-        content: boundModelText(formatWorkspaceNotice(record, notice), record.outputFile),
+        content: boundModelText(formatWorkspaceNotice(record, notice), record.outputFile, this.bounds),
         display: true,
         details,
       },
@@ -411,7 +412,7 @@ export class NotificationManager implements NotificationSystem {
     this.sendMessage(
       {
         customType: "subagent-update",
-        content: boundModelText(formatUpdateNotification(record, message), record.outputFile),
+        content: boundModelText(formatUpdateNotification(record, message), record.outputFile, this.bounds),
         display: true,
         details,
       },
@@ -429,7 +430,7 @@ export class NotificationManager implements NotificationSystem {
     this.sendMessage(
       {
         customType: "subagent-notification",
-        content: boundModelText(notification + pointerLines, record.outputFile),
+        content: boundModelText(notification + pointerLines, record.outputFile, this.bounds),
         display: true,
         details: buildNotificationDetails(record, run, 500),
       },

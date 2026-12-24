@@ -4,6 +4,7 @@ import { Text } from "@earendil-works/pi-tui";
 import { Type } from "typebox";
 import type { AgentConfigLookup } from "#src/config/agent-types";
 import type { RunOutcome } from "#src/lifecycle/subagent-run";
+import type { ModelTextBounds } from "#src/observation/text-bounds";
 import {
 	type GetResultDetails,
 	PREVIEW_CHARS,
@@ -55,6 +56,7 @@ export class GetResultTool {
 	constructor(
 		private readonly manager: GetResultToolManager,
 		private readonly registry: AgentConfigLookup,
+    private readonly bounds?: ModelTextBounds,
 	) {}
 
 	async execute(
@@ -67,7 +69,12 @@ export class GetResultTool {
 		validateTimeout(params.timeout);
 		const record = this.manager.getRecord(params.agent_id);
 		if (!record) {
-			return textResult<GetResultDetails>(`Agent not found: "${params.agent_id}". Records are cleared at session start/switch, so it may be from a previous session.`);
+      return textResult<GetResultDetails>(
+        `Agent not found: "${params.agent_id}". Records are cleared at session start/switch, so it may be from a previous session.`,
+        undefined,
+        undefined,
+        this.bounds,
+      );
 		}
 
 		const collected = await this.collectOutcome(record, params, signal);
@@ -77,6 +84,7 @@ export class GetResultTool {
 			formatAgentReport(this.buildReport(record, verbose, collected)),
 			this.buildGetResultDetails(record, collected.run, verbose),
       record.outputFile,
+      this.bounds,
 		);
 	}
 

@@ -8,7 +8,7 @@ import {
   formatWorkspaceNotice,
   NotificationManager,
 } from "#src/observation/notification";
-import { MAX_MODEL_TEXT_CHARS } from "#src/observation/text-bounds";
+import { DEFAULT_MAX_MODEL_TEXT_CHARS, type ModelTextBounds } from "#src/observation/text-bounds";
 import type { Subagent } from "#src/types";
 import { createTestRun, createTestSubagent, makeStubExecution } from "#test/helpers/make-subagent";
 import { makeWorkspace, makeWorkspaceProvider } from "#test/helpers/make-workspace";
@@ -282,8 +282,8 @@ describe("NotificationManager", () => {
     };
   }
 
-  function makeManager(args: ReturnType<typeof makeArgs>) {
-    return new NotificationManager(args.sendMessage);
+  function makeManager(args: ReturnType<typeof makeArgs>, bounds?: ModelTextBounds) {
+    return new NotificationManager(args.sendMessage, bounds);
   }
 
   const baseRecord = createTestSubagent({
@@ -296,7 +296,7 @@ describe("NotificationManager", () => {
   it("bounds completion content with accumulated updates and preserves the transcript route", () => {
     const args = makeArgs();
     const system = makeManager(args);
-    const update = "u".repeat(MAX_MODEL_TEXT_CHARS);
+    const update = "u".repeat(DEFAULT_MAX_MODEL_TEXT_CHARS);
     const record = createTestSubagent({
       runUpdates: [update],
       sessionReady: true,
@@ -306,9 +306,26 @@ describe("NotificationManager", () => {
     system.sendCompletion(record, record.latestRun);
 
     const content = (args.sendMessage.mock.calls[0][0] as { content: string }).content;
-    expect(content).toHaveLength(MAX_MODEL_TEXT_CHARS);
+    expect(content).toHaveLength(DEFAULT_MAX_MODEL_TEXT_CHARS);
     expect(content).toContain("Full transcript: /tasks/agent.jsonl");
     expect(record.latestRun.runUpdates[0]).toBe(update);
+  });
+
+  it("uses the configured cap for notification content", () => {
+    const args = makeArgs();
+    const system = makeManager(args, { maxModelTextChars: 2048 });
+    const record = createTestSubagent({
+      runUpdates: ["u".repeat(3000)],
+      sessionReady: true,
+      outputFile: "/tasks/agent.jsonl",
+    });
+
+    system.sendCompletion(record, record.latestRun);
+
+    const content = (args.sendMessage.mock.calls[0][0] as { content: string }).content;
+    expect(content).toHaveLength(2048);
+    expect(content).toContain("Output truncated at 2048 characters");
+    expect(content).toContain("Full transcript: /tasks/agent.jsonl");
   });
 
   it("bounds mid-run update content", () => {
@@ -321,10 +338,10 @@ describe("NotificationManager", () => {
       outputFile: "/tasks/agent.jsonl",
     });
 
-    system.sendUpdate(record, record.latestRun, "x".repeat(MAX_MODEL_TEXT_CHARS + 1));
+    system.sendUpdate(record, record.latestRun, "x".repeat(DEFAULT_MAX_MODEL_TEXT_CHARS + 1));
 
     const content = (args.sendMessage.mock.calls[0][0] as { content: string }).content;
-    expect(content).toHaveLength(MAX_MODEL_TEXT_CHARS);
+    expect(content).toHaveLength(DEFAULT_MAX_MODEL_TEXT_CHARS);
     expect(content).toContain("Full transcript: /tasks/agent.jsonl");
   });
 
@@ -333,10 +350,10 @@ describe("NotificationManager", () => {
     const system = makeManager(args);
     const record = createTestSubagent({ sessionReady: true, outputFile: "/tasks/agent.jsonl" });
 
-    system.sendWorkspaceNotice(record, "x".repeat(MAX_MODEL_TEXT_CHARS + 1));
+    system.sendWorkspaceNotice(record, "x".repeat(DEFAULT_MAX_MODEL_TEXT_CHARS + 1));
 
     const content = (args.sendMessage.mock.calls[0][0] as { content: string }).content;
-    expect(content).toHaveLength(MAX_MODEL_TEXT_CHARS);
+    expect(content).toHaveLength(DEFAULT_MAX_MODEL_TEXT_CHARS);
     expect(content).toContain("Full transcript: /tasks/agent.jsonl");
   });
 

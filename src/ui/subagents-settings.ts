@@ -1,4 +1,9 @@
 import { DEFAULT_MAX_TURNS } from "#src/lifecycle/turn-limits";
+import {
+  MIN_MODEL_TEXT_CHARS,
+  MODEL_TEXT_CHARS_CEILING,
+  UPDATE_MESSAGE_CHARS_CEILING,
+} from "#src/limits";
 
 // ---- Narrow interfaces ----
 
@@ -13,6 +18,8 @@ export interface SubagentsSettingsManager {
   readonly maxConcurrent: number;
   readonly defaultMaxTurns: number | undefined;
   readonly wrapUpTurns: number;
+  readonly maxModelTextChars: number;
+  readonly maxUpdateMessageChars: number;
   readonly consumedSessionRetentionMinutes: number;
   readonly unconsumedSessionRetentionMinutes: number;
   readonly abortAllOnInterrupt: boolean;
@@ -20,6 +27,8 @@ export interface SubagentsSettingsManager {
   applyMaxConcurrent(n: number): SettingsToast;
   applyDefaultMaxTurns(n: number): SettingsToast;
   applyWrapUpTurns(n: number): SettingsToast;
+  applyMaxModelTextChars(n: number): SettingsToast;
+  applyMaxUpdateMessageChars(n: number): SettingsToast;
   applyConsumedSessionRetentionMinutes(n: number): SettingsToast;
   applyUnconsumedSessionRetentionMinutes(n: number): SettingsToast;
   toggleAbortAllOnInterrupt(): SettingsToast;
@@ -52,7 +61,9 @@ interface NumericSettingDescriptor extends SettingDescriptorBase {
   inputDefault: (settings: SubagentsSettingsManager) => string;
   /** Minimum accepted integer, inclusive. */
   minimum: number;
-  /** Warning shown when the parsed value is below the minimum. */
+  /** Optional maximum accepted integer, inclusive. */
+  maximum?: number;
+  /** Warning shown when the parsed value is outside the accepted range. */
   validationMessage: string;
   /** Applies the validated value and returns the toast to display. */
   apply: (settings: SubagentsSettingsManager, n: number) => SettingsToast;
@@ -99,6 +110,28 @@ const SETTINGS: readonly SettingDescriptor[] = [
     minimum: 1,
     validationMessage: "Must be a positive integer.",
     apply: (settings, n) => settings.applyWrapUpTurns(n),
+  },
+  {
+    kind: "numeric",
+    label: "Model message cap",
+    currentDisplay: (settings) => `${settings.maxModelTextChars} chars`,
+    inputTitle: "Maximum UTF-16 code units per model-facing result or notification",
+    inputDefault: (settings) => String(settings.maxModelTextChars),
+    minimum: MIN_MODEL_TEXT_CHARS,
+    maximum: MODEL_TEXT_CHARS_CEILING,
+    validationMessage: `Must be an integer from ${MIN_MODEL_TEXT_CHARS} to ${MODEL_TEXT_CHARS_CEILING}.`,
+    apply: (settings, n) => settings.applyMaxModelTextChars(n),
+  },
+  {
+    kind: "numeric",
+    label: "Mid-run update cap",
+    currentDisplay: (settings) => `${settings.maxUpdateMessageChars} chars`,
+    inputTitle: "Maximum UTF-16 code units per notify_parent update",
+    inputDefault: (settings) => String(settings.maxUpdateMessageChars),
+    minimum: 1,
+    maximum: UPDATE_MESSAGE_CHARS_CEILING,
+    validationMessage: `Must be an integer from 1 to ${UPDATE_MESSAGE_CHARS_CEILING}.`,
+    apply: (settings, n) => settings.applyMaxUpdateMessageChars(n),
   },
   {
     kind: "numeric",
@@ -172,8 +205,14 @@ export class SubagentsSettingsHandler {
     const val = await ui.input(descriptor.inputTitle, descriptor.inputDefault(this.settings));
     if (!val) return;
 
-    const n = parseInt(val, 10);
-    if (n >= descriptor.minimum) {
+    const normalized = val.trim();
+    const n = Number(normalized);
+    if (
+      /^-?\d+$/.test(normalized) &&
+      Number.isSafeInteger(n) &&
+      n >= descriptor.minimum &&
+      (descriptor.maximum === undefined || n <= descriptor.maximum)
+    ) {
       const toast = descriptor.apply(this.settings, n);
       ui.notify(toast.message, toast.level);
     } else {

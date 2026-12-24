@@ -174,6 +174,8 @@ export interface SubagentSessionDeps {
    * created. An agent's `mcp__<server>__*` tool patterns expand against them.
    */
   listParentToolNames: () => readonly string[];
+  /** Current operator cap for one child's notify_parent message, read at child creation. */
+  getMaxUpdateMessageChars: () => number;
 }
 
 /** Per-spawn parameters — the fields that vary per child session. */
@@ -208,11 +210,15 @@ export interface CreateSubagentSessionParams {
  * core installs in every child, and neither reaches the filesystem, the shell,
  * or the network.
  */
-function buildChildTools(params: CreateSubagentSessionParams): ToolDefinition[] {
+function buildChildTools(
+  params: CreateSubagentSessionParams,
+  maxUpdateMessageChars: number,
+): ToolDefinition[] {
   const tools: ToolDefinition[] = [];
   if (params.askParent) tools.push(new AskParentTool(params.askParent).toToolDefinition());
-  if (params.notifyParent)
-    tools.push(new NotifyParentTool(params.notifyParent).toToolDefinition());
+  if (params.notifyParent) {
+    tools.push(new NotifyParentTool(params.notifyParent, maxUpdateMessageChars).toToolDefinition());
+  }
   return tools;
 }
 
@@ -297,7 +303,7 @@ export async function createSubagentSession(
   sessionManager.newSession({ parentSession: params.parentSession?.parentSessionId });
   const sessionId = sessionManager.getSessionId();
 
-  const childTools = buildChildTools(params);
+  const childTools = buildChildTools(params, deps.getMaxUpdateMessageChars());
   const { session } = await deps.io.createSession({
     cwd: cfg.effectiveCwd,
     agentDir,

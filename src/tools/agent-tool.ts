@@ -16,6 +16,7 @@ import {
 	renderOutcomeBody,
 	renderStatusNote,
 } from "#src/observation/outcome-delivery";
+import type { ModelTextBounds } from "#src/observation/text-bounds";
 import { renderBackgroundLaunch, spawnBackground } from "#src/tools/background-spawner";
 import { runForeground } from "#src/tools/foreground-runner";
 import { buildAgentGuidelines, buildDetails, buildTypeListText, textResult } from "#src/tools/helpers";
@@ -52,7 +53,7 @@ export interface AgentToolRuntime {
 export type AgentToolSettings = {
 	readonly defaultMaxTurns: number | undefined;
 	readonly maxConcurrent: number;
-};
+} & ModelTextBounds;
 
 // ---- Class ----
 
@@ -90,7 +91,9 @@ export class AgentTool {
 			this.runtime.getModelInfo(),
 			this.settings,
 		);
-		if ("error" in config) return textResult(config.error);
+    if ("error" in config) {
+      return textResult(config.error, undefined, undefined, this.settings);
+    }
 
 		// ---- Boundary extraction (after config so inheritContext is resolved) ----
 		const snapshot = this.runtime.buildSnapshot(config.execution.inheritContext);
@@ -120,7 +123,7 @@ export class AgentTool {
 		// ---- Foreground execution — stream progress via onUpdate ----
 		return runForeground(
 			this.manager,
-			{ config, snapshot, parentSession },
+      { config, snapshot, parentSession, bounds: this.settings },
 			signal,
 			onUpdate,
 		);
@@ -147,7 +150,7 @@ export class AgentTool {
 			claimOutcome: true,
 		});
 		if (start.kind === "refused") {
-			return textResult(resumeRefusalMessage(start.reason, id));
+      return textResult(resumeRefusalMessage(start.reason, id), undefined, undefined, this.settings);
 		}
 		const record = start.record;
 		const stopStream = startProgressStream({ detailBase, onUpdate, getRecord: () => record });
@@ -164,6 +167,7 @@ export class AgentTool {
 				renderOutcomeAddenda(record),
 			buildDetails(detailBase, record),
       record.outputFile,
+      this.settings,
 		);
 	}
 
@@ -176,7 +180,7 @@ export class AgentTool {
 	private resumeInBackground(id: string, prompt: string, config: ResolvedSpawnConfig) {
 		const start = this.manager.startResume(id, prompt, { background: true });
 		if (start.kind === "refused") {
-			return textResult(resumeRefusalMessage(start.reason, id));
+      return textResult(resumeRefusalMessage(start.reason, id), undefined, undefined, this.settings);
 		}
 		const queued = start.record.status === "queued";
 		return renderBackgroundLaunch({
@@ -187,6 +191,7 @@ export class AgentTool {
 			detailBase: config.presentation.detailBase,
 			outputFile: start.record.outputFile,
 			queuePosition: queued ? { maxConcurrent: this.settings.maxConcurrent } : undefined,
+      bounds: this.settings,
 		});
 	}
 

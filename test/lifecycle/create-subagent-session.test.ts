@@ -13,6 +13,7 @@ import {
   createSubagentSessionDeps,
   createSubagentSessionIO,
 } from "#test/helpers/subagent-session-io";
+import { textOf } from "#test/helpers/text-of";
 
 /**
  * The context a custom tool's `execute` receives, derived from the call it
@@ -456,6 +457,36 @@ describe("createSubagentSession — the core's own child tools", () => {
         STUB_CTX as ExecuteCtx,
       );
       expect(askParent).toHaveBeenCalledWith("Which config wins?");
+    });
+  });
+
+  describe("when the run supplies an update announcer", () => {
+    it("installs notify_parent with the configured message cap", async () => {
+      arrangeFactory();
+      const notifyParent = vi.fn<(message: string) => void>();
+
+      await createSubagentSession(
+        { snapshot: STUB_SNAPSHOT, type: "Explore", notifyParent },
+        createSubagentSessionDeps({
+          io,
+          exec,
+          registry: mockAgentLookup,
+          getMaxUpdateMessageChars: () => 5,
+        }),
+      );
+
+      const opts = io.createSession.mock.calls[0][0] as CreateSessionOptions;
+      expect(opts.tools).toEqual(["read", "notify_parent"]);
+      expect(opts.customTools?.map((tool) => tool.name)).toEqual(["notify_parent"]);
+      const result = await opts.customTools?.[0]?.execute(
+        "tc-1",
+        { message: "123456" },
+        new AbortController().signal,
+        () => {},
+        STUB_CTX as ExecuteCtx,
+      );
+      expect(notifyParent).toHaveBeenCalledWith("12345");
+      expect(textOf(result!)).toContain("truncated to 5 characters");
     });
   });
 

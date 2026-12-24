@@ -74,6 +74,8 @@ describe("settings persistence", () => {
       maxConcurrent: 7,
       defaultMaxTurns: 30,
       wrapUpTurns: 3,
+      maxModelTextChars: 60_000,
+      maxUpdateMessageChars: 3000,
     };
     saveSettings(settings, projectDir);
     expect(loadSettings(globalDir, projectDir, { projectTrusted: true })).toEqual(settings);
@@ -146,6 +148,28 @@ describe("settings persistence", () => {
 
     it("drops wrapUpTurns < 1", () => {
       writeProject({ wrapUpTurns: 0 });
+      expect(loadSettings(globalDir, projectDir, { projectTrusted: true })).toEqual({});
+    });
+
+    it("accepts message bounds at their limits", () => {
+      writeProject({ maxModelTextChars: 1024, maxUpdateMessageChars: 1 });
+      expect(loadSettings(globalDir, projectDir, { projectTrusted: true })).toEqual({
+        maxModelTextChars: 1024,
+        maxUpdateMessageChars: 1,
+      });
+      writeProject({ maxModelTextChars: 1_000_000, maxUpdateMessageChars: 1_000_000 });
+      expect(loadSettings(globalDir, projectDir, { projectTrusted: true })).toEqual({
+        maxModelTextChars: 1_000_000,
+        maxUpdateMessageChars: 1_000_000,
+      });
+    });
+
+    it("drops message bounds outside their integer ranges", () => {
+      writeProject({ maxModelTextChars: 1023, maxUpdateMessageChars: 0 });
+      expect(loadSettings(globalDir, projectDir, { projectTrusted: true })).toEqual({});
+      writeProject({ maxModelTextChars: 1_000_001, maxUpdateMessageChars: 1_000_001 });
+      expect(loadSettings(globalDir, projectDir, { projectTrusted: true })).toEqual({});
+      writeProject({ maxModelTextChars: 2000.5, maxUpdateMessageChars: 10.5 });
       expect(loadSettings(globalDir, projectDir, { projectTrusted: true })).toEqual({});
     });
 
@@ -374,6 +398,16 @@ describe("SettingsManager", () => {
       expect(sm.wrapUpTurns).toBe(2);
     });
 
+    it("defaults to the 50,000-character model message cap", () => {
+      const sm = new SettingsManager({ emit: vi.fn(), cwd: "/tmp", agentDir: globalDir });
+      expect(sm.maxModelTextChars).toBe(50_000);
+    });
+
+    it("defaults to the 2,000-character mid-run update cap", () => {
+      const sm = new SettingsManager({ emit: vi.fn(), cwd: "/tmp", agentDir: globalDir });
+      expect(sm.maxUpdateMessageChars).toBe(2000);
+    });
+
     it("defaults to maxConcurrent: 4", () => {
       const sm = new SettingsManager({ emit: vi.fn(), cwd: "/tmp", agentDir: globalDir });
       expect(sm.maxConcurrent).toBe(4);
@@ -586,6 +620,20 @@ describe("SettingsManager", () => {
       expect(sm.defaultMaxTurns).toBe(50);
     });
 
+    it("applies both message bounds from disk", () => {
+      mkdirSync(join(projectDir, ".pi"), { recursive: true });
+      writeFileSync(
+        join(projectDir, ".pi", "subagents.json"),
+        JSON.stringify({ maxModelTextChars: 60_000, maxUpdateMessageChars: 3000 }),
+      );
+      const sm = new SettingsManager({ emit: vi.fn(), cwd: projectDir, agentDir: globalDir });
+
+      sm.load({ projectTrusted: true });
+
+      expect(sm.maxModelTextChars).toBe(60_000);
+      expect(sm.maxUpdateMessageChars).toBe(3000);
+    });
+
     it("applies retention windows from disk", () => {
       mkdirSync(join(projectDir, ".pi"), { recursive: true });
       writeFileSync(join(projectDir, ".pi", "subagents.json"), JSON.stringify({ consumedSessionRetentionMinutes: 20, unconsumedSessionRetentionMinutes: 60 }));
@@ -688,7 +736,7 @@ describe("SettingsManager", () => {
   describe("snapshot()", () => {
     it("returns default values before any changes", () => {
       const sm = new SettingsManager({ emit: vi.fn(), cwd: "/tmp", agentDir: globalDir });
-      expect(sm.snapshot()).toEqual({ maxConcurrent: 4, defaultMaxTurns: 30, wrapUpTurns: 2, consumedSessionRetentionMinutes: 10, unconsumedSessionRetentionMinutes: 720, abortAllOnInterrupt: true, midRunUpdates: true });
+      expect(sm.snapshot()).toEqual({ maxConcurrent: 4, defaultMaxTurns: 30, wrapUpTurns: 2, maxModelTextChars: 50_000, maxUpdateMessageChars: 2000, consumedSessionRetentionMinutes: 10, unconsumedSessionRetentionMinutes: 720, abortAllOnInterrupt: true, midRunUpdates: true });
     });
 
     it("reflects mutations: defaultMaxTurns undefined resets to 30 in snapshot", () => {
@@ -696,36 +744,36 @@ describe("SettingsManager", () => {
       sm.defaultMaxTurns = undefined;
       sm.wrapUpTurns = 3;
       sm.maxConcurrent = 8;
-      expect(sm.snapshot()).toEqual({ maxConcurrent: 8, defaultMaxTurns: 30, wrapUpTurns: 3, consumedSessionRetentionMinutes: 10, unconsumedSessionRetentionMinutes: 720, abortAllOnInterrupt: true, midRunUpdates: true });
+      expect(sm.snapshot()).toEqual({ maxConcurrent: 8, defaultMaxTurns: 30, wrapUpTurns: 3, maxModelTextChars: 50_000, maxUpdateMessageChars: 2000, consumedSessionRetentionMinutes: 10, unconsumedSessionRetentionMinutes: 720, abortAllOnInterrupt: true, midRunUpdates: true });
     });
 
     it("reflects a concrete defaultMaxTurns value", () => {
       const sm = new SettingsManager({ emit: vi.fn(), cwd: "/tmp", agentDir: globalDir });
       sm.defaultMaxTurns = 20;
-      expect(sm.snapshot()).toEqual({ maxConcurrent: 4, defaultMaxTurns: 20, wrapUpTurns: 2, consumedSessionRetentionMinutes: 10, unconsumedSessionRetentionMinutes: 720, abortAllOnInterrupt: true, midRunUpdates: true });
+      expect(sm.snapshot()).toEqual({ maxConcurrent: 4, defaultMaxTurns: 20, wrapUpTurns: 2, maxModelTextChars: 50_000, maxUpdateMessageChars: 2000, consumedSessionRetentionMinutes: 10, unconsumedSessionRetentionMinutes: 720, abortAllOnInterrupt: true, midRunUpdates: true });
     });
 
     it("reflects mutated retention windows", () => {
       const sm = new SettingsManager({ emit: vi.fn(), cwd: "/tmp", agentDir: globalDir });
       sm.consumedSessionRetentionMinutes = 30;
       sm.unconsumedSessionRetentionMinutes = 1440;
-      expect(sm.snapshot()).toEqual({ maxConcurrent: 4, defaultMaxTurns: 30, wrapUpTurns: 2, consumedSessionRetentionMinutes: 30, unconsumedSessionRetentionMinutes: 1440, abortAllOnInterrupt: true, midRunUpdates: true });
+      expect(sm.snapshot()).toEqual({ maxConcurrent: 4, defaultMaxTurns: 30, wrapUpTurns: 2, maxModelTextChars: 50_000, maxUpdateMessageChars: 2000, consumedSessionRetentionMinutes: 30, unconsumedSessionRetentionMinutes: 1440, abortAllOnInterrupt: true, midRunUpdates: true });
     });
 
     it("reflects a flipped abortAllOnInterrupt", () => {
       const sm = new SettingsManager({ emit: vi.fn(), cwd: "/tmp", agentDir: globalDir });
       sm.toggleAbortAllOnInterrupt();
-      expect(sm.snapshot()).toEqual({ maxConcurrent: 4, defaultMaxTurns: 30, wrapUpTurns: 2, consumedSessionRetentionMinutes: 10, unconsumedSessionRetentionMinutes: 720, abortAllOnInterrupt: false, midRunUpdates: true });
+      expect(sm.snapshot()).toEqual({ maxConcurrent: 4, defaultMaxTurns: 30, wrapUpTurns: 2, maxModelTextChars: 50_000, maxUpdateMessageChars: 2000, consumedSessionRetentionMinutes: 10, unconsumedSessionRetentionMinutes: 720, abortAllOnInterrupt: false, midRunUpdates: true });
     });
 
     it("omits excludedExtensionPackages when none are configured", () => {
       const sm = new SettingsManager({ emit: vi.fn(), cwd: "/tmp", agentDir: globalDir });
-      expect(sm.snapshot()).toEqual({ maxConcurrent: 4, defaultMaxTurns: 30, wrapUpTurns: 2, consumedSessionRetentionMinutes: 10, unconsumedSessionRetentionMinutes: 720, abortAllOnInterrupt: true, midRunUpdates: true });
+      expect(sm.snapshot()).toEqual({ maxConcurrent: 4, defaultMaxTurns: 30, wrapUpTurns: 2, maxModelTextChars: 50_000, maxUpdateMessageChars: 2000, consumedSessionRetentionMinutes: 10, unconsumedSessionRetentionMinutes: 720, abortAllOnInterrupt: true, midRunUpdates: true });
     });
 
     it("omits promptInheritance when no rules are configured", () => {
       const sm = new SettingsManager({ emit: vi.fn(), cwd: "/tmp", agentDir: globalDir });
-      expect(sm.snapshot()).toEqual({ maxConcurrent: 4, defaultMaxTurns: 30, wrapUpTurns: 2, consumedSessionRetentionMinutes: 10, unconsumedSessionRetentionMinutes: 720, abortAllOnInterrupt: true, midRunUpdates: true });
+      expect(sm.snapshot()).toEqual({ maxConcurrent: 4, defaultMaxTurns: 30, wrapUpTurns: 2, maxModelTextChars: 50_000, maxUpdateMessageChars: 2000, consumedSessionRetentionMinutes: 10, unconsumedSessionRetentionMinutes: 720, abortAllOnInterrupt: true, midRunUpdates: true });
     });
   });
 
@@ -759,6 +807,8 @@ describe("SettingsManager", () => {
         maxConcurrent: 4,
         defaultMaxTurns: 30,
         wrapUpTurns: 7,
+        maxModelTextChars: 50_000,
+        maxUpdateMessageChars: 2000,
         consumedSessionRetentionMinutes: 10,
         unconsumedSessionRetentionMinutes: 720,
         abortAllOnInterrupt: true,
@@ -787,6 +837,8 @@ describe("SettingsManager", () => {
         maxConcurrent: 4,
         defaultMaxTurns: 30,
         wrapUpTurns: 7,
+        maxModelTextChars: 50_000,
+        maxUpdateMessageChars: 2000,
         consumedSessionRetentionMinutes: 10,
         unconsumedSessionRetentionMinutes: 720,
         abortAllOnInterrupt: true,
@@ -803,7 +855,7 @@ describe("SettingsManager", () => {
       const toast = sm.saveAndNotify("Max concurrency set to 5");
       expect(toast).toEqual({ message: "Max concurrency set to 5", level: "info" });
       const written = JSON.parse(readFileSync(join(projectDir, ".pi", "subagents.json"), "utf-8"));
-      expect(written).toEqual({ maxConcurrent: 5, defaultMaxTurns: 30, wrapUpTurns: 2, consumedSessionRetentionMinutes: 10, unconsumedSessionRetentionMinutes: 720, abortAllOnInterrupt: true, midRunUpdates: true });
+      expect(written).toEqual({ maxConcurrent: 5, defaultMaxTurns: 30, wrapUpTurns: 2, maxModelTextChars: 50_000, maxUpdateMessageChars: 2000, consumedSessionRetentionMinutes: 10, unconsumedSessionRetentionMinutes: 720, abortAllOnInterrupt: true, midRunUpdates: true });
     });
 
     it("emits subagents:settings_changed with persisted:true on success", () => {
@@ -813,7 +865,7 @@ describe("SettingsManager", () => {
       sm.wrapUpTurns = 3;
       sm.saveAndNotify("Wrap-up turns set to 3");
       expect(emit).toHaveBeenCalledWith("subagents:settings_changed", {
-        settings: { maxConcurrent: 4, defaultMaxTurns: 30, wrapUpTurns: 3, consumedSessionRetentionMinutes: 10, unconsumedSessionRetentionMinutes: 720, abortAllOnInterrupt: true, midRunUpdates: true },
+        settings: { maxConcurrent: 4, defaultMaxTurns: 30, wrapUpTurns: 3, maxModelTextChars: 50_000, maxUpdateMessageChars: 2000, consumedSessionRetentionMinutes: 10, unconsumedSessionRetentionMinutes: 720, abortAllOnInterrupt: true, midRunUpdates: true },
         persisted: true,
       });
     });
@@ -843,7 +895,7 @@ describe("SettingsManager", () => {
       sm.load({ projectTrusted: true });
         sm.saveAndNotify("something");
         expect(emit).toHaveBeenCalledWith("subagents:settings_changed", {
-          settings: { maxConcurrent: 4, defaultMaxTurns: 30, wrapUpTurns: 2, consumedSessionRetentionMinutes: 10, unconsumedSessionRetentionMinutes: 720, abortAllOnInterrupt: true, midRunUpdates: true },
+          settings: { maxConcurrent: 4, defaultMaxTurns: 30, wrapUpTurns: 2, maxModelTextChars: 50_000, maxUpdateMessageChars: 2000, consumedSessionRetentionMinutes: 10, unconsumedSessionRetentionMinutes: 720, abortAllOnInterrupt: true, midRunUpdates: true },
           persisted: false,
         });
       } finally {
@@ -1012,6 +1064,48 @@ describe("SettingsManager", () => {
     });
   });
 
+  describe("applyMaxModelTextChars() / applyMaxUpdateMessageChars()", () => {
+    let projectDir: string;
+
+    beforeEach(() => {
+      projectDir = mkdtempSync(join(tmpdir(), "pi-sm-apply-bounds-"));
+    });
+
+    afterEach(() => {
+      rmSync(projectDir, { recursive: true, force: true });
+    });
+
+    it("sets and persists both caps with informative toasts", () => {
+      const sm = new SettingsManager({ emit: vi.fn(), cwd: projectDir, agentDir: globalDir });
+      sm.load({ projectTrusted: true });
+
+      const modelToast = sm.applyMaxModelTextChars(60_000);
+      const updateToast = sm.applyMaxUpdateMessageChars(3000);
+
+      expect(sm.maxModelTextChars).toBe(60_000);
+      expect(sm.maxUpdateMessageChars).toBe(3000);
+      expect(modelToast).toEqual({ message: "Model message cap set to 60000 characters", level: "info" });
+      expect(updateToast).toEqual({ message: "Mid-run update cap set to 3000 characters", level: "info" });
+      expect(JSON.parse(readFileSync(join(projectDir, ".pi", "subagents.json"), "utf-8"))).toEqual(
+        expect.objectContaining({ maxModelTextChars: 60_000, maxUpdateMessageChars: 3000 }),
+      );
+    });
+
+    it("normalizes direct mutations to the accepted range", () => {
+      const sm = new SettingsManager({ emit: vi.fn(), cwd: projectDir, agentDir: globalDir });
+
+      sm.maxModelTextChars = 1;
+      sm.maxUpdateMessageChars = 0;
+      expect(sm.maxModelTextChars).toBe(1024);
+      expect(sm.maxUpdateMessageChars).toBe(1);
+
+      sm.maxModelTextChars = 2_000_000;
+      sm.maxUpdateMessageChars = 2_000_000;
+      expect(sm.maxModelTextChars).toBe(1_000_000);
+      expect(sm.maxUpdateMessageChars).toBe(1_000_000);
+    });
+  });
+
   describe("toggleMidRunUpdates()", () => {
     let projectDir: string;
 
@@ -1105,7 +1199,7 @@ describe("SettingsManager", () => {
       sm.load({ projectTrusted: true });
       sm.toggleAbortAllOnInterrupt();
       expect(emit).toHaveBeenCalledWith("subagents:settings_changed", {
-        settings: { maxConcurrent: 4, defaultMaxTurns: 30, wrapUpTurns: 2, consumedSessionRetentionMinutes: 10, unconsumedSessionRetentionMinutes: 720, abortAllOnInterrupt: false, midRunUpdates: true },
+        settings: { maxConcurrent: 4, defaultMaxTurns: 30, wrapUpTurns: 2, maxModelTextChars: 50_000, maxUpdateMessageChars: 2000, consumedSessionRetentionMinutes: 10, unconsumedSessionRetentionMinutes: 720, abortAllOnInterrupt: false, midRunUpdates: true },
         persisted: true,
       });
     });
@@ -1220,6 +1314,20 @@ describe("project resource policy", () => {
     expect(existsSync(projectFile())).toBe(false);
   });
 
+  it("keeps message-bound changes session-only and writes no file while disabled", () => {
+    const sm = new SettingsManager({ emit: vi.fn(), cwd: projectDir, agentDir: globalDir });
+    sm.load();
+
+    const toast = sm.applyMaxModelTextChars(60_000);
+
+    expect(sm.maxModelTextChars).toBe(60_000);
+    expect(toast).toEqual({
+      message: "Model message cap set to 60000 characters (session only; project resources are disabled)",
+      level: "warning",
+    });
+    expect(existsSync(projectFile())).toBe(false);
+  });
+
   it("persists after both checks without writing the global-only policy into the project", () => {
     writeGlobal({ allowProjectResources: true });
     const sm = new SettingsManager({ emit: vi.fn(), cwd: projectDir, agentDir: globalDir });
@@ -1240,6 +1348,8 @@ describe("project resource policy", () => {
       maxConcurrent: 16,
       defaultMaxTurns: 0,
       wrapUpTurns: 7,
+      maxModelTextChars: 60_000,
+      maxUpdateMessageChars: 3000,
       consumedSessionRetentionMinutes: 30,
       unconsumedSessionRetentionMinutes: 60,
       abortAllOnInterrupt: false,
@@ -1257,6 +1367,8 @@ describe("project resource policy", () => {
     sm.load({ projectTrusted: true });
     expect(sm.maxConcurrent).toBe(16);
     expect(sm.defaultMaxTurns).toBe(0);
+    expect(sm.maxModelTextChars).toBe(60_000);
+    expect(sm.maxUpdateMessageChars).toBe(3000);
     onChanged.mockClear();
 
     sm.load({ projectTrusted: false });
@@ -1266,6 +1378,8 @@ describe("project resource policy", () => {
       maxConcurrent: 4,
       defaultMaxTurns: 30,
       wrapUpTurns: 2,
+      maxModelTextChars: 50_000,
+      maxUpdateMessageChars: 2000,
       consumedSessionRetentionMinutes: 10,
       unconsumedSessionRetentionMinutes: 720,
       abortAllOnInterrupt: true,
