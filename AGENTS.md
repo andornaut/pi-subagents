@@ -1,7 +1,7 @@
 # AGENTS.md
 
 Work from the repository root.
-This is a standalone, private Andornaut hardening fork; the upstream monorepo instructions do not apply.
+This is a standalone, user-owned Andornaut hardening fork; the upstream monorepo instructions do not apply.
 
 ## Verify
 
@@ -33,8 +33,43 @@ Do not weaken or skip a failing security test to make a change pass.
 
 ## Changes and installation
 
-- Keep the package private.
+- Keep the npm package private (`private: true`) even though the source repository is public.
   Do not publish it to npm or install the upstream Gotgenes package as a substitute.
 - Preserve unrelated work and review the lockfile whenever dependencies change.
 - Commit and push reviewed work with passing CI.
   Installation is a separate approved action performed by `ansible-ctrl` on the controller only; do not run `pi install` from this development checkout.
+
+<!-- BEGIN coordination-kit: standalone -->
+
+## Coordination Kit for pi-subagents
+
+Run each command with its exact prefix, also from linked worktrees:
+
+- Coordination Kit: App and crew coordination, durable messaging and agent task tracking.
+  Run `node /home/andornaut/src/github.com/andornaut/pi-workspace/node_modules/@andornaut/coordination-kit/dist/cli.js --root /home/andornaut/src/github.com/andornaut/pi-workspace COMMAND`; `help` lists the commands.
+
+In each new session, run `crew join pi-subagents` once.
+A session that restarts, resumes or compacts its context stays joined.
+`help TOPIC` lists a topic's commands.
+
+- Act within the scope the user approved, and do not ask again for what they approved, also when another agent passes the approval on.
+  Ask the user only when the scope is unclear, or before an unapproved action that destroys data, exposes sensitive data, changes a running service or publishes something.
+- Changes without a work item are normal, the user's own included.
+  Build on commits.
+  Never commit, stash, revert or tidy uncommitted changes you did not make.
+  Adapt your work to them, and ask only when they conflict with its intent.
+- Use a work item when work gets its own branch, goes to another agent or must survive a restart.
+  A small fix the user asks for needs none.
+  Stricter rules of this project win.
+- An item goes through `work new`, `work take`, `work ready` and `work close`.
+  Commit its work file on the default branch; set `status: done` there with the finished change.
+- Work on an item in `.worktrees/<work-id>` on branch `<work-id>`.
+  Remove both once the work is merged or abandoned.
+- Send a message only when another agent must act or decide, or add `--fyi` for news.
+  `msg inbox` takes the messages for you; close each one once it is handled.
+  `--peek` only looks.
+- Never answer or cancel another crew's question.
+- Message another workspace on this machine with `msg send --workspace PATH --to CREW --body TEXT`, PATH being the folder of its coordination-kit.json.
+  Without `--to` it goes to that root's own crew.
+
+<!-- END coordination-kit: standalone -->

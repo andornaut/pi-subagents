@@ -2,7 +2,7 @@
 
 [![CI](https://img.shields.io/github/actions/workflow/status/andornaut/pi-subagents/ci.yml?style=flat&logo=github&label=CI)](https://github.com/andornaut/pi-subagents/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg?style=flat)](https://opensource.org/licenses/MIT) [![TypeScript](https://img.shields.io/badge/TypeScript-6.x-3178C6?style=flat&logo=typescript&logoColor=white)](https://www.typescriptlang.org/) [![pnpm](https://img.shields.io/badge/pnpm-%3E%3D11-F69220?style=flat&logo=pnpm&logoColor=white)](https://pnpm.io/) [![Pi Package](https://img.shields.io/badge/Pi-Package-6366F1?style=flat)](https://pi.mariozechner.at/)
 
-A private, user-owned [Pi](https://pi.dev) extension providing a focused, in-process sub-agent core.
+A user-owned [Pi](https://pi.dev) extension providing a focused, in-process sub-agent core.
 Agents run inside the same Pi runtime with isolated sessions, their own tools, prompts, models, and thinking levels.
 
 > Imported from `@gotgenes/pi-subagents` 27.0.0 at upstream commit `2d621365b4b25892e9286837da81d74a0572f752`; itself a hard fork of `tintinweb/pi-subagents`.
@@ -47,8 +47,8 @@ Agents run inside the same Pi runtime with isolated sessions, their own tools, p
 
 ## Install
 
-This private fork is **not published to npm** and is not installed by its development workflow.
-After source review and passing CI, Andornaut will request installation of an exact reviewed Git revision through `ansible-ctrl` on the controller only.
+This fork is **not published to npm**.
+Installation is a separate approved action performed through `ansible-ctrl` on the controller only; the development workflow does not install it.
 Do not substitute the upstream Gotgenes npm package.
 
 For isolated development only, `pi -e ./src/index.ts` loads the extension directly.
@@ -554,7 +554,7 @@ This extension is a minimal, composable core: it owns agent spawning, execution,
 
 ## Relationship to upstream
 
-This package is a private Andornaut hardening fork of `@gotgenes/pi-subagents` 27.0.0, itself a hard fork of `tintinweb/pi-subagents`.
+This package is an Andornaut hardening fork of `@gotgenes/pi-subagents` 27.0.0, itself a hard fork of `tintinweb/pi-subagents`.
 It preserves the minimal core, typed service API, and lifecycle events while adding fail-closed project-resource policy, bounded turns, bounded model text, and a standalone reproducible build.
 It does not install upstream companion packages or publish an npm alternative.
 

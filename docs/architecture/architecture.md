@@ -906,7 +906,7 @@ Of the tracks recorded under Phase 21's deferred-work dispositions, [#482], [#60
 ## Relationship with upstream
 
 The inherited architecture came from `@gotgenes/pi-subagents` in the [gotgenes/pi-packages] monorepo, itself a hard fork of [tintinweb/pi-subagents].
-This private standalone fork lives in [andornaut/pi-subagents] and diverges materially from upstream's direction.
+This user-owned standalone fork lives in [andornaut/pi-subagents] and diverges materially from upstream's direction.
 
 The three upstream PRs (#71, #72, #73) remain open.
 If they land, upstream gains the peer-dep fix and the two RepOne patches.
