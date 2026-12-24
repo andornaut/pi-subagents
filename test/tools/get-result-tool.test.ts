@@ -545,6 +545,27 @@ describe("GetResultTool", () => {
     expect(record.result).toBe(resultText);
   });
 
+  it("preserves actionable addenda after a large verbose conversation", async () => {
+    const record = createTestSubagent({
+      result: "x".repeat(40_000),
+      pendingQuestion: "Which config should I use?",
+      runUpdates: ["Progress update before completion."],
+    });
+    const stub = createSubagentSessionStub(createMockSession(), "/tasks/agent.jsonl");
+    stub.getConversation.mockReturnValue("conversation\n".repeat(2_000));
+    record.subagentSession = toSubagentSession(stub);
+    const records = new Map([["agent-1", record]]);
+
+    const result = await execute(makeManager(records), { agent_id: "agent-1", verbose: true });
+    const text = textOf(result);
+
+    expect(text).toHaveLength(MAX_MODEL_TEXT_CHARS);
+    expect(text).toContain("Which config should I use?");
+    expect(text).toContain("Answer by calling subagent with resume");
+    expect(text).toContain("Progress update before completion.");
+    expect(text).toContain("Full transcript available at: /tasks/agent.jsonl");
+  });
+
 	it("points to the transcript when verbose is requested but the session was released", async () => {
 		const record = createTestSubagent();
 		record.subagentSession = toSubagentSession(createSubagentSessionStub(createMockSession(), "/tasks/agent.jsonl"));

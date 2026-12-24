@@ -102,7 +102,13 @@ export function formatAgentReport(report: AgentReport): string {
 		(report.progress ? `${renderProgressLine(report.progress)}\n` : "") +
 		`Description: ${report.description}\n\n`;
 	output += renderReportBody(report);
-	output += renderOutcomeAddenda(report);
+  if (report.conversation) {
+    output += `\n\n--- Agent Conversation ---\n${report.conversation}`;
+  }
+  // Keep actionable notes and the transcript pointer after the potentially
+  // large conversation. The final model-facing bound preserves this tail, so
+  // truncation cannot bury them in the removed middle merely because verbose
+  // output was requested. Addenda go last so questions and updates survive.
 	if (report.resumedWhileWaiting) {
 		output +=
 			"\n\nThis agent was resumed before this wait returned and is running again \u2014 " +
@@ -111,12 +117,10 @@ export function formatAgentReport(report: AgentReport): string {
 	if (report.waitExpiredAfter !== undefined) {
 		output += renderWaitExpired(report.waitExpiredAfter, report.status);
 	}
-	if (report.conversation) {
-		output += `\n\n--- Agent Conversation ---\n${report.conversation}`;
-	}
 	if (report.transcriptPath) {
 		output += `\n\nFull transcript available at: ${report.transcriptPath}`;
 	}
+  output += renderOutcomeAddenda(report);
 	return output;
 }
 

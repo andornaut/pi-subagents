@@ -69,6 +69,19 @@ function makePi() {
   const tools = new Map<string, any>();
   const commands = new Map<string, any>();
   const handlers = new Map<string, any[]>();
+  const busHandlers = new Map<string, Array<(data: unknown) => void>>();
+  const emit = vi.fn((channel: string, data: unknown) => {
+    for (const handler of [...(busHandlers.get(channel) ?? [])]) handler(data);
+  });
+  const on = vi.fn((channel: string, handler: (data: unknown) => void) => {
+    const registered = busHandlers.get(channel);
+    if (registered) registered.push(handler);
+    else busHandlers.set(channel, [handler]);
+    return () => {
+      const current = busHandlers.get(channel) ?? [];
+      busHandlers.set(channel, current.filter((candidate) => candidate !== handler));
+    };
+  });
   return {
     pi: {
       registerMessageRenderer: vi.fn(),
@@ -79,7 +92,7 @@ function makePi() {
         if (registered) registered.push(handler);
         else handlers.set(event, [handler]);
       }),
-      events: { emit: vi.fn(), on: vi.fn(() => vi.fn()) },
+      events: { emit, on },
       appendEntry: vi.fn(),
       sendMessage: vi.fn(),
       exec: vi.fn(),
@@ -795,6 +808,23 @@ describe("composition root: session directory policy", () => {
     );
     expect(readFileSync(join(processDir, ".pi", "subagents.json"), "utf-8")).toBe("not valid JSON {");
     expect(warnings.filter((warning) => warning.includes("[pi-subagents]"))).toEqual([]);
+  });
+
+  it("refreshes the advertised default max turns after a settings change", async () => {
+    const { tools, commands } = await startSession();
+    const maxTurnsDescription = () =>
+      tools.get("subagent").parameters.properties.max_turns.description as string;
+    expect(maxTurnsDescription()).toContain("operator-configured default (30)");
+
+    const ui = {
+      select: vi.fn().mockResolvedValue("Default max turns"),
+      input: vi.fn().mockResolvedValue("12"),
+      notify: vi.fn(),
+    };
+    await commands.get("subagents:settings").handler("", { ui });
+
+    expect(maxTurnsDescription()).toContain("operator-configured default (12)");
+    expect(maxTurnsDescription()).not.toContain("operator-configured default (30)");
   });
 });
 

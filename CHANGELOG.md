@@ -12,8 +12,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Deny project agent definitions and project settings by default; require both the global `allowProjectResources` opt-in and Pi project trust, and keep settings changes session-only while disabled.
 - Bind project reads, settings writes, agent discovery, and workspace preparation to the trusted session's `ctx.cwd`, and reset revoked project values on reload.
 - Make the public layered settings loaders global-only unless the caller explicitly authorizes project access.
-- Default normal spawns to 30 turns while preserving explicit operator-controlled unlimited configuration.
-- Cap every model-facing tool result and notification at 50,000 characters while preserving the head, a bounded tail of actionable addenda, transcript routes, and underlying records.
+- Construct the concurrency limiter before initial settings loading so a non-default global limit cannot prevent extension startup.
+- Default normal spawns to 30 turns while preserving explicit operator-controlled unlimited configuration, and refresh advertised defaults after settings changes.
+- Cap every model-facing tool result and notification at 50,000 characters while preserving the head, a bounded tail of actionable addenda, transcript routes, and underlying records, including after large verbose conversations.
 
 ### Build
 
