@@ -89,13 +89,15 @@ export default function (pi: ExtensionAPI) {
   pi.on("agent_settled", () => notifications.onParentAgentSettled());
 
   // Settings: owns all three in-memory values and handles load/save/emit.
-  // onMaxConcurrentChanged is wired to the limiter directly (closure captures by reference).
   const settings = new SettingsManager({
     emit: (event, payload) => pi.events.emit(event, payload),
     cwd: process.cwd(),
     agentDir: getAgentDir(),
     onMaxConcurrentChanged: () => limiter.recheck(),
   });
+  // Construct the limiter before the initial load: a non-default global limit
+  // notifies it during resetToDefaults, so the callback must be safe to run then.
+  const limiter = new ConcurrencyLimiter(() => settings.maxConcurrent);
   settings.load();
   const registry = new AgentTypeRegistry(() =>
     loadCustomAgents(settings.cwd, { project: settings.projectResourcesEnabled }),
@@ -188,10 +190,6 @@ export default function (pi: ExtensionAPI) {
     listParentToolNames: () => pi.getAllTools().map((tool) => tool.name),
   };
 
-  // ConcurrencyLimiter: schedules background run thunks FIFO against the limit.
-  // It knows nothing about agents or the manager — dependency direction is strictly manager → limiter.
-  const limiter = new ConcurrencyLimiter(() => settings.maxConcurrent);
-
   const manager = new SubagentManager({
     createSubagentSession: (params) => createSubagentSession(params, subagentSessionDeps),
     baseCwd: process.cwd(),
@@ -255,6 +253,9 @@ export default function (pi: ExtensionAPI) {
     pi.registerTool(new AgentTool(manager, runtime, settings, registry, getAgentDir()).toToolDefinition());
   };
   registerAgentTool();
+  // Settings changes can alter the configured default max turns and agent
+  // wording. Re-register immediately so the schema never advertises a stale value.
+  pi.events.on("subagents:settings_changed", registerAgentTool);
 
   // Project trust does not exist during extension loading. Re-resolve policy and
   // replace the tool only after Pi supplies it, so initial loads never read project

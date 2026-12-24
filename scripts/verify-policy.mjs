@@ -35,7 +35,7 @@ const model = {
   maxTokens: 8192,
 };
 
-async function verifyCase(name, { trusted, globalOptIn, malformedProjectSettings }) {
+async function verifyCase(name, { trusted, globalOptIn, globalMaxConcurrent, malformedProjectSettings }) {
   const projectDir = join(root, name);
   const originalCwd = process.cwd();
   mkdirSync(projectDir, { recursive: true });
@@ -51,8 +51,11 @@ async function verifyCase(name, { trusted, globalOptIn, malformedProjectSettings
   );
   const globalSettingsPath = join(agentDir, "subagents.json");
   rmSync(globalSettingsPath, { force: true });
-  if (globalOptIn) {
-    writeFileSync(globalSettingsPath, JSON.stringify({ allowProjectResources: true }));
+  const globalSettings = {};
+  if (globalOptIn) globalSettings.allowProjectResources = true;
+  if (globalMaxConcurrent !== undefined) globalSettings.maxConcurrent = globalMaxConcurrent;
+  if (Object.keys(globalSettings).length > 0) {
+    writeFileSync(globalSettingsPath, JSON.stringify(globalSettings));
   }
 
   const warnings = [];
@@ -184,6 +187,12 @@ try {
     globalOptIn: true,
     malformedProjectSettings: false,
   }));
+  results.push(await verifyCase("global-concurrency-16", {
+    trusted: true,
+    globalOptIn: false,
+    globalMaxConcurrent: 16,
+    malformedProjectSettings: true,
+  }));
 
   assert.equal(results[0].projectMarkerPresent, false, "default case read a project agent");
   assert.equal(results[0].malformedSettingsWarningPresent, false, "default case read project settings");
@@ -191,6 +200,8 @@ try {
   assert.equal(results[1].malformedSettingsWarningPresent, false, "untrusted case read project settings");
   assert.equal(results[2].projectMarkerPresent, true, "authorized case did not load the project agent");
   assert.equal(results[2].malformedSettingsWarningPresent, false, "valid authorized settings warned");
+  assert.equal(results[3].projectMarkerPresent, false, "global concurrency case read a project agent");
+  assert.equal(results[3].malformedSettingsWarningPresent, false, "global concurrency case read project settings");
 
   const crossDirectory = await verifyCrossDirectoryCase();
   results.push(crossDirectory);
