@@ -508,7 +508,7 @@ describe("AgentTool — resume path", () => {
 					"Type: Agent\n" +
 					"Description: answer\n" +
 					"\nYou will be notified when this agent completes.\n" +
-					"Use get_subagent_result to retrieve full results, or steer_subagent to send it messages.\n" +
+          "Use get_subagent_result to retrieve results, or steer_subagent to send it messages.\n" +
 					"Do not duplicate this agent's work.",
 			);
 			expect(result.details).toMatchObject({ status: "background", agentId: "agent-1" });
@@ -527,7 +527,7 @@ describe("AgentTool — resume path", () => {
 					"Description: answer\n" +
 					"Position: queued (max 4 concurrent)\n" +
 					"\nYou will be notified when this agent completes.\n" +
-					"Use get_subagent_result to retrieve full results, or steer_subagent to send it messages.\n" +
+          "Use get_subagent_result to retrieve results, or steer_subagent to send it messages.\n" +
 					"Do not duplicate this agent's work.",
 			);
 		});

@@ -35,7 +35,7 @@ if grep -q '#src' "$SETTINGS_DTS"; then
   grep -n '#src' "$SETTINGS_DTS" >&2
   exit 1
 fi
-for sym in loadLayeredSettings LayeredSettingsSource; do
+for sym in loadLayeredSettings loadGlobalSettings loadProjectSettings LayeredSettingsSource; do
   grep -q "$sym" "$SETTINGS_DTS" || { echo "FAIL: '$sym' missing from dist/settings.d.ts" >&2; exit 1; }
 done
 echo "OK: dist/settings.d.ts is self-contained and exports the settings surface"
@@ -70,7 +70,7 @@ import {
   type WorkspaceDisposeResult,
   type WorkspacePrepareContext,
   type WorkspaceProvider,
-} from "@gotgenes/pi-subagents";
+} from "@andornaut/pi-subagents";
 
 // Exercise the value export and all workspace collaborator type exports.
 const provider: WorkspaceProvider = {
@@ -90,7 +90,7 @@ void getSubagentsService;
 TS
 
 cat > "$CONSUMER/probe-settings.ts" <<'TS'
-import { loadLayeredSettings, type LayeredSettingsSource } from "@gotgenes/pi-subagents/settings";
+import { loadGlobalSettings, loadLayeredSettings, loadProjectSettings, type LayeredSettingsSource } from "@andornaut/pi-subagents/settings";
 
 interface MyConfig { enabled?: boolean; limit?: number }
 
@@ -112,7 +112,11 @@ const source: LayeredSettingsSource<MyConfig> = {
 };
 
 const config: Partial<MyConfig> = loadLayeredSettings(source);
+const globalConfig: Partial<MyConfig> = loadGlobalSettings(source);
+const projectConfig: Partial<MyConfig> = loadProjectSettings(source);
 void config;
+void globalConfig;
+void projectConfig;
 TS
 
 # Install the packaged tarball plus the peer deps a real consumer would have.
@@ -145,4 +149,4 @@ JSON
 # starts from the probe files, so the tarball and peers resolve from the consumer's
 # own node_modules via the package's exports "types" condition.
 pnpm --dir "$PKG_DIR" exec tsc -p "$CONSUMER/tsconfig.json"
-echo "OK: external consumer type-checks against the packaged @gotgenes/pi-subagents"
+echo "OK: external consumer type-checks against the packaged @andornaut/pi-subagents"

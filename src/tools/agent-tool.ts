@@ -162,6 +162,7 @@ export class AgentTool {
 				renderOutcomeBody(record) +
 				renderOutcomeAddenda(record),
 			buildDetails(detailBase, record),
+      record.outputFile,
 		);
 	}
 
@@ -247,7 +248,7 @@ ${guidelines}
 				max_turns: Type.Optional(
 					Type.Number({
 						description:
-							"Maximum number of agentic turns before stopping. Omit to use the agent's own limit, or unlimited when it declares none.",
+              "Maximum number of agentic turns before stopping. Omit to use the agent's own limit, then the configured default (30 turns; explicit 0 means unlimited).",
 						minimum: 1,
 					}),
 				),

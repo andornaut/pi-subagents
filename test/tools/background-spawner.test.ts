@@ -53,7 +53,7 @@ describe("renderBackgroundLaunch", () => {
         "Description: answer\n" +
         "Output file: /sessions/agent-7.jsonl\n" +
         "\nYou will be notified when this agent completes.\n" +
-        "Use get_subagent_result to retrieve full results, or steer_subagent to send it messages.\n" +
+        "Use get_subagent_result to retrieve results, or steer_subagent to send it messages.\n" +
         "Do not duplicate this agent's work.",
     );
     expect(result.details).toEqual({
@@ -81,7 +81,7 @@ describe("renderBackgroundLaunch", () => {
         "Type: Explore\n" +
         "Description: answer\n" +
         "\nYou will be notified when this agent completes.\n" +
-        "Use get_subagent_result to retrieve full results, or steer_subagent to send it messages.\n" +
+        "Use get_subagent_result to retrieve results, or steer_subagent to send it messages.\n" +
         "Do not duplicate this agent's work.",
     );
   });
@@ -196,7 +196,7 @@ describe("spawnBackground", () => {
           "Description: bg task\n" +
           "Output file: /sessions/bg.jsonl\n" +
           "\nYou will be notified when this agent completes.\n" +
-          "Use get_subagent_result to retrieve full results, or steer_subagent to send it messages.\n" +
+          "Use get_subagent_result to retrieve results, or steer_subagent to send it messages.\n" +
           "Do not duplicate this agent's work.",
       );
       expect(result.details).toEqual({
@@ -231,7 +231,7 @@ describe("spawnBackground", () => {
           "Description: bg task\n" +
           "Position: queued (max 4 concurrent)\n" +
           "\nYou will be notified when this agent completes.\n" +
-          "Use get_subagent_result to retrieve full results, or steer_subagent to send it messages.\n" +
+          "Use get_subagent_result to retrieve results, or steer_subagent to send it messages.\n" +
           "Do not duplicate this agent's work.",
       );
     });

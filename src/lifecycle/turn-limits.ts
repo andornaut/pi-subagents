@@ -121,6 +121,9 @@ export function wrappedUpAtTurnLimit(outcome: { status: string; turnBudget?: Tur
  */
 export const MIN_MAX_TURNS = 2;
 
+/** Bounded fallback when neither the call, agent, nor operator sets a limit. */
+export const DEFAULT_MAX_TURNS = 30;
+
 /** Normalize max turns. undefined or 0 = unlimited, otherwise at least MIN_MAX_TURNS. */
 export function normalizeMaxTurns(n: number | undefined): number | undefined {
   if (n == null || n === 0) return undefined;

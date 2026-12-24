@@ -417,21 +417,31 @@ describe("composition root: prompt-inheritance wiring", () => {
 
   describe("the session factory's inheritance resolver", () => {
     let projectDir: string;
+    let globalDir: string;
+    let originalAgentDir: string | undefined;
 
     beforeEach(() => {
       projectDir = mkdtempSync(join(tmpdir(), "pi-root-inherit-"));
-      mkdirSync(join(projectDir, ".pi"), { recursive: true });
+      globalDir = mkdtempSync(join(tmpdir(), "pi-root-inherit-global-"));
       writeFileSync(
-        join(projectDir, ".pi", "subagents.json"),
-        JSON.stringify({ promptInheritance: { "claude-bridge": "portable" } }),
+        join(globalDir, "subagents.json"),
+        JSON.stringify({
+          allowProjectResources: true,
+          promptInheritance: { "claude-bridge": "portable" },
+        }),
       );
+      originalAgentDir = process.env.PI_CODING_AGENT_DIR;
+      process.env.PI_CODING_AGENT_DIR = globalDir;
       // The root reads settings from process.cwd(), so point it at the fixture.
       vi.spyOn(process, "cwd").mockReturnValue(projectDir);
     });
 
     afterEach(() => {
       vi.mocked(process.cwd).mockRestore();
+      if (originalAgentDir === undefined) delete process.env.PI_CODING_AGENT_DIR;
+      else process.env.PI_CODING_AGENT_DIR = originalAgentDir;
       rmSync(projectDir, { recursive: true, force: true });
+      rmSync(globalDir, { recursive: true, force: true });
     });
 
     it("answers portable for a provider the operator configured", async () => {
@@ -599,20 +609,27 @@ describe("composition root: child project trust", () => {
 
   describe("under excludedExtensionPackages", () => {
     let settingsDir: string;
+    let originalAgentDir: string | undefined;
 
     beforeEach(() => {
       settingsDir = mkdtempSync(join(tmpdir(), "pi-root-trust-"));
-      mkdirSync(join(settingsDir, ".pi"), { recursive: true });
       writeFileSync(
-        join(settingsDir, ".pi", "subagents.json"),
-        JSON.stringify({ excludedExtensionPackages: ["npm:excluded-pkg"] }),
+        join(settingsDir, "subagents.json"),
+        JSON.stringify({
+          allowProjectResources: true,
+          excludedExtensionPackages: ["npm:excluded-pkg"],
+        }),
       );
+      originalAgentDir = process.env.PI_CODING_AGENT_DIR;
+      process.env.PI_CODING_AGENT_DIR = settingsDir;
       // The root reads its own settings from process.cwd(), so point it at the fixture.
       vi.spyOn(process, "cwd").mockReturnValue(settingsDir);
     });
 
     afterEach(() => {
       vi.mocked(process.cwd).mockRestore();
+      if (originalAgentDir === undefined) delete process.env.PI_CODING_AGENT_DIR;
+      else process.env.PI_CODING_AGENT_DIR = originalAgentDir;
       rmSync(settingsDir, { recursive: true, force: true });
     });
 
@@ -625,6 +642,74 @@ describe("composition root: child project trust", () => {
       expect(loaderSettings).not.toBe(settings);
       expect(loaderSettings.isProjectTrusted()).toBe(false);
     });
+  });
+});
+
+describe("composition root: project resource policy", () => {
+  let projectDir: string;
+  let globalDir: string;
+  let originalAgentDir: string | undefined;
+
+  beforeEach(() => {
+    projectDir = mkdtempSync(join(tmpdir(), "pi-root-policy-project-"));
+    globalDir = mkdtempSync(join(tmpdir(), "pi-root-policy-global-"));
+    mkdirSync(join(projectDir, ".pi", "agents"), { recursive: true });
+    writeFileSync(
+      join(projectDir, ".pi", "agents", "project-only.md"),
+      "---\ndescription: Project-only agent\n---\n\nProject prompt.",
+    );
+    originalAgentDir = process.env.PI_CODING_AGENT_DIR;
+    process.env.PI_CODING_AGENT_DIR = globalDir;
+    vi.spyOn(process, "cwd").mockReturnValue(projectDir);
+  });
+
+  afterEach(() => {
+    vi.mocked(process.cwd).mockRestore();
+    if (originalAgentDir === undefined) delete process.env.PI_CODING_AGENT_DIR;
+    else process.env.PI_CODING_AGENT_DIR = originalAgentDir;
+    rmSync(projectDir, { recursive: true, force: true });
+    rmSync(globalDir, { recursive: true, force: true });
+  });
+
+  function optInGlobally(): void {
+    writeFileSync(join(globalDir, "subagents.json"), JSON.stringify({ allowProjectResources: true }));
+  }
+
+  async function registeredDescription(trusted: boolean): Promise<string> {
+    const { pi, tools, fire } = makePi();
+    subagentsExtension(pi);
+    const ctx = makeSessionStartCtx(makeParentRegistry().registry, makeRecordingUI());
+    ctx.cwd = projectDir;
+    ctx.isProjectTrusted = vi.fn(() => trusted);
+    await fire("session_start", {}, ctx);
+    const description = tools.get("subagent").description;
+    expect(typeof description).toBe("string");
+    return description as string;
+  }
+
+  it("keeps project agents out by default even in a trusted project", async () => {
+    const description = await registeredDescription(true);
+
+    expect(description).toContain("general-purpose");
+    expect(description).not.toContain("project-only");
+    expect(description).not.toContain("Project-only agent");
+  });
+
+  it("keeps project agents out when global opt-in lacks Pi trust", async () => {
+    optInGlobally();
+
+    const description = await registeredDescription(false);
+
+    expect(description).not.toContain("project-only");
+  });
+
+  it("loads project agents and refreshes the tool after global opt-in and Pi trust", async () => {
+    optInGlobally();
+
+    const description = await registeredDescription(true);
+
+    expect(description).toContain("project-only");
+    expect(description).toContain("Project-only agent");
   });
 });
 

@@ -15,7 +15,7 @@
  * ## Usage
  *
  * ```typescript
- * import { loadLayeredSettings, type LayeredSettingsSource } from "@gotgenes/pi-subagents/settings";
+ * import { loadLayeredSettings, type LayeredSettingsSource } from "@andornaut/pi-subagents/settings";
  *
  * interface MyConfig { enabled?: boolean; limit?: number }
  *
@@ -86,6 +86,29 @@ export function loadLayeredSettings<T>(source: LayeredSettingsSource<T>): Partia
   const global = readLayer(join(agentDir, filename), sanitize, warnLabel);
   const project = readLayer(join(cwd, ".pi", filename), sanitize, warnLabel);
   return { ...global, ...project };
+}
+
+/**
+ * Load only the operator-controlled global layer.
+ *
+ * Project policy must be decided from this layer before any project file is
+ * read; a project cannot opt itself into its own configuration.
+ *
+ * @public
+ */
+export function loadGlobalSettings<T>(source: LayeredSettingsSource<T>): Partial<T> {
+  const { agentDir, filename, sanitize, warnLabel } = source;
+  return readLayer(join(agentDir, filename), sanitize, warnLabel);
+}
+
+/**
+ * Load only the project layer, after policy has authorized reading it.
+ *
+ * @public
+ */
+export function loadProjectSettings<T>(source: LayeredSettingsSource<T>): Partial<T> {
+  const { cwd, filename, sanitize, warnLabel } = source;
+  return readLayer(join(cwd, ".pi", filename), sanitize, warnLabel);
 }
 
 // ── Private helpers ──────────────────────────────────────────────────────────

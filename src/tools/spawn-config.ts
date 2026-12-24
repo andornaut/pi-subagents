@@ -10,7 +10,7 @@ import type { Model } from "@earendil-works/pi-ai";
 import type { AgentTypeRegistry } from "#src/config/agent-types";
 import { type LockableField, resolveAgentInvocationConfig } from "#src/config/invocation-config";
 import { parseThinkingLevel, thinkingLevelError } from "#src/config/thinking-level";
-import { isBelowMinimumTurns, MIN_MAX_TURNS, normalizeMaxTurns } from "#src/lifecycle/turn-limits";
+import { DEFAULT_MAX_TURNS, isBelowMinimumTurns, MIN_MAX_TURNS, normalizeMaxTurns } from "#src/lifecycle/turn-limits";
 import type { ModelRegistry } from "#src/session/model-resolver";
 import { resolveInvocationModel } from "#src/session/model-resolver";
 import type { AgentInvocation, SubagentType, ThinkingLevel } from "#src/types";
@@ -122,7 +122,7 @@ export function resolveSpawnConfig(
   const modelName = modelLabel(model);
 
   const effectiveMaxTurns = normalizeMaxTurns(
-    resolvedConfig.maxTurns ?? settings.defaultMaxTurns,
+    resolvedConfig.maxTurns ?? settings.defaultMaxTurns ?? DEFAULT_MAX_TURNS,
   );
 
   const agentInvocation: AgentInvocation = {

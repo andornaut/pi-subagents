@@ -103,7 +103,7 @@ export function renderBackgroundLaunch(launch: BackgroundLaunch) {
         ? `Position: queued (max ${launch.queuePosition.maxConcurrent} concurrent)\n`
         : "") +
       `\nYou will be notified when this agent completes.\n` +
-      `Use get_subagent_result to retrieve full results, or steer_subagent to send it messages.\n` +
+      `Use get_subagent_result to retrieve results, or steer_subagent to send it messages.\n` +
       `Do not duplicate this agent's work.`,
     details,
   );

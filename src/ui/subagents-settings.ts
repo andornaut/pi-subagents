@@ -1,3 +1,5 @@
+import { DEFAULT_MAX_TURNS } from "#src/lifecycle/turn-limits";
+
 // ---- Narrow interfaces ----
 
 /** The toast a settings mutation returns for the UI to display. */
@@ -79,9 +81,11 @@ const SETTINGS: readonly SettingDescriptor[] = [
   {
     kind: "numeric",
     label: "Default max turns",
-    currentDisplay: (settings) => settings.defaultMaxTurns ?? "unlimited",
+    currentDisplay: (settings) => settings.defaultMaxTurns === 0
+      ? "unlimited"
+      : settings.defaultMaxTurns ?? DEFAULT_MAX_TURNS,
     inputTitle: "Default max turns before wrap-up (0 = unlimited)",
-    inputDefault: (settings) => String(settings.defaultMaxTurns ?? 0),
+    inputDefault: (settings) => String(settings.defaultMaxTurns ?? DEFAULT_MAX_TURNS),
     minimum: 0,
     validationMessage: "Must be 0 (unlimited) or a positive integer.",
     apply: (settings, n) => settings.applyDefaultMaxTurns(n),

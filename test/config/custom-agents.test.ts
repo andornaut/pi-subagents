@@ -28,7 +28,7 @@ describe("loadCustomAgents", () => {
   }
 
   it("returns empty map when .pi/agents/ does not exist", () => {
-    const result = loadCustomAgents(tmpDir);
+    const result = loadCustomAgents(tmpDir, { project: true });
     expect(result.size).toBe(0);
   });
 
@@ -46,7 +46,7 @@ run_in_background: true
 
 You are a security auditor.`);
 
-    const result = loadCustomAgents(tmpDir);
+    const result = loadCustomAgents(tmpDir, { project: true });
     expect(result.size).toBe(1);
 
     const agent = result.get("auditor")!;
@@ -68,7 +68,7 @@ You are a security auditor.`);
 
 Just a prompt.`);
 
-    const result = loadCustomAgents(tmpDir);
+    const result = loadCustomAgents(tmpDir, { project: true });
     const agent = result.get("minimal")!;
 
     expect(agent.name).toBe("minimal");
@@ -86,7 +86,7 @@ Just a prompt.`);
   it("uses sensible defaults when no frontmatter at all", () => {
     writeAgent("bare", "Just a system prompt, no frontmatter.");
 
-    const result = loadCustomAgents(tmpDir);
+    const result = loadCustomAgents(tmpDir, { project: true });
     const agent = result.get("bare")!;
 
     expect(agent.name).toBe("bare");
@@ -103,7 +103,7 @@ tools: none
 
 No tools.`);
 
-    const result = loadCustomAgents(tmpDir);
+    const result = loadCustomAgents(tmpDir, { project: true });
     expect(result.get("notool")!.toolNames).toEqual([]);
   });
 
@@ -114,7 +114,7 @@ tools: read, my_custom_tool, grep
 
 Custom tools.`);
 
-    const result = loadCustomAgents(tmpDir);
+    const result = loadCustomAgents(tmpDir, { project: true });
     // An extension-registered tool name is a supported `tools:` entry: the child's
     // allowlist admits it when the extension registers it during bind (#725).
     expect(result.get("custom-tools")!.toolNames).toEqual(["read", "my_custom_tool", "grep"]);
@@ -127,7 +127,7 @@ tools: read, mcp__github__*
 
 GitHub tools.`);
 
-    const result = loadCustomAgents(tmpDir);
+    const result = loadCustomAgents(tmpDir, { project: true });
     // The child expands the pattern against the parent's tools when it is created.
     expect(result.get("mcp-tools")!.toolNames).toEqual(["read", "mcp__github__*"]);
   });
@@ -143,7 +143,7 @@ tools:
 
 Block sequence.`);
 
-      const result = loadCustomAgents(tmpDir);
+      const result = loadCustomAgents(tmpDir, { project: true });
       expect(result.get("block-seq")!.toolNames).toEqual(["read", "my_custom_tool", "grep"]);
     });
 
@@ -154,7 +154,7 @@ tools: [read, grep]
 
 Flow sequence.`);
 
-      const result = loadCustomAgents(tmpDir);
+      const result = loadCustomAgents(tmpDir, { project: true });
       expect(result.get("flow-seq")!.toolNames).toEqual(["read", "grep"]);
     });
 
@@ -165,7 +165,7 @@ tools: [none]
 
 No tools.`);
 
-      const result = loadCustomAgents(tmpDir);
+      const result = loadCustomAgents(tmpDir, { project: true });
       expect(result.get("seq-none")!.toolNames).toEqual([]);
     });
 
@@ -176,7 +176,7 @@ tools: []
 
 No tools.`);
 
-      const result = loadCustomAgents(tmpDir);
+      const result = loadCustomAgents(tmpDir, { project: true });
       expect(result.get("seq-empty")!.toolNames).toEqual([]);
     });
 
@@ -187,7 +187,7 @@ tools: ["read", "weird,name"]
 
 Comma entry.`);
 
-      const result = loadCustomAgents(tmpDir);
+      const result = loadCustomAgents(tmpDir, { project: true });
       expect(result.get("seq-comma")!.toolNames).toEqual(["read", "weird,name"]);
     });
   });
@@ -196,37 +196,37 @@ Comma entry.`);
     it("is undefined when the key is absent", () => {
       writeAgent("open", `---\nmodel: haiku\n---\n\nOpen.`);
 
-      expect(loadCustomAgents(tmpDir).get("open")!.locked).toBeUndefined();
+      expect(loadCustomAgents(tmpDir, { project: true }).get("open")!.locked).toBeUndefined();
     });
 
     it("reads `true` as locking every field the file sets", () => {
       writeAgent("pinned", `---\nmodel: haiku\nlocked: true\n---\n\nPinned.`);
 
-      expect(loadCustomAgents(tmpDir).get("pinned")!.locked).toBe(true);
+      expect(loadCustomAgents(tmpDir, { project: true }).get("pinned")!.locked).toBe(true);
     });
 
     it("reads `false` as no lock at all", () => {
       writeAgent("unpinned", `---\nmodel: haiku\nlocked: false\n---\n\nUnpinned.`);
 
-      expect(loadCustomAgents(tmpDir).get("unpinned")!.locked).toBeUndefined();
+      expect(loadCustomAgents(tmpDir, { project: true }).get("unpinned")!.locked).toBeUndefined();
     });
 
     it("reads a comma-separated scalar", () => {
       writeAgent("scalar", `---\nlocked: model, thinking\n---\n\nScalar.`);
 
-      expect(loadCustomAgents(tmpDir).get("scalar")!.locked).toEqual(["model", "thinking"]);
+      expect(loadCustomAgents(tmpDir, { project: true }).get("scalar")!.locked).toEqual(["model", "thinking"]);
     });
 
     it("reads a YAML flow sequence", () => {
       writeAgent("seq", `---\nlocked: [model, max_turns]\n---\n\nSequence.`);
 
-      expect(loadCustomAgents(tmpDir).get("seq")!.locked).toEqual(["model", "max_turns"]);
+      expect(loadCustomAgents(tmpDir, { project: true }).get("seq")!.locked).toEqual(["model", "max_turns"]);
     });
 
     it("reads every lockable field name", () => {
       writeAgent("all", `---\nlocked: [model, thinking, max_turns, inherit_context, run_in_background]\n---\n\nAll.`);
 
-      expect(loadCustomAgents(tmpDir).get("all")!.locked).toEqual([
+      expect(loadCustomAgents(tmpDir, { project: true }).get("all")!.locked).toEqual([
         "model",
         "thinking",
         "max_turns",
@@ -238,19 +238,19 @@ Comma entry.`);
     it("drops an entry that is not a lockable field", () => {
       writeAgent("typo", `---\nlocked: [model, tools]\n---\n\nTypo.`);
 
-      expect(loadCustomAgents(tmpDir).get("typo")!.locked).toEqual(["model"]);
+      expect(loadCustomAgents(tmpDir, { project: true }).get("typo")!.locked).toEqual(["model"]);
     });
 
     it("is undefined when every entry is dropped", () => {
       writeAgent("alltypo", `---\nlocked: [tools]\n---\n\nAll typo.`);
 
-      expect(loadCustomAgents(tmpDir).get("alltypo")!.locked).toBeUndefined();
+      expect(loadCustomAgents(tmpDir, { project: true }).get("alltypo")!.locked).toBeUndefined();
     });
 
     it("reads `none` as no lock", () => {
       writeAgent("nolock", `---\nlocked: none\n---\n\nNo lock.`);
 
-      expect(loadCustomAgents(tmpDir).get("nolock")!.locked).toBeUndefined();
+      expect(loadCustomAgents(tmpDir, { project: true }).get("nolock")!.locked).toBeUndefined();
     });
   });
 
@@ -260,7 +260,7 @@ Comma entry.`);
       (level) => {
         writeAgent("thinker", `---\nthinking: ${level}\n---\n\nA thinker.`);
 
-        expect(loadCustomAgents(tmpDir).get("thinker")!.thinking).toBe(level);
+        expect(loadCustomAgents(tmpDir, { project: true }).get("thinker")!.thinking).toBe(level);
       },
     );
 
@@ -274,13 +274,13 @@ Comma entry.`);
     it("drops an unrecognized level rather than letting the SDK clamp it to off", () => {
       writeAgent("anythink", `---\nthinking: turbo\n---\n\nAny thinking.`);
 
-      expect(loadCustomAgents(tmpDir).get("anythink")!.thinking).toBeUndefined();
+      expect(loadCustomAgents(tmpDir, { project: true }).get("anythink")!.thinking).toBeUndefined();
     });
 
     it("drops a level that differs only in case", () => {
       writeAgent("shouty", `---\nthinking: HIGH\n---\n\nShouting.`);
 
-      expect(loadCustomAgents(tmpDir).get("shouty")!.thinking).toBeUndefined();
+      expect(loadCustomAgents(tmpDir, { project: true }).get("shouty")!.thinking).toBeUndefined();
     });
   });
 
@@ -291,7 +291,7 @@ max_turns: 0
 
 Unlimited turns.`);
 
-    const result = loadCustomAgents(tmpDir);
+    const result = loadCustomAgents(tmpDir, { project: true });
     expect(result.get("unlimited")!.maxTurns).toBe(0);
   });
 
@@ -302,7 +302,7 @@ max_turns: 1
 
 Terse.`);
 
-    expect(loadCustomAgents(tmpDir).get("terse")!.maxTurns).toBe(1);
+    expect(loadCustomAgents(tmpDir, { project: true }).get("terse")!.maxTurns).toBe(1);
   });
 
   it("rejects negative max_turns", () => {
@@ -312,7 +312,7 @@ max_turns: -5
 
 Negative turns.`);
 
-    const result = loadCustomAgents(tmpDir);
+    const result = loadCustomAgents(tmpDir, { project: true });
     expect(result.get("negturns")!.maxTurns).toBeUndefined();
   });
 
@@ -323,7 +323,7 @@ prompt_mode: append
 
 Extra instructions.`);
 
-    const result = loadCustomAgents(tmpDir);
+    const result = loadCustomAgents(tmpDir, { project: true });
     expect(result.get("appender")!.promptMode).toBe("append");
   });
 
@@ -334,7 +334,7 @@ prompt_mode: merge
 
 Unknown mode.`);
 
-    const result = loadCustomAgents(tmpDir);
+    const result = loadCustomAgents(tmpDir, { project: true });
     expect(result.get("badmode")!.promptMode).toBe("append");
   });
 
@@ -350,7 +350,7 @@ description: Second
 
 Second agent.`);
 
-    const result = loadCustomAgents(tmpDir);
+    const result = loadCustomAgents(tmpDir, { project: true });
     expect(result.size).toBe(2);
     expect(result.has("agent1")).toBe(true);
     expect(result.has("agent2")).toBe(true);
@@ -366,7 +366,7 @@ description: Real Agent
 
 Real.`);
 
-    const result = loadCustomAgents(tmpDir);
+    const result = loadCustomAgents(tmpDir, { project: true });
     expect(result.size).toBe(1);
     expect(result.has("real")).toBe(true);
   });
@@ -383,7 +383,7 @@ description: Custom Agent
 
 Should be loaded.`);
 
-    const result = loadCustomAgents(tmpDir);
+    const result = loadCustomAgents(tmpDir, { project: true });
     expect(result.has("Explore")).toBe(true);
     expect(result.get("Explore")!.description).toBe("Custom Explore");
     expect(result.has("custom")).toBe(true);
@@ -396,7 +396,7 @@ tools: read
 ---
 `);
 
-    const result = loadCustomAgents(tmpDir);
+    const result = loadCustomAgents(tmpDir, { project: true });
     expect(result.get("nobody")!.systemPrompt).toBe("");
   });
 
@@ -406,7 +406,7 @@ enabled: false
 ---
 `);
 
-    const result = loadCustomAgents(tmpDir);
+    const result = loadCustomAgents(tmpDir, { project: true });
     const agent = result.get("disabled")!;
     expect(agent.enabled).toBe(false);
   });
@@ -419,7 +419,7 @@ display_name: MyAgent
 
 Agent prompt.`);
 
-    const result = loadCustomAgents(tmpDir);
+    const result = loadCustomAgents(tmpDir, { project: true });
     expect(result.get("myagent")!.displayName).toBe("MyAgent");
   });
 
@@ -435,7 +435,7 @@ Agent prompt.`);
         "---\ndescription: Discovered via env var\n---\n\nTest body.",
       );
 
-      const result = loadCustomAgents(tmpDir);
+      const result = loadCustomAgents(tmpDir, { project: true });
 
       // Agent is found at $PI_CODING_AGENT_DIR/agents, not at $HOME/.pi/agent/agents
       expect(result.has("via-env")).toBe(true);
@@ -445,5 +445,13 @@ Agent prompt.`);
       else process.env.PI_CODING_AGENT_DIR = originalEnv;
       rmSync(altAgentDir, { recursive: true, force: true });
     }
+  });
+
+  it("denies project agents unless the caller explicitly enables them", () => {
+    writeAgent("project-only", "---\ndescription: Project agent\n---\n\nProject prompt.");
+
+    expect(loadCustomAgents(tmpDir).has("project-only")).toBe(false);
+    expect(loadCustomAgents(tmpDir, { project: false }).has("project-only")).toBe(false);
+    expect(loadCustomAgents(tmpDir, { project: true }).has("project-only")).toBe(true);
   });
 });

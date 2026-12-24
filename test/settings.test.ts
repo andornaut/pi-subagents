@@ -29,37 +29,40 @@ describe("settings persistence", () => {
   beforeEach(() => {
     dirs = createSettingsDirs("subagents.json");
     ({ globalDir, projectDir, globalFile, projectFile, writeGlobal, writeProject } = dirs);
+    const writeGlobalFile = writeGlobal;
+    writeGlobal = (obj) => writeGlobalFile({ allowProjectResources: true, ...(obj as object) });
+    writeGlobal({});
   });
 
   afterEach(() => {
     dirs.dispose();
   });
 
-  it("returns {} when both files are missing", () => {
-    expect(loadSettings(globalDir, projectDir)).toEqual({});
+  it("returns {} when no operational settings are set", () => {
+    expect(loadSettings(globalDir, projectDir, { projectTrusted: true })).toEqual({});
   });
 
   it("returns {} when both files are malformed JSON", () => {
     writeFileSync(globalFile(), "not json {{");
     mkdirSync(join(projectDir, ".pi"), { recursive: true });
     writeFileSync(projectFile(), "also not json");
-    expect(loadSettings(globalDir, projectDir)).toEqual({});
+    expect(loadSettings(globalDir, projectDir, { projectTrusted: true })).toEqual({});
   });
 
   it("loads from global when no project file", () => {
     writeGlobal({ maxConcurrent: 16, wrapUpTurns: 10 });
-    expect(loadSettings(globalDir, projectDir)).toEqual({ maxConcurrent: 16, wrapUpTurns: 10 });
+    expect(loadSettings(globalDir, projectDir, { projectTrusted: true })).toEqual({ maxConcurrent: 16, wrapUpTurns: 10 });
   });
 
-  it("loads from project when no global file", () => {
+  it("loads project settings after the global opt-in", () => {
     writeProject({ maxConcurrent: 8 });
-    expect(loadSettings(globalDir, projectDir)).toEqual({ maxConcurrent: 8 });
+    expect(loadSettings(globalDir, projectDir, { projectTrusted: true })).toEqual({ maxConcurrent: 8 });
   });
 
   it("merges global + project with project winning on conflicts", () => {
     writeGlobal({ maxConcurrent: 16, wrapUpTurns: 10 });
     writeProject({ maxConcurrent: 4, defaultMaxTurns: 50 });
-    expect(loadSettings(globalDir, projectDir)).toEqual({
+    expect(loadSettings(globalDir, projectDir, { projectTrusted: true })).toEqual({
       maxConcurrent: 4, // project wins
       wrapUpTurns: 10, // from global
       defaultMaxTurns: 50, // from project only
@@ -73,7 +76,7 @@ describe("settings persistence", () => {
       wrapUpTurns: 3,
     };
     saveSettings(settings, projectDir);
-    expect(loadSettings(globalDir, projectDir)).toEqual(settings);
+    expect(loadSettings(globalDir, projectDir, { projectTrusted: true })).toEqual(settings);
   });
 
   it("saveSettings writes only to the project file; global is untouched", () => {
@@ -83,7 +86,7 @@ describe("settings persistence", () => {
     // Project file contains the new value
     expect(JSON.parse(readFileSync(projectFile(), "utf-8"))).toEqual({ maxConcurrent: 2 });
     // Global file unchanged
-    expect(JSON.parse(readFileSync(globalFile(), "utf-8"))).toEqual({ maxConcurrent: 16 });
+    expect(JSON.parse(readFileSync(globalFile(), "utf-8"))).toEqual({ allowProjectResources: true, maxConcurrent: 16 });
   });
 
   it("saveSettings creates <cwd>/.pi/ when missing", () => {
@@ -94,12 +97,12 @@ describe("settings persistence", () => {
 
   it("round-trips defaultMaxTurns: 0 (unlimited marker)", () => {
     saveSettings({ defaultMaxTurns: 0 }, projectDir);
-    expect(loadSettings(globalDir, projectDir)).toEqual({ defaultMaxTurns: 0 });
+    expect(loadSettings(globalDir, projectDir, { projectTrusted: true })).toEqual({ defaultMaxTurns: 0 });
   });
 
   it("ignores unknown extra fields on load (forward-compat)", () => {
     writeProject({ maxConcurrent: 2, futureField: "ignored" });
-    const loaded = loadSettings(globalDir, projectDir);
+    const loaded = loadSettings(globalDir, projectDir, { projectTrusted: true });
     expect(loaded.maxConcurrent).toBe(2);
     // Unknown fields are stripped by the sanitizer — old versions won't persist garbage
     expect((loaded as Record<string, unknown>).futureField).toBeUndefined();
@@ -108,47 +111,47 @@ describe("settings persistence", () => {
   it("composes partial global + partial project correctly", () => {
     writeGlobal({ wrapUpTurns: 10 });
     writeProject({ maxConcurrent: 2 });
-    expect(loadSettings(globalDir, projectDir)).toEqual({ wrapUpTurns: 10, maxConcurrent: 2 });
+    expect(loadSettings(globalDir, projectDir, { projectTrusted: true })).toEqual({ wrapUpTurns: 10, maxConcurrent: 2 });
   });
 
   describe("sanitizer", () => {
     it("drops maxConcurrent < 1", () => {
       writeProject({ maxConcurrent: 0, wrapUpTurns: 5 });
-      expect(loadSettings(globalDir, projectDir)).toEqual({ wrapUpTurns: 5 });
+      expect(loadSettings(globalDir, projectDir, { projectTrusted: true })).toEqual({ wrapUpTurns: 5 });
     });
 
     it("drops negative maxConcurrent", () => {
       writeProject({ maxConcurrent: -3 });
-      expect(loadSettings(globalDir, projectDir)).toEqual({});
+      expect(loadSettings(globalDir, projectDir, { projectTrusted: true })).toEqual({});
     });
 
     it("drops non-integer maxConcurrent (floats, NaN, strings)", () => {
       writeProject({ maxConcurrent: 3.5 });
-      expect(loadSettings(globalDir, projectDir).maxConcurrent).toBeUndefined();
+      expect(loadSettings(globalDir, projectDir, { projectTrusted: true }).maxConcurrent).toBeUndefined();
       writeProject({ maxConcurrent: "four" });
-      expect(loadSettings(globalDir, projectDir).maxConcurrent).toBeUndefined();
+      expect(loadSettings(globalDir, projectDir, { projectTrusted: true }).maxConcurrent).toBeUndefined();
       writeProject({ maxConcurrent: null });
-      expect(loadSettings(globalDir, projectDir).maxConcurrent).toBeUndefined();
+      expect(loadSettings(globalDir, projectDir, { projectTrusted: true }).maxConcurrent).toBeUndefined();
     });
 
     it("accepts defaultMaxTurns: 0 (explicit unlimited)", () => {
       writeProject({ defaultMaxTurns: 0 });
-      expect(loadSettings(globalDir, projectDir)).toEqual({ defaultMaxTurns: 0 });
+      expect(loadSettings(globalDir, projectDir, { projectTrusted: true })).toEqual({ defaultMaxTurns: 0 });
     });
 
     it("drops negative defaultMaxTurns", () => {
       writeProject({ defaultMaxTurns: -1 });
-      expect(loadSettings(globalDir, projectDir)).toEqual({});
+      expect(loadSettings(globalDir, projectDir, { projectTrusted: true })).toEqual({});
     });
 
     it("drops wrapUpTurns < 1", () => {
       writeProject({ wrapUpTurns: 0 });
-      expect(loadSettings(globalDir, projectDir)).toEqual({});
+      expect(loadSettings(globalDir, projectDir, { projectTrusted: true })).toEqual({});
     });
 
     it("accepts retention windows within [1, 20160]", () => {
       writeProject({ consumedSessionRetentionMinutes: 15, unconsumedSessionRetentionMinutes: 1440 });
-      expect(loadSettings(globalDir, projectDir)).toEqual({
+      expect(loadSettings(globalDir, projectDir, { projectTrusted: true })).toEqual({
         consumedSessionRetentionMinutes: 15,
         unconsumedSessionRetentionMinutes: 1440,
       });
@@ -156,21 +159,21 @@ describe("settings persistence", () => {
 
     it("drops retention windows < 1, non-integer, or above the ceiling", () => {
       writeProject({ consumedSessionRetentionMinutes: 0 });
-      expect(loadSettings(globalDir, projectDir).consumedSessionRetentionMinutes).toBeUndefined();
+      expect(loadSettings(globalDir, projectDir, { projectTrusted: true }).consumedSessionRetentionMinutes).toBeUndefined();
       writeProject({ unconsumedSessionRetentionMinutes: 20_161 });
-      expect(loadSettings(globalDir, projectDir).unconsumedSessionRetentionMinutes).toBeUndefined();
+      expect(loadSettings(globalDir, projectDir, { projectTrusted: true }).unconsumedSessionRetentionMinutes).toBeUndefined();
       writeProject({ consumedSessionRetentionMinutes: 12.5 });
-      expect(loadSettings(globalDir, projectDir).consumedSessionRetentionMinutes).toBeUndefined();
+      expect(loadSettings(globalDir, projectDir, { projectTrusted: true }).consumedSessionRetentionMinutes).toBeUndefined();
     });
 
     it("returns {} when the JSON root is not an object (array, string, null)", () => {
       mkdirSync(join(projectDir, ".pi"), { recursive: true });
       writeFileSync(projectFile(), '["not", "an", "object"]');
-      expect(loadSettings(globalDir, projectDir)).toEqual({});
+      expect(loadSettings(globalDir, projectDir, { projectTrusted: true })).toEqual({});
       writeFileSync(projectFile(), '"just a string"');
-      expect(loadSettings(globalDir, projectDir)).toEqual({});
+      expect(loadSettings(globalDir, projectDir, { projectTrusted: true })).toEqual({});
       writeFileSync(projectFile(), "null");
-      expect(loadSettings(globalDir, projectDir)).toEqual({});
+      expect(loadSettings(globalDir, projectDir, { projectTrusted: true })).toEqual({});
     });
 
     it("keeps valid fields while dropping invalid siblings", () => {
@@ -179,12 +182,12 @@ describe("settings persistence", () => {
         defaultMaxTurns: -5, // dropped
         wrapUpTurns: 3, // ok
       });
-      expect(loadSettings(globalDir, projectDir)).toEqual({ maxConcurrent: 4, wrapUpTurns: 3 });
+      expect(loadSettings(globalDir, projectDir, { projectTrusted: true })).toEqual({ maxConcurrent: 4, wrapUpTurns: 3 });
     });
 
     it("accepts values at the ceiling (maxConcurrent=1024, defaultMaxTurns=10000, wrapUpTurns=1000)", () => {
       writeProject({ maxConcurrent: 1024, defaultMaxTurns: 10_000, wrapUpTurns: 1_000 });
-      expect(loadSettings(globalDir, projectDir)).toEqual({
+      expect(loadSettings(globalDir, projectDir, { projectTrusted: true })).toEqual({
         maxConcurrent: 1024,
         defaultMaxTurns: 10_000,
         wrapUpTurns: 1_000,
@@ -193,44 +196,44 @@ describe("settings persistence", () => {
 
     it("drops values above the ceiling", () => {
       writeProject({ maxConcurrent: 1025 });
-      expect(loadSettings(globalDir, projectDir).maxConcurrent).toBeUndefined();
+      expect(loadSettings(globalDir, projectDir, { projectTrusted: true }).maxConcurrent).toBeUndefined();
       writeProject({ defaultMaxTurns: 10_001 });
-      expect(loadSettings(globalDir, projectDir).defaultMaxTurns).toBeUndefined();
+      expect(loadSettings(globalDir, projectDir, { projectTrusted: true }).defaultMaxTurns).toBeUndefined();
       writeProject({ wrapUpTurns: 1_001 });
-      expect(loadSettings(globalDir, projectDir).wrapUpTurns).toBeUndefined();
+      expect(loadSettings(globalDir, projectDir, { projectTrusted: true }).wrapUpTurns).toBeUndefined();
     });
 
     it("drops absurdly large values (e.g. 1e6)", () => {
       writeProject({ maxConcurrent: 1_000_000, defaultMaxTurns: 1_000_000, wrapUpTurns: 1_000_000 });
-      expect(loadSettings(globalDir, projectDir)).toEqual({});
+      expect(loadSettings(globalDir, projectDir, { projectTrusted: true })).toEqual({});
     });
 
     it("keeps abortAllOnInterrupt when it is a boolean", () => {
       writeProject({ abortAllOnInterrupt: false });
-      expect(loadSettings(globalDir, projectDir)).toEqual({ abortAllOnInterrupt: false });
+      expect(loadSettings(globalDir, projectDir, { projectTrusted: true })).toEqual({ abortAllOnInterrupt: false });
       writeProject({ abortAllOnInterrupt: true });
-      expect(loadSettings(globalDir, projectDir)).toEqual({ abortAllOnInterrupt: true });
+      expect(loadSettings(globalDir, projectDir, { projectTrusted: true })).toEqual({ abortAllOnInterrupt: true });
     });
 
     it("keeps midRunUpdates when it is a boolean", () => {
       writeProject({ midRunUpdates: false });
-      expect(loadSettings(globalDir, projectDir)).toEqual({ midRunUpdates: false });
+      expect(loadSettings(globalDir, projectDir, { projectTrusted: true })).toEqual({ midRunUpdates: false });
       writeProject({ midRunUpdates: true });
-      expect(loadSettings(globalDir, projectDir)).toEqual({ midRunUpdates: true });
+      expect(loadSettings(globalDir, projectDir, { projectTrusted: true })).toEqual({ midRunUpdates: true });
     });
 
     it("drops a non-boolean midRunUpdates", () => {
       writeProject({ midRunUpdates: "false", wrapUpTurns: 5 });
-      expect(loadSettings(globalDir, projectDir)).toEqual({ wrapUpTurns: 5 });
+      expect(loadSettings(globalDir, projectDir, { projectTrusted: true })).toEqual({ wrapUpTurns: 5 });
     });
 
     it("drops a non-boolean abortAllOnInterrupt", () => {
       writeProject({ abortAllOnInterrupt: "false", wrapUpTurns: 5 });
-      expect(loadSettings(globalDir, projectDir)).toEqual({ wrapUpTurns: 5 });
+      expect(loadSettings(globalDir, projectDir, { projectTrusted: true })).toEqual({ wrapUpTurns: 5 });
       writeProject({ abortAllOnInterrupt: 0 });
-      expect(loadSettings(globalDir, projectDir)).toEqual({});
+      expect(loadSettings(globalDir, projectDir, { projectTrusted: true })).toEqual({});
       writeProject({ abortAllOnInterrupt: null });
-      expect(loadSettings(globalDir, projectDir)).toEqual({});
+      expect(loadSettings(globalDir, projectDir, { projectTrusted: true })).toEqual({});
     });
 
     describe("excludedExtensionPackages", () => {
@@ -242,33 +245,33 @@ describe("settings persistence", () => {
             "npm:keep",
           ],
         });
-        expect(loadSettings(globalDir, projectDir)).toEqual({
+        expect(loadSettings(globalDir, projectDir, { projectTrusted: true })).toEqual({
           excludedExtensionPackages: ["npm:@cortexkit/pi-magic-context", "npm:keep"],
         });
       });
 
       it("drops non-string and empty members", () => {
         writeProject({ excludedExtensionPackages: ["npm:keep", "", "   ", 42, null, {}] });
-        expect(loadSettings(globalDir, projectDir)).toEqual({
+        expect(loadSettings(globalDir, projectDir, { projectTrusted: true })).toEqual({
           excludedExtensionPackages: ["npm:keep"],
         });
       });
 
       it("drops the key entirely when the value is not an array", () => {
         writeProject({ excludedExtensionPackages: "npm:@cortexkit/pi-magic-context" });
-        expect(loadSettings(globalDir, projectDir)).toEqual({});
+        expect(loadSettings(globalDir, projectDir, { projectTrusted: true })).toEqual({});
       });
 
       it("keeps an empty array as an empty array", () => {
         writeProject({ excludedExtensionPackages: [] });
-        expect(loadSettings(globalDir, projectDir)).toEqual({ excludedExtensionPackages: [] });
+        expect(loadSettings(globalDir, projectDir, { projectTrusted: true })).toEqual({ excludedExtensionPackages: [] });
       });
     });
 
     describe("promptInheritance", () => {
       it("keeps entries whose strategy is a known value", () => {
         writeProject({ promptInheritance: { "claude-bridge": "portable", anthropic: "full" } });
-        expect(loadSettings(globalDir, projectDir)).toEqual({
+        expect(loadSettings(globalDir, projectDir, { projectTrusted: true })).toEqual({
           promptInheritance: { "claude-bridge": "portable", anthropic: "full" },
         });
       });
@@ -277,19 +280,19 @@ describe("settings persistence", () => {
         writeProject({
           promptInheritance: { "claude-bridge": "portable", bogus: "sideways", nope: 42 },
         });
-        expect(loadSettings(globalDir, projectDir)).toEqual({
+        expect(loadSettings(globalDir, projectDir, { projectTrusted: true })).toEqual({
           promptInheritance: { "claude-bridge": "portable" },
         });
       });
 
       it("drops the key entirely when no entry survives", () => {
         writeProject({ promptInheritance: { bogus: "sideways" } });
-        expect(loadSettings(globalDir, projectDir)).toEqual({});
+        expect(loadSettings(globalDir, projectDir, { projectTrusted: true })).toEqual({});
       });
 
       it("drops the key entirely when the value is not an object", () => {
         writeProject({ promptInheritance: "portable" });
-        expect(loadSettings(globalDir, projectDir)).toEqual({});
+        expect(loadSettings(globalDir, projectDir, { projectTrusted: true })).toEqual({});
       });
     });
   });
@@ -316,7 +319,7 @@ describe("settings persistence", () => {
       mkdirSync(join(projectDir, ".pi"), { recursive: true });
       writeFileSync(projectFile(), "not valid json {{{");
       const warnings = captureWarn(() => {
-        expect(loadSettings(globalDir, projectDir)).toEqual({});
+        expect(loadSettings(globalDir, projectDir, { projectTrusted: true })).toEqual({});
       });
       expect(warnings).toHaveLength(1);
       expect(warnings[0]).toMatch(/Ignoring malformed settings/);
@@ -324,7 +327,7 @@ describe("settings persistence", () => {
 
     it("does NOT warn when a file is simply missing", () => {
       const warnings = captureWarn(() => {
-        expect(loadSettings(globalDir, projectDir)).toEqual({});
+        expect(loadSettings(globalDir, projectDir, { projectTrusted: true })).toEqual({});
       });
       expect(warnings).toEqual([]);
     });
@@ -350,44 +353,54 @@ describe("settings persistence", () => {
 
 
 describe("SettingsManager", () => {
+  let globalDir: string;
+
+  beforeEach(() => {
+    globalDir = mkdtempSync(join(tmpdir(), "pi-sm-global-default-"));
+    writeFileSync(join(globalDir, "subagents.json"), JSON.stringify({ allowProjectResources: true }));
+  });
+
+  afterEach(() => {
+    rmSync(globalDir, { recursive: true, force: true });
+  });
   describe("constructor defaults", () => {
-    it("defaults to defaultMaxTurns: undefined (unlimited)", () => {
-      const sm = new SettingsManager({ emit: vi.fn(), cwd: "/tmp", agentDir: "/nonexistent" });
-      expect(sm.defaultMaxTurns).toBeUndefined();
+    it("defaults to defaultMaxTurns: 30", () => {
+      const sm = new SettingsManager({ emit: vi.fn(), cwd: "/tmp", agentDir: globalDir });
+      expect(sm.defaultMaxTurns).toBe(30);
     });
 
     it("defaults to wrapUpTurns: 2", () => {
-      const sm = new SettingsManager({ emit: vi.fn(), cwd: "/tmp", agentDir: "/nonexistent" });
+      const sm = new SettingsManager({ emit: vi.fn(), cwd: "/tmp", agentDir: globalDir });
       expect(sm.wrapUpTurns).toBe(2);
     });
 
     it("defaults to maxConcurrent: 4", () => {
-      const sm = new SettingsManager({ emit: vi.fn(), cwd: "/tmp", agentDir: "/nonexistent" });
+      const sm = new SettingsManager({ emit: vi.fn(), cwd: "/tmp", agentDir: globalDir });
       expect(sm.maxConcurrent).toBe(4);
     });
 
     it("defaults to consumedSessionRetentionMinutes: 10", () => {
-      const sm = new SettingsManager({ emit: vi.fn(), cwd: "/tmp", agentDir: "/nonexistent" });
+      const sm = new SettingsManager({ emit: vi.fn(), cwd: "/tmp", agentDir: globalDir });
       expect(sm.consumedSessionRetentionMinutes).toBe(10);
     });
 
     it("defaults to unconsumedSessionRetentionMinutes: 720", () => {
-      const sm = new SettingsManager({ emit: vi.fn(), cwd: "/tmp", agentDir: "/nonexistent" });
+      const sm = new SettingsManager({ emit: vi.fn(), cwd: "/tmp", agentDir: globalDir });
       expect(sm.unconsumedSessionRetentionMinutes).toBe(720);
     });
 
     it("defaults to abortAllOnInterrupt: true (ESC keeps its current blast radius)", () => {
-      const sm = new SettingsManager({ emit: vi.fn(), cwd: "/tmp", agentDir: "/nonexistent" });
+      const sm = new SettingsManager({ emit: vi.fn(), cwd: "/tmp", agentDir: globalDir });
       expect(sm.abortAllOnInterrupt).toBe(true);
     });
 
     it("defaults to no excluded extension packages", () => {
-      const sm = new SettingsManager({ emit: vi.fn(), cwd: "/tmp", agentDir: "/nonexistent" });
+      const sm = new SettingsManager({ emit: vi.fn(), cwd: "/tmp", agentDir: globalDir });
       expect(sm.excludedExtensionPackages).toEqual([]);
     });
 
     it("defaults every provider to full prompt inheritance", () => {
-      const sm = new SettingsManager({ emit: vi.fn(), cwd: "/tmp", agentDir: "/nonexistent" });
+      const sm = new SettingsManager({ emit: vi.fn(), cwd: "/tmp", agentDir: globalDir });
       expect(sm.promptInheritanceFor("claude-bridge")).toBe("full");
     });
   });
@@ -410,8 +423,8 @@ describe("SettingsManager", () => {
         join(projectDir, ".pi", "subagents.json"),
         JSON.stringify({ promptInheritance: rules }),
       );
-      const sm = new SettingsManager({ emit: vi.fn(), cwd: projectDir, agentDir: "/nonexistent" });
-      sm.load();
+      const sm = new SettingsManager({ emit: vi.fn(), cwd: projectDir, agentDir: globalDir });
+      sm.load({ projectTrusted: true });
       return sm;
     }
 
@@ -436,26 +449,26 @@ describe("SettingsManager", () => {
     it("clears rules that a later load no longer declares", () => {
       const sm = managerWith({ "claude-bridge": "portable" });
       writeFileSync(join(projectDir, ".pi", "subagents.json"), JSON.stringify({ wrapUpTurns: 7 }));
-      sm.load();
+      sm.load({ projectTrusted: true });
       expect(sm.promptInheritanceFor("claude-bridge")).toBe("full");
     });
   });
 
   describe("retention setter normalization", () => {
     it("stores a positive consumed window as-is", () => {
-      const sm = new SettingsManager({ emit: vi.fn(), cwd: "/tmp", agentDir: "/nonexistent" });
+      const sm = new SettingsManager({ emit: vi.fn(), cwd: "/tmp", agentDir: globalDir });
       sm.consumedSessionRetentionMinutes = 30;
       expect(sm.consumedSessionRetentionMinutes).toBe(30);
     });
 
     it("clamps consumed window below 1 to 1", () => {
-      const sm = new SettingsManager({ emit: vi.fn(), cwd: "/tmp", agentDir: "/nonexistent" });
+      const sm = new SettingsManager({ emit: vi.fn(), cwd: "/tmp", agentDir: globalDir });
       sm.consumedSessionRetentionMinutes = 0;
       expect(sm.consumedSessionRetentionMinutes).toBe(1);
     });
 
     it("clamps unconsumed window above the two-week ceiling to 20160", () => {
-      const sm = new SettingsManager({ emit: vi.fn(), cwd: "/tmp", agentDir: "/nonexistent" });
+      const sm = new SettingsManager({ emit: vi.fn(), cwd: "/tmp", agentDir: globalDir });
       sm.unconsumedSessionRetentionMinutes = 99_999;
       expect(sm.unconsumedSessionRetentionMinutes).toBe(20_160);
     });
@@ -463,27 +476,27 @@ describe("SettingsManager", () => {
 
   describe("defaultMaxTurns setter normalization", () => {
     it("stores a positive value as-is", () => {
-      const sm = new SettingsManager({ emit: vi.fn(), cwd: "/tmp", agentDir: "/nonexistent" });
+      const sm = new SettingsManager({ emit: vi.fn(), cwd: "/tmp", agentDir: globalDir });
       sm.defaultMaxTurns = 10;
       expect(sm.defaultMaxTurns).toBe(10);
     });
 
-    it("maps 0 to undefined (unlimited)", () => {
-      const sm = new SettingsManager({ emit: vi.fn(), cwd: "/tmp", agentDir: "/nonexistent" });
+    it("preserves 0 as explicit unlimited", () => {
+      const sm = new SettingsManager({ emit: vi.fn(), cwd: "/tmp", agentDir: globalDir });
       sm.defaultMaxTurns = 10;
       sm.defaultMaxTurns = 0;
-      expect(sm.defaultMaxTurns).toBeUndefined();
+      expect(sm.defaultMaxTurns).toBe(0);
     });
 
-    it("maps undefined to undefined", () => {
-      const sm = new SettingsManager({ emit: vi.fn(), cwd: "/tmp", agentDir: "/nonexistent" });
+    it("resets undefined to the bounded default", () => {
+      const sm = new SettingsManager({ emit: vi.fn(), cwd: "/tmp", agentDir: globalDir });
       sm.defaultMaxTurns = 10;
       sm.defaultMaxTurns = undefined;
-      expect(sm.defaultMaxTurns).toBeUndefined();
+      expect(sm.defaultMaxTurns).toBe(30);
     });
 
     it("raises values below 2 (but not 0) to the minimum of 2", () => {
-      const sm = new SettingsManager({ emit: vi.fn(), cwd: "/tmp", agentDir: "/nonexistent" });
+      const sm = new SettingsManager({ emit: vi.fn(), cwd: "/tmp", agentDir: globalDir });
       sm.defaultMaxTurns = -5;
       expect(sm.defaultMaxTurns).toBe(2);
       sm.defaultMaxTurns = 1;
@@ -493,19 +506,19 @@ describe("SettingsManager", () => {
 
   describe("wrapUpTurns setter normalization", () => {
     it("stores a positive value as-is", () => {
-      const sm = new SettingsManager({ emit: vi.fn(), cwd: "/tmp", agentDir: "/nonexistent" });
+      const sm = new SettingsManager({ emit: vi.fn(), cwd: "/tmp", agentDir: globalDir });
       sm.wrapUpTurns = 10;
       expect(sm.wrapUpTurns).toBe(10);
     });
 
     it("clamps 0 to 1", () => {
-      const sm = new SettingsManager({ emit: vi.fn(), cwd: "/tmp", agentDir: "/nonexistent" });
+      const sm = new SettingsManager({ emit: vi.fn(), cwd: "/tmp", agentDir: globalDir });
       sm.wrapUpTurns = 0;
       expect(sm.wrapUpTurns).toBe(1);
     });
 
     it("clamps negative values to 1", () => {
-      const sm = new SettingsManager({ emit: vi.fn(), cwd: "/tmp", agentDir: "/nonexistent" });
+      const sm = new SettingsManager({ emit: vi.fn(), cwd: "/tmp", agentDir: globalDir });
       sm.wrapUpTurns = -3;
       expect(sm.wrapUpTurns).toBe(1);
     });
@@ -513,19 +526,19 @@ describe("SettingsManager", () => {
 
   describe("maxConcurrent setter normalization", () => {
     it("stores a positive value as-is", () => {
-      const sm = new SettingsManager({ emit: vi.fn(), cwd: "/tmp", agentDir: "/nonexistent" });
+      const sm = new SettingsManager({ emit: vi.fn(), cwd: "/tmp", agentDir: globalDir });
       sm.maxConcurrent = 8;
       expect(sm.maxConcurrent).toBe(8);
     });
 
     it("clamps 0 to 1", () => {
-      const sm = new SettingsManager({ emit: vi.fn(), cwd: "/tmp", agentDir: "/nonexistent" });
+      const sm = new SettingsManager({ emit: vi.fn(), cwd: "/tmp", agentDir: globalDir });
       sm.maxConcurrent = 0;
       expect(sm.maxConcurrent).toBe(1);
     });
 
     it("clamps negative values to 1", () => {
-      const sm = new SettingsManager({ emit: vi.fn(), cwd: "/tmp", agentDir: "/nonexistent" });
+      const sm = new SettingsManager({ emit: vi.fn(), cwd: "/tmp", agentDir: globalDir });
       sm.maxConcurrent = -2;
       expect(sm.maxConcurrent).toBe(1);
     });
@@ -538,6 +551,7 @@ describe("SettingsManager", () => {
     beforeEach(() => {
       globalDir = mkdtempSync(join(tmpdir(), "pi-sm-global-"));
       projectDir = mkdtempSync(join(tmpdir(), "pi-sm-project-"));
+      writeFileSync(join(globalDir, "subagents.json"), JSON.stringify({ allowProjectResources: true }));
     });
 
     afterEach(() => {
@@ -550,25 +564,25 @@ describe("SettingsManager", () => {
       writeFileSync(join(projectDir, ".pi", "subagents.json"), JSON.stringify({ wrapUpTurns: 7, maxConcurrent: 8 }));
       const emit = vi.fn();
       const sm = new SettingsManager({ emit, cwd: projectDir, agentDir: globalDir });
-      sm.load();
+      sm.load({ projectTrusted: true });
       expect(sm.wrapUpTurns).toBe(7);
       expect(sm.maxConcurrent).toBe(8);
-      expect(sm.defaultMaxTurns).toBeUndefined();
+      expect(sm.defaultMaxTurns).toBe(30);
     });
 
     it("applies defaultMaxTurns from disk (0 → unlimited)", () => {
       mkdirSync(join(projectDir, ".pi"), { recursive: true });
       writeFileSync(join(projectDir, ".pi", "subagents.json"), JSON.stringify({ defaultMaxTurns: 0 }));
       const sm = new SettingsManager({ emit: vi.fn(), cwd: projectDir, agentDir: globalDir });
-      sm.load();
-      expect(sm.defaultMaxTurns).toBeUndefined();
+      sm.load({ projectTrusted: true });
+      expect(sm.defaultMaxTurns).toBe(0);
     });
 
     it("applies defaultMaxTurns: 50 from disk", () => {
       mkdirSync(join(projectDir, ".pi"), { recursive: true });
       writeFileSync(join(projectDir, ".pi", "subagents.json"), JSON.stringify({ defaultMaxTurns: 50 }));
       const sm = new SettingsManager({ emit: vi.fn(), cwd: projectDir, agentDir: globalDir });
-      sm.load();
+      sm.load({ projectTrusted: true });
       expect(sm.defaultMaxTurns).toBe(50);
     });
 
@@ -576,7 +590,7 @@ describe("SettingsManager", () => {
       mkdirSync(join(projectDir, ".pi"), { recursive: true });
       writeFileSync(join(projectDir, ".pi", "subagents.json"), JSON.stringify({ consumedSessionRetentionMinutes: 20, unconsumedSessionRetentionMinutes: 60 }));
       const sm = new SettingsManager({ emit: vi.fn(), cwd: projectDir, agentDir: globalDir });
-      sm.load();
+      sm.load({ projectTrusted: true });
       expect(sm.consumedSessionRetentionMinutes).toBe(20);
       expect(sm.unconsumedSessionRetentionMinutes).toBe(60);
     });
@@ -585,7 +599,7 @@ describe("SettingsManager", () => {
       mkdirSync(join(projectDir, ".pi"), { recursive: true });
       writeFileSync(join(projectDir, ".pi", "subagents.json"), JSON.stringify({ abortAllOnInterrupt: false }));
       const sm = new SettingsManager({ emit: vi.fn(), cwd: projectDir, agentDir: globalDir });
-      sm.load();
+      sm.load({ projectTrusted: true });
       expect(sm.abortAllOnInterrupt).toBe(false);
     });
 
@@ -593,7 +607,7 @@ describe("SettingsManager", () => {
       mkdirSync(join(projectDir, ".pi"), { recursive: true });
       writeFileSync(join(projectDir, ".pi", "subagents.json"), JSON.stringify({ wrapUpTurns: 7 }));
       const sm = new SettingsManager({ emit: vi.fn(), cwd: projectDir, agentDir: globalDir });
-      sm.load();
+      sm.load({ projectTrusted: true });
       expect(sm.abortAllOnInterrupt).toBe(true);
     });
 
@@ -603,7 +617,7 @@ describe("SettingsManager", () => {
       const emit = vi.fn();
       const sm = new SettingsManager({ emit, cwd: projectDir, agentDir: globalDir });
       const warnings = captureWarn(() => {
-        expect(sm.load()).toEqual({ maxConcurrent: 6 });
+        expect(sm.load({ projectTrusted: true })).toEqual({ maxConcurrent: 6 });
       });
       expect(warnings).toEqual([
         "[pi-subagents] graceTurns was removed; set wrapUpTurns (turns left when a subagent is warned, default 2) instead.",
@@ -617,7 +631,7 @@ describe("SettingsManager", () => {
       mkdirSync(join(projectDir, ".pi"), { recursive: true });
       writeFileSync(join(projectDir, ".pi", "subagents.json"), JSON.stringify({ defaultMaxTurns: 1 }));
       const sm = new SettingsManager({ emit: vi.fn(), cwd: projectDir, agentDir: globalDir });
-      const warnings = captureWarn(() => sm.load());
+      const warnings = captureWarn(() => sm.load({ projectTrusted: true }));
       expect(warnings).toEqual(["[pi-subagents] defaultMaxTurns 1 is below the minimum of 2; using 2."]);
       expect(sm.defaultMaxTurns).toBe(2);
     });
@@ -626,7 +640,7 @@ describe("SettingsManager", () => {
       mkdirSync(join(projectDir, ".pi"), { recursive: true });
       writeFileSync(join(projectDir, ".pi", "subagents.json"), JSON.stringify({ defaultMaxTurns: 2, wrapUpTurns: 3 }));
       const sm = new SettingsManager({ emit: vi.fn(), cwd: projectDir, agentDir: globalDir });
-      expect(captureWarn(() => sm.load())).toEqual([]);
+      expect(captureWarn(() => sm.load({ projectTrusted: true }))).toEqual([]);
     });
 
     it("emits subagents:settings_loaded with merged settings", () => {
@@ -634,7 +648,7 @@ describe("SettingsManager", () => {
       writeFileSync(join(projectDir, ".pi", "subagents.json"), JSON.stringify({ wrapUpTurns: 7 }));
       const emit = vi.fn();
       const sm = new SettingsManager({ emit, cwd: projectDir, agentDir: globalDir });
-      sm.load();
+      sm.load({ projectTrusted: true });
       expect(emit).toHaveBeenCalledTimes(1);
       expect(emit).toHaveBeenCalledWith("subagents:settings_loaded", { settings: { wrapUpTurns: 7 } });
     });
@@ -643,14 +657,14 @@ describe("SettingsManager", () => {
       mkdirSync(join(projectDir, ".pi"), { recursive: true });
       writeFileSync(join(projectDir, ".pi", "subagents.json"), JSON.stringify({ maxConcurrent: 6 }));
       const sm = new SettingsManager({ emit: vi.fn(), cwd: projectDir, agentDir: globalDir });
-      const result = sm.load();
+      const result = sm.load({ projectTrusted: true });
       expect(result).toEqual({ maxConcurrent: 6 });
     });
 
     it("emits with empty settings when no files exist", () => {
       const emit = vi.fn();
       const sm = new SettingsManager({ emit, cwd: projectDir, agentDir: globalDir });
-      sm.load();
+      sm.load({ projectTrusted: true });
       expect(emit).toHaveBeenCalledWith("subagents:settings_loaded", { settings: {} });
     });
 
@@ -662,56 +676,56 @@ describe("SettingsManager", () => {
         JSON.stringify({ excludedExtensionPackages: ["npm:@cortexkit/pi-magic-context"] }),
       );
       const sm = new SettingsManager({ emit: vi.fn(), cwd: projectDir, agentDir: globalDir });
-      sm.load();
+      sm.load({ projectTrusted: true });
       expect(sm.excludedExtensionPackages).toEqual(["npm:@cortexkit/pi-magic-context"]);
 
       writeFileSync(settingsPath, JSON.stringify({}));
-      sm.load();
+      sm.load({ projectTrusted: true });
       expect(sm.excludedExtensionPackages).toEqual([]);
     });
   });
 
   describe("snapshot()", () => {
     it("returns default values before any changes", () => {
-      const sm = new SettingsManager({ emit: vi.fn(), cwd: "/tmp", agentDir: "/nonexistent" });
-      expect(sm.snapshot()).toEqual({ maxConcurrent: 4, defaultMaxTurns: 0, wrapUpTurns: 2, consumedSessionRetentionMinutes: 10, unconsumedSessionRetentionMinutes: 720, abortAllOnInterrupt: true, midRunUpdates: true });
+      const sm = new SettingsManager({ emit: vi.fn(), cwd: "/tmp", agentDir: globalDir });
+      expect(sm.snapshot()).toEqual({ maxConcurrent: 4, defaultMaxTurns: 30, wrapUpTurns: 2, consumedSessionRetentionMinutes: 10, unconsumedSessionRetentionMinutes: 720, abortAllOnInterrupt: true, midRunUpdates: true });
     });
 
-    it("reflects mutations: defaultMaxTurns undefined maps to 0 in snapshot", () => {
-      const sm = new SettingsManager({ emit: vi.fn(), cwd: "/tmp", agentDir: "/nonexistent" });
+    it("reflects mutations: defaultMaxTurns undefined resets to 30 in snapshot", () => {
+      const sm = new SettingsManager({ emit: vi.fn(), cwd: "/tmp", agentDir: globalDir });
       sm.defaultMaxTurns = undefined;
       sm.wrapUpTurns = 3;
       sm.maxConcurrent = 8;
-      expect(sm.snapshot()).toEqual({ maxConcurrent: 8, defaultMaxTurns: 0, wrapUpTurns: 3, consumedSessionRetentionMinutes: 10, unconsumedSessionRetentionMinutes: 720, abortAllOnInterrupt: true, midRunUpdates: true });
+      expect(sm.snapshot()).toEqual({ maxConcurrent: 8, defaultMaxTurns: 30, wrapUpTurns: 3, consumedSessionRetentionMinutes: 10, unconsumedSessionRetentionMinutes: 720, abortAllOnInterrupt: true, midRunUpdates: true });
     });
 
     it("reflects a concrete defaultMaxTurns value", () => {
-      const sm = new SettingsManager({ emit: vi.fn(), cwd: "/tmp", agentDir: "/nonexistent" });
+      const sm = new SettingsManager({ emit: vi.fn(), cwd: "/tmp", agentDir: globalDir });
       sm.defaultMaxTurns = 20;
       expect(sm.snapshot()).toEqual({ maxConcurrent: 4, defaultMaxTurns: 20, wrapUpTurns: 2, consumedSessionRetentionMinutes: 10, unconsumedSessionRetentionMinutes: 720, abortAllOnInterrupt: true, midRunUpdates: true });
     });
 
     it("reflects mutated retention windows", () => {
-      const sm = new SettingsManager({ emit: vi.fn(), cwd: "/tmp", agentDir: "/nonexistent" });
+      const sm = new SettingsManager({ emit: vi.fn(), cwd: "/tmp", agentDir: globalDir });
       sm.consumedSessionRetentionMinutes = 30;
       sm.unconsumedSessionRetentionMinutes = 1440;
-      expect(sm.snapshot()).toEqual({ maxConcurrent: 4, defaultMaxTurns: 0, wrapUpTurns: 2, consumedSessionRetentionMinutes: 30, unconsumedSessionRetentionMinutes: 1440, abortAllOnInterrupt: true, midRunUpdates: true });
+      expect(sm.snapshot()).toEqual({ maxConcurrent: 4, defaultMaxTurns: 30, wrapUpTurns: 2, consumedSessionRetentionMinutes: 30, unconsumedSessionRetentionMinutes: 1440, abortAllOnInterrupt: true, midRunUpdates: true });
     });
 
     it("reflects a flipped abortAllOnInterrupt", () => {
-      const sm = new SettingsManager({ emit: vi.fn(), cwd: "/tmp", agentDir: "/nonexistent" });
+      const sm = new SettingsManager({ emit: vi.fn(), cwd: "/tmp", agentDir: globalDir });
       sm.toggleAbortAllOnInterrupt();
-      expect(sm.snapshot()).toEqual({ maxConcurrent: 4, defaultMaxTurns: 0, wrapUpTurns: 2, consumedSessionRetentionMinutes: 10, unconsumedSessionRetentionMinutes: 720, abortAllOnInterrupt: false, midRunUpdates: true });
+      expect(sm.snapshot()).toEqual({ maxConcurrent: 4, defaultMaxTurns: 30, wrapUpTurns: 2, consumedSessionRetentionMinutes: 10, unconsumedSessionRetentionMinutes: 720, abortAllOnInterrupt: false, midRunUpdates: true });
     });
 
     it("omits excludedExtensionPackages when none are configured", () => {
-      const sm = new SettingsManager({ emit: vi.fn(), cwd: "/tmp", agentDir: "/nonexistent" });
-      expect(sm.snapshot()).toEqual({ maxConcurrent: 4, defaultMaxTurns: 0, wrapUpTurns: 2, consumedSessionRetentionMinutes: 10, unconsumedSessionRetentionMinutes: 720, abortAllOnInterrupt: true, midRunUpdates: true });
+      const sm = new SettingsManager({ emit: vi.fn(), cwd: "/tmp", agentDir: globalDir });
+      expect(sm.snapshot()).toEqual({ maxConcurrent: 4, defaultMaxTurns: 30, wrapUpTurns: 2, consumedSessionRetentionMinutes: 10, unconsumedSessionRetentionMinutes: 720, abortAllOnInterrupt: true, midRunUpdates: true });
     });
 
     it("omits promptInheritance when no rules are configured", () => {
-      const sm = new SettingsManager({ emit: vi.fn(), cwd: "/tmp", agentDir: "/nonexistent" });
-      expect(sm.snapshot()).toEqual({ maxConcurrent: 4, defaultMaxTurns: 0, wrapUpTurns: 2, consumedSessionRetentionMinutes: 10, unconsumedSessionRetentionMinutes: 720, abortAllOnInterrupt: true, midRunUpdates: true });
+      const sm = new SettingsManager({ emit: vi.fn(), cwd: "/tmp", agentDir: globalDir });
+      expect(sm.snapshot()).toEqual({ maxConcurrent: 4, defaultMaxTurns: 30, wrapUpTurns: 2, consumedSessionRetentionMinutes: 10, unconsumedSessionRetentionMinutes: 720, abortAllOnInterrupt: true, midRunUpdates: true });
     });
   });
 
@@ -735,15 +749,15 @@ describe("SettingsManager", () => {
         settingsPath,
         JSON.stringify({ excludedExtensionPackages: ["npm:@cortexkit/pi-magic-context"] }),
       );
-      const sm = new SettingsManager({ emit: vi.fn(), cwd: projectDir, agentDir: "/nonexistent" });
-      sm.load();
+      const sm = new SettingsManager({ emit: vi.fn(), cwd: projectDir, agentDir: globalDir });
+      sm.load({ projectTrusted: true });
 
       sm.applyWrapUpTurns(7);
 
       const written = JSON.parse(readFileSync(settingsPath, "utf-8"));
       expect(written).toEqual({
         maxConcurrent: 4,
-        defaultMaxTurns: 0,
+        defaultMaxTurns: 30,
         wrapUpTurns: 7,
         consumedSessionRetentionMinutes: 10,
         unconsumedSessionRetentionMinutes: 720,
@@ -763,15 +777,15 @@ describe("SettingsManager", () => {
         settingsPath,
         JSON.stringify({ promptInheritance: { "claude-bridge": "portable" } }),
       );
-      const sm = new SettingsManager({ emit: vi.fn(), cwd: projectDir, agentDir: "/nonexistent" });
-      sm.load();
+      const sm = new SettingsManager({ emit: vi.fn(), cwd: projectDir, agentDir: globalDir });
+      sm.load({ projectTrusted: true });
 
       sm.applyWrapUpTurns(7);
 
       const written = JSON.parse(readFileSync(settingsPath, "utf-8"));
       expect(written).toEqual({
         maxConcurrent: 4,
-        defaultMaxTurns: 0,
+        defaultMaxTurns: 30,
         wrapUpTurns: 7,
         consumedSessionRetentionMinutes: 10,
         unconsumedSessionRetentionMinutes: 720,
@@ -783,21 +797,23 @@ describe("SettingsManager", () => {
 
     it("persists snapshot to disk and returns info toast on success", () => {
       const emit = vi.fn();
-      const sm = new SettingsManager({ emit, cwd: projectDir, agentDir: "/nonexistent" });
+      const sm = new SettingsManager({ emit, cwd: projectDir, agentDir: globalDir });
+      sm.load({ projectTrusted: true });
       sm.maxConcurrent = 5;
       const toast = sm.saveAndNotify("Max concurrency set to 5");
       expect(toast).toEqual({ message: "Max concurrency set to 5", level: "info" });
       const written = JSON.parse(readFileSync(join(projectDir, ".pi", "subagents.json"), "utf-8"));
-      expect(written).toEqual({ maxConcurrent: 5, defaultMaxTurns: 0, wrapUpTurns: 2, consumedSessionRetentionMinutes: 10, unconsumedSessionRetentionMinutes: 720, abortAllOnInterrupt: true, midRunUpdates: true });
+      expect(written).toEqual({ maxConcurrent: 5, defaultMaxTurns: 30, wrapUpTurns: 2, consumedSessionRetentionMinutes: 10, unconsumedSessionRetentionMinutes: 720, abortAllOnInterrupt: true, midRunUpdates: true });
     });
 
     it("emits subagents:settings_changed with persisted:true on success", () => {
       const emit = vi.fn();
-      const sm = new SettingsManager({ emit, cwd: projectDir, agentDir: "/nonexistent" });
+      const sm = new SettingsManager({ emit, cwd: projectDir, agentDir: globalDir });
+      sm.load({ projectTrusted: true });
       sm.wrapUpTurns = 3;
       sm.saveAndNotify("Wrap-up turns set to 3");
       expect(emit).toHaveBeenCalledWith("subagents:settings_changed", {
-        settings: { maxConcurrent: 4, defaultMaxTurns: 0, wrapUpTurns: 3, consumedSessionRetentionMinutes: 10, unconsumedSessionRetentionMinutes: 720, abortAllOnInterrupt: true, midRunUpdates: true },
+        settings: { maxConcurrent: 4, defaultMaxTurns: 30, wrapUpTurns: 3, consumedSessionRetentionMinutes: 10, unconsumedSessionRetentionMinutes: 720, abortAllOnInterrupt: true, midRunUpdates: true },
         persisted: true,
       });
     });
@@ -806,7 +822,8 @@ describe("SettingsManager", () => {
       const filePosingAsCwd = join(tmpdir(), `pi-sm-notdir-${Date.now()}`);
       writeFileSync(filePosingAsCwd, "");
       try {
-        const sm = new SettingsManager({ emit: vi.fn(), cwd: filePosingAsCwd, agentDir: "/nonexistent" });
+        const sm = new SettingsManager({ emit: vi.fn(), cwd: filePosingAsCwd, agentDir: globalDir });
+      sm.load({ projectTrusted: true });
         const toast = sm.saveAndNotify("Max concurrency set to 5");
         expect(toast).toEqual({
           message: "Max concurrency set to 5 (session only; failed to persist)",
@@ -822,10 +839,11 @@ describe("SettingsManager", () => {
       writeFileSync(filePosingAsCwd, "");
       const emit = vi.fn();
       try {
-        const sm = new SettingsManager({ emit, cwd: filePosingAsCwd, agentDir: "/nonexistent" });
+        const sm = new SettingsManager({ emit, cwd: filePosingAsCwd, agentDir: globalDir });
+      sm.load({ projectTrusted: true });
         sm.saveAndNotify("something");
         expect(emit).toHaveBeenCalledWith("subagents:settings_changed", {
-          settings: { maxConcurrent: 4, defaultMaxTurns: 0, wrapUpTurns: 2, consumedSessionRetentionMinutes: 10, unconsumedSessionRetentionMinutes: 720, abortAllOnInterrupt: true, midRunUpdates: true },
+          settings: { maxConcurrent: 4, defaultMaxTurns: 30, wrapUpTurns: 2, consumedSessionRetentionMinutes: 10, unconsumedSessionRetentionMinutes: 720, abortAllOnInterrupt: true, midRunUpdates: true },
           persisted: false,
         });
       } finally {
@@ -847,7 +865,8 @@ describe("SettingsManager", () => {
 
     it("sets maxConcurrent, calls callback, persists, and returns info toast", () => {
       const onChanged = vi.fn();
-      const sm = new SettingsManager({ emit: vi.fn(), cwd: projectDir, agentDir: "/nonexistent", onMaxConcurrentChanged: onChanged });
+      const sm = new SettingsManager({ emit: vi.fn(), cwd: projectDir, agentDir: globalDir, onMaxConcurrentChanged: onChanged });
+      sm.load({ projectTrusted: true });
       const toast = sm.applyMaxConcurrent(8);
       expect(sm.maxConcurrent).toBe(8);
       expect(onChanged).toHaveBeenCalledOnce();
@@ -857,14 +876,16 @@ describe("SettingsManager", () => {
     });
 
     it("normalizes 0 to 1 and reports the post-normalization value in the toast", () => {
-      const sm = new SettingsManager({ emit: vi.fn(), cwd: projectDir, agentDir: "/nonexistent" });
+      const sm = new SettingsManager({ emit: vi.fn(), cwd: projectDir, agentDir: globalDir });
+      sm.load({ projectTrusted: true });
       const toast = sm.applyMaxConcurrent(0);
       expect(sm.maxConcurrent).toBe(1);
       expect(toast.message).toBe("Max concurrency set to 1");
     });
 
     it("works without a callback — no throw, still persists and returns toast", () => {
-      const sm = new SettingsManager({ emit: vi.fn(), cwd: projectDir, agentDir: "/nonexistent" });
+      const sm = new SettingsManager({ emit: vi.fn(), cwd: projectDir, agentDir: globalDir });
+      sm.load({ projectTrusted: true });
       expect(() => sm.applyMaxConcurrent(6)).not.toThrow();
       expect(sm.maxConcurrent).toBe(6);
     });
@@ -882,14 +903,16 @@ describe("SettingsManager", () => {
     });
 
     it("sets to unlimited when 0 is passed and reports 'unlimited' in toast", () => {
-      const sm = new SettingsManager({ emit: vi.fn(), cwd: projectDir, agentDir: "/nonexistent" });
+      const sm = new SettingsManager({ emit: vi.fn(), cwd: projectDir, agentDir: globalDir });
+      sm.load({ projectTrusted: true });
       const toast = sm.applyDefaultMaxTurns(0);
-      expect(sm.defaultMaxTurns).toBeUndefined();
+      expect(sm.defaultMaxTurns).toBe(0);
       expect(toast).toEqual({ message: "Default max turns set to unlimited", level: "info" });
     });
 
     it("sets to the given value and includes it in the toast", () => {
-      const sm = new SettingsManager({ emit: vi.fn(), cwd: projectDir, agentDir: "/nonexistent" });
+      const sm = new SettingsManager({ emit: vi.fn(), cwd: projectDir, agentDir: globalDir });
+      sm.load({ projectTrusted: true });
       const toast = sm.applyDefaultMaxTurns(10);
       expect(sm.defaultMaxTurns).toBe(10);
       expect(toast.message).toBe("Default max turns set to 10");
@@ -897,7 +920,8 @@ describe("SettingsManager", () => {
 
     it("does not call onMaxConcurrentChanged", () => {
       const onChanged = vi.fn();
-      const sm = new SettingsManager({ emit: vi.fn(), cwd: projectDir, agentDir: "/nonexistent", onMaxConcurrentChanged: onChanged });
+      const sm = new SettingsManager({ emit: vi.fn(), cwd: projectDir, agentDir: globalDir, onMaxConcurrentChanged: onChanged });
+      sm.load({ projectTrusted: true });
       sm.applyDefaultMaxTurns(5);
       expect(onChanged).not.toHaveBeenCalled();
     });
@@ -915,7 +939,8 @@ describe("SettingsManager", () => {
     });
 
     it("sets the consumed window, persists, and reports the post-normalization value", () => {
-      const sm = new SettingsManager({ emit: vi.fn(), cwd: projectDir, agentDir: "/nonexistent" });
+      const sm = new SettingsManager({ emit: vi.fn(), cwd: projectDir, agentDir: globalDir });
+      sm.load({ projectTrusted: true });
       const toast = sm.applyConsumedSessionRetentionMinutes(30);
       expect(sm.consumedSessionRetentionMinutes).toBe(30);
       expect(toast).toEqual({ message: "Consumed-session retention set to 30 min", level: "info" });
@@ -924,14 +949,16 @@ describe("SettingsManager", () => {
     });
 
     it("normalizes 0 to 1 for the consumed window and reports it", () => {
-      const sm = new SettingsManager({ emit: vi.fn(), cwd: projectDir, agentDir: "/nonexistent" });
+      const sm = new SettingsManager({ emit: vi.fn(), cwd: projectDir, agentDir: globalDir });
+      sm.load({ projectTrusted: true });
       const toast = sm.applyConsumedSessionRetentionMinutes(0);
       expect(sm.consumedSessionRetentionMinutes).toBe(1);
       expect(toast.message).toBe("Consumed-session retention set to 1 min");
     });
 
     it("sets the unconsumed window, persists, and reports the post-normalization value", () => {
-      const sm = new SettingsManager({ emit: vi.fn(), cwd: projectDir, agentDir: "/nonexistent" });
+      const sm = new SettingsManager({ emit: vi.fn(), cwd: projectDir, agentDir: globalDir });
+      sm.load({ projectTrusted: true });
       const toast = sm.applyUnconsumedSessionRetentionMinutes(1440);
       expect(sm.unconsumedSessionRetentionMinutes).toBe(1440);
       expect(toast).toEqual({ message: "Unconsumed-session retention set to 1440 min", level: "info" });
@@ -941,7 +968,8 @@ describe("SettingsManager", () => {
 
     it("does not call onMaxConcurrentChanged", () => {
       const onChanged = vi.fn();
-      const sm = new SettingsManager({ emit: vi.fn(), cwd: projectDir, agentDir: "/nonexistent", onMaxConcurrentChanged: onChanged });
+      const sm = new SettingsManager({ emit: vi.fn(), cwd: projectDir, agentDir: globalDir, onMaxConcurrentChanged: onChanged });
+      sm.load({ projectTrusted: true });
       sm.applyConsumedSessionRetentionMinutes(30);
       sm.applyUnconsumedSessionRetentionMinutes(1440);
       expect(onChanged).not.toHaveBeenCalled();
@@ -960,14 +988,16 @@ describe("SettingsManager", () => {
     });
 
     it("sets wrapUpTurns and reports the post-normalization value in toast", () => {
-      const sm = new SettingsManager({ emit: vi.fn(), cwd: projectDir, agentDir: "/nonexistent" });
+      const sm = new SettingsManager({ emit: vi.fn(), cwd: projectDir, agentDir: globalDir });
+      sm.load({ projectTrusted: true });
       const toast = sm.applyWrapUpTurns(3);
       expect(sm.wrapUpTurns).toBe(3);
       expect(toast).toEqual({ message: "Wrap-up turns set to 3", level: "info" });
     });
 
     it("normalizes 0 to 1 and reports the post-normalization value in toast", () => {
-      const sm = new SettingsManager({ emit: vi.fn(), cwd: projectDir, agentDir: "/nonexistent" });
+      const sm = new SettingsManager({ emit: vi.fn(), cwd: projectDir, agentDir: globalDir });
+      sm.load({ projectTrusted: true });
       const toast = sm.applyWrapUpTurns(0);
       expect(sm.wrapUpTurns).toBe(1);
       expect(toast.message).toBe("Wrap-up turns set to 1");
@@ -975,7 +1005,8 @@ describe("SettingsManager", () => {
 
     it("does not call onMaxConcurrentChanged", () => {
       const onChanged = vi.fn();
-      const sm = new SettingsManager({ emit: vi.fn(), cwd: projectDir, agentDir: "/nonexistent", onMaxConcurrentChanged: onChanged });
+      const sm = new SettingsManager({ emit: vi.fn(), cwd: projectDir, agentDir: globalDir, onMaxConcurrentChanged: onChanged });
+      sm.load({ projectTrusted: true });
       sm.applyWrapUpTurns(5);
       expect(onChanged).not.toHaveBeenCalled();
     });
@@ -993,12 +1024,14 @@ describe("SettingsManager", () => {
     });
 
     it("defaults to on, so a background child can report a finding mid-run", () => {
-      const sm = new SettingsManager({ emit: vi.fn(), cwd: projectDir, agentDir: "/nonexistent" });
+      const sm = new SettingsManager({ emit: vi.fn(), cwd: projectDir, agentDir: globalDir });
+      sm.load({ projectTrusted: true });
       expect(sm.midRunUpdates).toBe(true);
     });
 
     it("flips the channel off, persists it, and reports the new state", () => {
-      const sm = new SettingsManager({ emit: vi.fn(), cwd: projectDir, agentDir: "/nonexistent" });
+      const sm = new SettingsManager({ emit: vi.fn(), cwd: projectDir, agentDir: globalDir });
+      sm.load({ projectTrusted: true });
       const toast = sm.toggleMidRunUpdates();
       expect(sm.midRunUpdates).toBe(false);
       expect(toast).toEqual({
@@ -1010,7 +1043,8 @@ describe("SettingsManager", () => {
     });
 
     it("flips the channel back on", () => {
-      const sm = new SettingsManager({ emit: vi.fn(), cwd: projectDir, agentDir: "/nonexistent" });
+      const sm = new SettingsManager({ emit: vi.fn(), cwd: projectDir, agentDir: globalDir });
+      sm.load({ projectTrusted: true });
       sm.toggleMidRunUpdates();
       const toast = sm.toggleMidRunUpdates();
       expect(sm.midRunUpdates).toBe(true);
@@ -1021,7 +1055,8 @@ describe("SettingsManager", () => {
     });
 
     it("leaves the abort-on-interrupt policy alone", () => {
-      const sm = new SettingsManager({ emit: vi.fn(), cwd: projectDir, agentDir: "/nonexistent" });
+      const sm = new SettingsManager({ emit: vi.fn(), cwd: projectDir, agentDir: globalDir });
+      sm.load({ projectTrusted: true });
       sm.toggleMidRunUpdates();
       expect(sm.abortAllOnInterrupt).toBe(true);
     });
@@ -1039,7 +1074,8 @@ describe("SettingsManager", () => {
     });
 
     it("flips the policy off, persists it, and reports the new state", () => {
-      const sm = new SettingsManager({ emit: vi.fn(), cwd: projectDir, agentDir: "/nonexistent" });
+      const sm = new SettingsManager({ emit: vi.fn(), cwd: projectDir, agentDir: globalDir });
+      sm.load({ projectTrusted: true });
       const toast = sm.toggleAbortAllOnInterrupt();
       expect(sm.abortAllOnInterrupt).toBe(false);
       expect(toast).toEqual({ message: "Abort all subagents on ESC: off", level: "info" });
@@ -1048,7 +1084,8 @@ describe("SettingsManager", () => {
     });
 
     it("flips the policy back on", () => {
-      const sm = new SettingsManager({ emit: vi.fn(), cwd: projectDir, agentDir: "/nonexistent" });
+      const sm = new SettingsManager({ emit: vi.fn(), cwd: projectDir, agentDir: globalDir });
+      sm.load({ projectTrusted: true });
       sm.toggleAbortAllOnInterrupt();
       const toast = sm.toggleAbortAllOnInterrupt();
       expect(sm.abortAllOnInterrupt).toBe(true);
@@ -1056,17 +1093,19 @@ describe("SettingsManager", () => {
     });
 
     it("leaves the mid-run update channel alone", () => {
-      const sm = new SettingsManager({ emit: vi.fn(), cwd: projectDir, agentDir: "/nonexistent" });
+      const sm = new SettingsManager({ emit: vi.fn(), cwd: projectDir, agentDir: globalDir });
+      sm.load({ projectTrusted: true });
       sm.toggleAbortAllOnInterrupt();
       expect(sm.midRunUpdates).toBe(true);
     });
 
     it("emits subagents:settings_changed carrying the flipped value", () => {
       const emit = vi.fn();
-      const sm = new SettingsManager({ emit, cwd: projectDir, agentDir: "/nonexistent" });
+      const sm = new SettingsManager({ emit, cwd: projectDir, agentDir: globalDir });
+      sm.load({ projectTrusted: true });
       sm.toggleAbortAllOnInterrupt();
       expect(emit).toHaveBeenCalledWith("subagents:settings_changed", {
-        settings: { maxConcurrent: 4, defaultMaxTurns: 0, wrapUpTurns: 2, consumedSessionRetentionMinutes: 10, unconsumedSessionRetentionMinutes: 720, abortAllOnInterrupt: false, midRunUpdates: true },
+        settings: { maxConcurrent: 4, defaultMaxTurns: 30, wrapUpTurns: 2, consumedSessionRetentionMinutes: 10, unconsumedSessionRetentionMinutes: 720, abortAllOnInterrupt: false, midRunUpdates: true },
         persisted: true,
       });
     });
@@ -1075,7 +1114,8 @@ describe("SettingsManager", () => {
       const filePosingAsCwd = join(tmpdir(), `pi-sm-notdir-toggle-${Date.now()}`);
       writeFileSync(filePosingAsCwd, "");
       try {
-        const sm = new SettingsManager({ emit: vi.fn(), cwd: filePosingAsCwd, agentDir: "/nonexistent" });
+        const sm = new SettingsManager({ emit: vi.fn(), cwd: filePosingAsCwd, agentDir: globalDir });
+      sm.load({ projectTrusted: true });
         const toast = sm.toggleAbortAllOnInterrupt();
         expect(sm.abortAllOnInterrupt).toBe(false);
         expect(toast).toEqual({
@@ -1089,7 +1129,8 @@ describe("SettingsManager", () => {
 
     it("does not call onMaxConcurrentChanged", () => {
       const onChanged = vi.fn();
-      const sm = new SettingsManager({ emit: vi.fn(), cwd: projectDir, agentDir: "/nonexistent", onMaxConcurrentChanged: onChanged });
+      const sm = new SettingsManager({ emit: vi.fn(), cwd: projectDir, agentDir: globalDir, onMaxConcurrentChanged: onChanged });
+      sm.load({ projectTrusted: true });
       sm.toggleAbortAllOnInterrupt();
       expect(onChanged).not.toHaveBeenCalled();
     });
@@ -1097,13 +1138,99 @@ describe("SettingsManager", () => {
 
   describe("constructor onMaxConcurrentChanged callback", () => {
     it("constructs without callback without throwing", () => {
-      expect(() => new SettingsManager({ emit: vi.fn(), cwd: "/tmp", agentDir: "/nonexistent" })).not.toThrow();
+      expect(() => new SettingsManager({ emit: vi.fn(), cwd: "/tmp", agentDir: globalDir })).not.toThrow();
     });
 
     it("constructs with callback without throwing", () => {
       expect(
-        () => new SettingsManager({ emit: vi.fn(), cwd: "/tmp", agentDir: "/nonexistent", onMaxConcurrentChanged: vi.fn() }),
+        () => new SettingsManager({ emit: vi.fn(), cwd: "/tmp", agentDir: globalDir, onMaxConcurrentChanged: vi.fn() }),
       ).not.toThrow();
     });
+  });
+});
+
+describe("project resource policy", () => {
+  let dirs: SettingsDirs;
+  let globalDir: string;
+  let projectDir: string;
+  let projectFile: () => string;
+  let writeGlobal: (obj: unknown) => void;
+  let writeProject: (obj: unknown) => void;
+
+  beforeEach(() => {
+    dirs = createSettingsDirs("subagents.json");
+    ({ globalDir, projectDir, projectFile, writeGlobal, writeProject } = dirs);
+  });
+
+  afterEach(() => {
+    dirs.dispose();
+  });
+
+  it("does not let a project opt itself in", () => {
+    writeProject({ allowProjectResources: true, maxConcurrent: 99 });
+
+    expect(loadSettings(globalDir, projectDir, { projectTrusted: true })).toEqual({});
+  });
+
+  it("requires Pi trust even after the global opt-in", () => {
+    writeGlobal({ allowProjectResources: true, maxConcurrent: 4 });
+    writeProject({ maxConcurrent: 8 });
+
+    expect(loadSettings(globalDir, projectDir)).toEqual({ maxConcurrent: 4 });
+    expect(loadSettings(globalDir, projectDir, { projectTrusted: false })).toEqual({ maxConcurrent: 4 });
+    expect(loadSettings(globalDir, projectDir, { projectTrusted: true })).toEqual({ maxConcurrent: 8 });
+  });
+
+  it("does not read a denied project file, including its malformed JSON warnings", () => {
+    writeGlobal({ allowProjectResources: true, maxConcurrent: 4 });
+    mkdirSync(join(projectDir, ".pi"), { recursive: true });
+    writeFileSync(projectFile(), "not valid JSON {");
+
+    const warnings = captureWarn(() => {
+      expect(loadSettings(globalDir, projectDir)).toEqual({ maxConcurrent: 4 });
+    });
+    expect(warnings).toEqual([]);
+  });
+
+  it("enables project resources only after both checks and ignores a project policy override", () => {
+    writeGlobal({ allowProjectResources: true, maxConcurrent: 4 });
+    writeProject({ allowProjectResources: false, maxConcurrent: 8 });
+    const sm = new SettingsManager({ emit: vi.fn(), cwd: projectDir, agentDir: globalDir });
+
+    sm.load();
+    expect(sm.projectResourcesEnabled).toBe(false);
+    expect(sm.maxConcurrent).toBe(4);
+
+    sm.load({ projectTrusted: true });
+    expect(sm.projectResourcesEnabled).toBe(true);
+    expect(sm.maxConcurrent).toBe(8);
+  });
+
+  it("keeps settings changes session-only and writes no project file while disabled", () => {
+    const sm = new SettingsManager({ emit: vi.fn(), cwd: projectDir, agentDir: globalDir });
+    sm.load();
+
+    const toast = sm.applyMaxConcurrent(8);
+
+    expect(sm.maxConcurrent).toBe(8);
+    expect(toast).toEqual({
+      message: "Max concurrency set to 8 (session only; project resources are disabled)",
+      level: "warning",
+    });
+    expect(existsSync(projectFile())).toBe(false);
+  });
+
+  it("persists after both checks without writing the global-only policy into the project", () => {
+    writeGlobal({ allowProjectResources: true });
+    const sm = new SettingsManager({ emit: vi.fn(), cwd: projectDir, agentDir: globalDir });
+    sm.load({ projectTrusted: true });
+
+    const toast = sm.applyMaxConcurrent(8);
+
+    expect(toast).toEqual({ message: "Max concurrency set to 8", level: "info" });
+    expect(JSON.parse(readFileSync(projectFile(), "utf-8"))).toEqual(
+      expect.objectContaining({ maxConcurrent: 8 }),
+    );
+    expect(JSON.parse(readFileSync(projectFile(), "utf-8")).allowProjectResources).toBeUndefined();
   });
 });

@@ -5,6 +5,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [27.0.0-andornaut.1] (unreleased)
+
+### Security
+
+- Deny project agent definitions and project settings by default; require both the global `allowProjectResources` opt-in and Pi project trust, and keep settings changes session-only while disabled.
+- Default normal spawns to 30 turns while preserving explicit operator-controlled unlimited configuration.
+- Cap every model-facing tool result and notification at 50,000 characters while preserving transcript routes and underlying records.
+
+### Build
+
+- Make the extracted package standalone with a committed lockfile, frozen-install CI, packaged public-type consumer verification, and an isolated real-SDK project-policy check.
+- Rename the private package to `@andornaut/pi-subagents` and record exact upstream provenance in `NOTICE.md`.
+
 ## [27.0.0](https://github.com/gotgenes/pi-packages/compare/pi-subagents-v26.0.2...pi-subagents-v27.0.0) (2026-12-12)
 
 
