@@ -1,6 +1,7 @@
 {
-  "name": "@gotgenes/pi-subagents",
-  "version": "27.0.0",
+  "name": "@andornaut/pi-subagents",
+  "version": "27.0.0-andornaut.1",
+  "private": true,
   "type": "module",
   "packageManager": "pnpm@12.21.0",
   "exports": {
@@ -18,26 +19,27 @@
     "dist",
     "docs/*.md",
     "docs/architecture",
+    "docs/assets",
     "docs/decisions",
-    "CHANGELOG.md"
+    "CHANGELOG.md",
+    "NOTICE.md"
   ],
   "imports": {
     "#src/*": "./src/*",
     "#test/*": "./test/*"
   },
-  "description": "A focused, in-process sub-agent core for pi — autonomous agents plus a typed API and lifecycle events other extensions build on. Friendly fork of @tintinweb/pi-subagents.",
+  "description": "Private user-owned hardening fork of the focused in-process Pi sub-agent core, with trusted project-resource policy and bounded execution.",
   "author": {
     "name": "Chris Lasher"
   },
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/gotgenes/pi-packages.git",
-    "directory": "packages/pi-subagents"
+    "url": "git+https://github.com/andornaut/pi-subagents.git"
   },
-  "homepage": "https://github.com/gotgenes/pi-packages/tree/main/packages/pi-subagents#readme",
+  "homepage": "https://github.com/andornaut/pi-subagents#readme",
   "bugs": {
-    "url": "https://github.com/gotgenes/pi-packages/issues"
+    "url": "https://github.com/andornaut/pi-subagents/issues"
   },
   "keywords": [
     "pi-package",
@@ -47,9 +49,6 @@
     "agent",
     "autonomous"
   ],
-  "publishConfig": {
-    "access": "public"
-  },
   "peerDependencies": {
     "@earendil-works/pi-ai": ">=1.0.0",
     "@earendil-works/pi-coding-agent": ">=1.0.0",
@@ -61,10 +60,11 @@
   },
   "scripts": {
     "check": "tsc --noEmit",
-    "check:all": "pnpm run check && pnpm run lint && pnpm run test && pnpm run verify:public-types",
+    "check:all": "pnpm run check && pnpm run lint && pnpm run test && pnpm run verify:public-types && pnpm run verify:policy",
     "build:types": "rollup -c rollup.dts.config.mjs",
     "prepack": "pnpm run build:types",
     "verify:public-types": "bash scripts/verify-public-types.sh",
+    "verify:policy": "node scripts/verify-policy.mjs",
     "test": "vitest run",
     "test:watch": "vitest",
     "lint:md": "rumdl check *.md docs/**/*.md",
@@ -90,7 +90,6 @@
   "pi": {
     "extensions": [
       "./src/index.ts"
-    ],
-    "image": "https://raw.githubusercontent.com/gotgenes/pi-packages/main/packages/pi-subagents/docs/assets/demo.webp"
+    ]
   }
 }

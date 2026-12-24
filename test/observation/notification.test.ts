@@ -8,6 +8,7 @@ import {
   formatWorkspaceNotice,
   NotificationManager,
 } from "#src/observation/notification";
+import { MAX_MODEL_TEXT_CHARS } from "#src/observation/text-bounds";
 import type { Subagent } from "#src/types";
 import { createTestRun, createTestSubagent, makeStubExecution } from "#test/helpers/make-subagent";
 import { makeWorkspace, makeWorkspaceProvider } from "#test/helpers/make-workspace";
@@ -290,6 +291,53 @@ describe("NotificationManager", () => {
     result: "Done.",
     toolUses: 2,
     lifetimeUsage: { input: 100, output: 200, cacheWrite: 0 },
+  });
+
+  it("bounds completion content with accumulated updates and preserves the transcript route", () => {
+    const args = makeArgs();
+    const system = makeManager(args);
+    const update = "u".repeat(MAX_MODEL_TEXT_CHARS);
+    const record = createTestSubagent({
+      runUpdates: [update],
+      sessionReady: true,
+      outputFile: "/tasks/agent.jsonl",
+    });
+
+    system.sendCompletion(record, record.latestRun);
+
+    const content = (args.sendMessage.mock.calls[0][0] as { content: string }).content;
+    expect(content).toHaveLength(MAX_MODEL_TEXT_CHARS);
+    expect(content).toContain("Full transcript: /tasks/agent.jsonl");
+    expect(record.latestRun.runUpdates[0]).toBe(update);
+  });
+
+  it("bounds mid-run update content", () => {
+    const args = makeArgs();
+    const system = makeManager(args);
+    const record = createTestSubagent({
+      status: "running",
+      completedAt: undefined,
+      sessionReady: true,
+      outputFile: "/tasks/agent.jsonl",
+    });
+
+    system.sendUpdate(record, record.latestRun, "x".repeat(MAX_MODEL_TEXT_CHARS + 1));
+
+    const content = (args.sendMessage.mock.calls[0][0] as { content: string }).content;
+    expect(content).toHaveLength(MAX_MODEL_TEXT_CHARS);
+    expect(content).toContain("Full transcript: /tasks/agent.jsonl");
+  });
+
+  it("bounds workspace-notice content", () => {
+    const args = makeArgs();
+    const system = makeManager(args);
+    const record = createTestSubagent({ sessionReady: true, outputFile: "/tasks/agent.jsonl" });
+
+    system.sendWorkspaceNotice(record, "x".repeat(MAX_MODEL_TEXT_CHARS + 1));
+
+    const content = (args.sendMessage.mock.calls[0][0] as { content: string }).content;
+    expect(content).toHaveLength(MAX_MODEL_TEXT_CHARS);
+    expect(content).toContain("Full transcript: /tasks/agent.jsonl");
   });
 
   it("sendCompletion delivers the nudge immediately when the parent is idle", () => {

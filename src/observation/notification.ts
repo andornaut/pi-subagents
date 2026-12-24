@@ -9,6 +9,7 @@ import {
   renderStatusLabel,
   renderWorkspaceNotice,
 } from "#src/observation/outcome-delivery";
+import { boundModelText } from "#src/observation/text-bounds";
 import type { Subagent } from "#src/types";
 
 /** Details attached to custom notification messages for visual rendering. */
@@ -59,7 +60,7 @@ export function formatTaskNotification(record: Subagent, run: RunOutcome, result
 
   const resultPreview = run.result
     ? run.result.length > resultMaxLen
-      ? run.result.slice(0, resultMaxLen) + "\n...(truncated, use get_subagent_result for full output)"
+      ? run.result.slice(0, resultMaxLen) + "\n...(truncated; use get_subagent_result for a report and transcript pointer)"
       : run.result
     : "No output.";
 
@@ -360,7 +361,7 @@ export class NotificationManager implements NotificationSystem {
     this.sendMessage(
       {
         customType: "subagent-workspace-notice",
-        content: formatWorkspaceNotice(record, notice),
+        content: boundModelText(formatWorkspaceNotice(record, notice), record.outputFile),
         display: true,
         details,
       },
@@ -410,7 +411,7 @@ export class NotificationManager implements NotificationSystem {
     this.sendMessage(
       {
         customType: "subagent-update",
-        content: formatUpdateNotification(record, message),
+        content: boundModelText(formatUpdateNotification(record, message), record.outputFile),
         display: true,
         details,
       },
@@ -428,7 +429,7 @@ export class NotificationManager implements NotificationSystem {
     this.sendMessage(
       {
         customType: "subagent-notification",
-        content: notification + pointerLines,
+        content: boundModelText(notification + pointerLines, record.outputFile),
         display: true,
         details: buildNotificationDetails(record, run, 500),
       },
@@ -450,7 +451,7 @@ export class NotificationManager implements NotificationSystem {
       // work went, so the parent reads it before the pointers.
       renderRunUpdates(run.runUpdates) +
       renderWorkspaceNotice(run.workspaceNotice) +
-      `${transcriptLine}\nCall get_subagent_result("${record.id}") to collect the full result.` +
+      `${transcriptLine}\nCall get_subagent_result("${record.id}") to collect the result report.` +
       renderQuestionAffordance(record.id, run.pendingQuestion, record.resumeRefusal)
     );
   }

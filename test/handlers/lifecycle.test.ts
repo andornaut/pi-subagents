@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, type Mock, vi } from "vitest";
 import type { LifecycleManager, LifecycleRuntime } from "#src/handlers/lifecycle";
 import { SessionLifecycleHandler } from "#src/handlers/lifecycle";
 import { buildShutdownNotice, type ShutdownNotice, type StoppedAgent } from "#src/handlers/shutdown-notice";
+import { MAX_MODEL_TEXT_CHARS } from "#src/observation/text-bounds";
 
 const stoppedAgent: StoppedAgent = {
   id: "a1b2c3",
@@ -180,6 +181,16 @@ describe("SessionLifecycleHandler", () => {
     });
 
     describe("the shutdown notice", () => {
+      it("bounds the notice when many or large agent descriptions would overflow it", async () => {
+        mockAbortAll.mockReturnValue([{ ...stoppedAgent, description: "x".repeat(MAX_MODEL_TEXT_CHARS + 1) }]);
+
+        await handler.handleSessionShutdown({ reason: "reload" });
+
+        const notice = mockSendMessage.mock.calls[0][0];
+        expect(notice.content).toHaveLength(MAX_MODEL_TEXT_CHARS);
+        expect(notice.content).toContain("Output truncated");
+      });
+
       it("tells the parent which agents the shutdown stopped, without starting a turn", async () => {
         mockAbortAll.mockReturnValue([stoppedAgent]);
 

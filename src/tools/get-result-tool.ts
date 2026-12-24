@@ -76,6 +76,7 @@ export class GetResultTool {
 		return textResult<GetResultDetails>(
 			formatAgentReport(this.buildReport(record, verbose, collected)),
 			this.buildGetResultDetails(record, collected.run, verbose),
+      record.outputFile,
 		);
 	}
 

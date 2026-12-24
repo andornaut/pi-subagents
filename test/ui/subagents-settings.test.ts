@@ -5,7 +5,7 @@ import { makeMenuUI } from "#test/helpers/ui-stubs";
 function makeSettings() {
   return {
     maxConcurrent: 4,
-    defaultMaxTurns: undefined as number | undefined,
+    defaultMaxTurns: 30 as number | undefined,
     wrapUpTurns: 2,
     applyMaxConcurrent: vi.fn((): { message: string; level: "info" | "warning" } => ({
       message: "Max concurrency set to 8",
@@ -64,13 +64,25 @@ describe("SubagentsSettingsHandler", () => {
     const options = ui.select.mock.calls[0][1] as string[];
     expect(options).toEqual([
       "Max concurrency (current: 4)",
-      "Default max turns (current: unlimited)",
+      "Default max turns (current: 30)",
       "Wrap-up turns (current: 2)",
       "Consumed-session retention (current: 10 min)",
       "Unconsumed-session retention (current: 720 min)",
       "Abort all subagents on ESC (current: on)",
       "Mid-run updates from background subagents (current: on)",
     ]);
+  });
+
+  it("shows an explicit zero as unlimited", async () => {
+    const settings = makeSettings();
+    settings.defaultMaxTurns = 0;
+    const { handler } = makeHandler(settings);
+    const ui = makeMenuUI([undefined]);
+
+    await handler.handle({ ui });
+
+    const options = ui.select.mock.calls[0][1] as string[];
+    expect(options[1]).toBe("Default max turns (current: unlimited)");
   });
 
   it("toggles mid-run updates from the settings list", async () => {
@@ -148,7 +160,7 @@ describe("SubagentsSettingsHandler — max concurrency", () => {
 describe("SubagentsSettingsHandler — default max turns", () => {
   it("delegates 0 (unlimited) to applyDefaultMaxTurns", async () => {
     const { handler, settings } = makeHandler();
-    const ui = makeMenuUI(["Default max turns (current: unlimited)"]);
+    const ui = makeMenuUI(["Default max turns (current: 30)"]);
     ui.input = vi.fn().mockResolvedValue("0");
     await handler.handle({ ui });
     expect(settings.applyDefaultMaxTurns).toHaveBeenCalledWith(0);
@@ -157,7 +169,7 @@ describe("SubagentsSettingsHandler — default max turns", () => {
 
   it("delegates a positive value to applyDefaultMaxTurns", async () => {
     const { handler, settings } = makeHandler();
-    const ui = makeMenuUI(["Default max turns (current: unlimited)"]);
+    const ui = makeMenuUI(["Default max turns (current: 30)"]);
     ui.input = vi.fn().mockResolvedValue("20");
     await handler.handle({ ui });
     expect(settings.applyDefaultMaxTurns).toHaveBeenCalledWith(20);
@@ -165,7 +177,7 @@ describe("SubagentsSettingsHandler — default max turns", () => {
 
   it("rejects a negative value with a warning and does not apply", async () => {
     const { handler, settings } = makeHandler();
-    const ui = makeMenuUI(["Default max turns (current: unlimited)"]);
+    const ui = makeMenuUI(["Default max turns (current: 30)"]);
     ui.input = vi.fn().mockResolvedValue("-1");
     await handler.handle({ ui });
     expect(settings.applyDefaultMaxTurns).not.toHaveBeenCalled();

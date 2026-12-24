@@ -9,7 +9,7 @@ This document describes the architecture of the pi-subagents fork: a focused, co
 2. **Composable by default** — other extensions can spawn agents, observe their lifecycle, and display their state without importing this package directly.
 3. **Typed API boundary** — this package exports a `SubagentsService` interface and `Symbol.for()` accessors (`publishSubagentsService` / `getSubagentsService`).
    Consumers declare this package as an optional peer dependency and use dynamic import for compile-time types.
-   The runtime bridge is `Symbol.for("@gotgenes/pi-subagents:service")` on `globalThis` — no separate API package.
+   The runtime bridge is `Symbol.for("@andornaut/pi-subagents:service")` on `globalThis` — no separate API package.
 4. **No time-based scheduling** — cron-style timed dispatch (upstream's `schedule.ts` subsystem) is removed from the core (#52).
    Timed dispatch is a separate concern that any extension can implement by calling `spawn()` on the published API.
    The max-concurrent admission gate is not scheduling in this sense — concurrency management stays in core.
@@ -364,7 +364,7 @@ src/
 ├── persisted-record.ts             subagents:record session-entry contract (writer's builder, reader's parser)
 ├── settings.ts                     SettingsManager (persistent operational settings)
 ├── debug.ts                        debug logging utility
-├── layered-settings.ts             loadLayeredSettings helper (published as @gotgenes/pi-subagents/settings)
+├── layered-settings.ts             loadLayeredSettings helper (published as @andornaut/pi-subagents/settings)
 │
 ├── config/                         agent type definitions and resolution
 │   ├── agent-types.ts              AgentTypeRegistry class
@@ -469,7 +469,7 @@ It also reads the parent session's `subagents:record` entries (`persisted-record
 
 ```mermaid
 flowchart TD
-    subgraph core["@gotgenes/pi-subagents"]
+    subgraph core["@andornaut/pi-subagents"]
         direction TB
         exports["SubagentsService API<br/>publish / getSubagentsService<br/>SubagentRecord, SubagentStatus"]
         engine["Tools: subagent, get_subagent_result,<br/>steer_subagent<br/>SubagentManager, createSubagentSession, SubagentSession"]
@@ -544,7 +544,7 @@ It reaches the SDK as the `excludeTools` denylist, which Pi reapplies on every t
 
 ## SubagentsService
 
-The `SubagentsService` interface, accessor functions, and serializable types are exported from `@gotgenes/pi-subagents` via the `./service` export map entry.
+The `SubagentsService` interface, accessor functions, and serializable types are exported from `@andornaut/pi-subagents` via the `./service` export map entry.
 No separate API package is needed.
 
 Consumers declare this package as an optional peer dependency:
@@ -552,10 +552,10 @@ Consumers declare this package as an optional peer dependency:
 ```json
 {
   "peerDependencies": {
-    "@gotgenes/pi-subagents": ">=5.0.0"
+    "@andornaut/pi-subagents": ">=5.0.0"
   },
   "peerDependenciesMeta": {
-    "@gotgenes/pi-subagents": { "optional": true }
+    "@andornaut/pi-subagents": { "optional": true }
   }
 }
 ```
@@ -563,7 +563,7 @@ Consumers declare this package as an optional peer dependency:
 At runtime, consumers use dynamic import for type-safe access to the accessor functions:
 
 ```typescript
-const { getSubagentsService } = await import("@gotgenes/pi-subagents");
+const { getSubagentsService } = await import("@andornaut/pi-subagents");
 const svc = getSubagentsService();
 if (svc) {
   svc.spawn("Explore", "Check for stale TODOs");
@@ -571,7 +571,7 @@ if (svc) {
 ```
 
 Pi's extension loader creates a fresh `jiti` instance per extension with `moduleCache: false`, so module-scoped singletons don't survive across extensions.
-The accessor functions use `Symbol.for("@gotgenes/pi-subagents:service")` on `globalThis`, which is process-global by spec, to bridge this gap.
+The accessor functions use `Symbol.for("@andornaut/pi-subagents:service")` on `globalThis`, which is process-global by spec, to bridge this gap.
 The dynamic import provides compile-time types; the `Symbol.for()` key is the actual runtime channel.
 
 ### Interface
@@ -588,7 +588,7 @@ Key types:
 ### Accessor pattern
 
 ```typescript
-const SERVICE_KEY = Symbol.for("@gotgenes/pi-subagents:service");
+const SERVICE_KEY = Symbol.for("@andornaut/pi-subagents:service");
 
 export function publishSubagentsService(service: SubagentsService): void {
   (globalThis as Record<symbol, unknown>)[SERVICE_KEY] = service;
@@ -803,8 +803,8 @@ That method — testability friction as a boundary probe, with its limits — is
 | Fallow refactoring targets | 0                                                                       |
 
 Recompute `Total LOC` with `find src -name '*.ts' | wc -l` and `cat $(find src -name '*.ts') | wc -l` — it counts `src/` only, so `fallow health`'s package-wide total is the wrong source.
-Every other row is a `fallow health` field; the health score is the one `pnpm fallow health --score --hotspots --targets --workspace @gotgenes/pi-subagents` reports, since `--score` alone omits the hotspot and target deductions and reads 88 (A).
-The values as of the last phase close are also committed as a machine-readable snapshot at `docs/fallow-snapshot.json`, written by `pnpm --silent fallow health --save-snapshot packages/pi-subagents/docs/fallow-snapshot.json --workspace @gotgenes/pi-subagents`; `fallow health --trend` reads it for per-metric deltas.
+Every other row is a `fallow health` field; the health score is the one `pnpm fallow health --score --hotspots --targets --workspace @andornaut/pi-subagents` reports, since `--score` alone omits the hotspot and target deductions and reads 88 (A).
+The values as of the last phase close are also committed as a machine-readable snapshot at `docs/fallow-snapshot.json`, written by `pnpm --silent fallow health --save-snapshot packages/pi-subagents/docs/fallow-snapshot.json --workspace @andornaut/pi-subagents`; `fallow health --trend` reads it for per-metric deltas.
 
 ### Dependency bag inventory
 
@@ -905,7 +905,7 @@ Of the tracks recorded under Phase 21's deferred-work dispositions, [#482], [#60
 
 ## Relationship with upstream
 
-This fork (`@gotgenes/pi-subagents` in the [gotgenes/pi-packages] monorepo) is a hard fork of [tintinweb/pi-subagents].
+This fork (`@andornaut/pi-subagents` in the [gotgenes/pi-packages] monorepo) is a hard fork of [tintinweb/pi-subagents].
 The decomposition diverges materially from upstream's direction.
 
 The three upstream PRs (#71, #72, #73) remain open.

@@ -150,12 +150,23 @@ describe("resolveSpawnConfig — max turns normalization", () => {
     expect(result.execution.effectiveMaxTurns).toBe(25);
   });
 
-  it("returns undefined effectiveMaxTurns when neither params nor settings specify", () => {
+  it("defaults to 30 turns when neither params nor settings specify", () => {
     const result = resolveSpawnConfig(
       { subagent_type: "general-purpose", prompt: "test", description: "d" },
       testRegistry,
       makeModelInfo(),
       defaultSettings,
+    );
+    if ("error" in result) return;
+    expect(result.execution.effectiveMaxTurns).toBe(30);
+  });
+
+  it("preserves an explicit zero as unlimited", () => {
+    const result = resolveSpawnConfig(
+      { subagent_type: "general-purpose", prompt: "test", description: "d" },
+      testRegistry,
+      makeModelInfo(),
+      { defaultMaxTurns: 0 },
     );
     if ("error" in result) return;
     expect(result.execution.effectiveMaxTurns).toBeUndefined();

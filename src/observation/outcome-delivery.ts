@@ -5,7 +5,7 @@
  * carrier: the foreground tool return, the resume tool return, the
  * `get_subagent_result` report, or the completion nudge. Each carrier owns its
  * own framing (spawn notes, XML envelope, report header) and its own
- * truncation — a nudge is a preview, a pull is the full text — but the body
+ * truncation — a nudge is a preview and every carrier has a bounded report — but the body
  * they wrap is the same fact, so it is rendered here rather than four times.
  *
  * A workspace notice rides the same four carriers without being part of the

@@ -1,6 +1,7 @@
 import type { AgentConfigLookup } from "#src/config/agent-types";
 import type { TurnBudget } from "#src/lifecycle/turn-limits";
 import { getLifetimeTotal, type LifetimeUsage } from "#src/lifecycle/usage";
+import { boundModelText } from "#src/observation/text-bounds";
 import { type AgentDetails, formatTokens, type ModelIdentity, modelLabel } from "#src/ui/display";
 
 /** Build AgentDetails from a base + record-specific fields. */
@@ -46,8 +47,8 @@ export function renderSpawnNotes(notes: readonly string[]): string {
  * can attach it; defaults to `AgentDetails`, which is what every subagent-tool
  * call site passes.
  */
-export function textResult<T = AgentDetails>(msg: string, details?: T) {
-  return { content: [{ type: "text" as const, text: msg }], details };
+export function textResult<T = AgentDetails>(msg: string, details?: T, transcriptPath?: string) {
+  return { content: [{ type: "text" as const, text: boundModelText(msg, transcriptPath) }], details };
 }
 
 /** Format an agent's lifetime token total, or "" when zero. */
@@ -88,7 +89,7 @@ export function buildTypeListText(registry: TypeListRegistry, agentDir: string):
     ...(defaultDescs.length > 0 ? ["Default agents:", ...defaultDescs] : []),
     ...(customDescs.length > 0 ? ["", "Custom agents:", ...customDescs] : []),
     "",
-    `Custom agents can be defined in .pi/agents/<name>.md (project) or ${agentDir}/agents/<name>.md (global) — they are picked up automatically. Project-level agents override global ones. Creating a .md file with the same name as a default agent overrides it.`,
+    `Custom agents can be defined in ${agentDir}/agents/<name>.md (global) or .pi/agents/<name>.md (project). Global agents load automatically. Project agents require the global allowProjectResources opt-in and Pi project trust; when both are present, project agents override global ones. Creating a .md file with the same name as a default agent overrides it.`,
   ].join("\n");
 }
 

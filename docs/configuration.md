@@ -1,6 +1,6 @@
 # Configuration
 
-`@gotgenes/pi-subagents` has two configuration surfaces: **agent definition files** that describe an agent type, and a **`subagents.json`** settings file that tunes the runtime.
+`@andornaut/pi-subagents` has two configuration surfaces: **agent definition files** that describe an agent type, and a **`subagents.json`** settings file that tunes the runtime.
 Neither is required — every field has a default.
 
 For the tools, commands, events, and service API, see the [README](../README.md).
@@ -16,7 +16,8 @@ For the tools, commands, events, and service API, see the [README](../README.md)
 The `general-purpose` agent is a **parent twin** — it receives the parent's inherited identity and nothing of its own, so it follows the same rules the parent does.
 Explore and Plan use `replace` mode: the parent prompt is the cacheable base and their specialist read-only instructions are appended last, giving them the final say.
 
-Default agents can be **overridden** by creating a `.md` file with the same name (e.g. `.pi/agents/general-purpose.md`), or **disabled** per-project with `enabled: false` frontmatter.
+Default agents can be **overridden** by a global agent file, or by a project file after both project-resource checks, with the same name (e.g. `general-purpose.md`).
+They can be **disabled** in the same authorized scope with `enabled: false` frontmatter.
 
 ## What a child inherits from the parent's prompt
 
@@ -26,14 +27,14 @@ Its own preamble comes first, then its `<tools>` and `<rules>` sections, its doc
 A child inherits only the **stable identity** layers: everything up to, but not including, the skills catalogue.
 The layers after it are resolved against one session, so Pi and the child's own extensions rebuild them for the child rather than the child borrowing the parent's:
 
-| Layer                        | Where a child's copy comes from                                                                              |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| Pi preamble                  | inherited from the parent, byte for byte                                                                     |
-| `<project_context>`          | inherited byte for byte, unless the child runs in its own directory — then resolved from that directory      |
-| `<tools>` / `<rules>`        | never inherited; stated by the child's own `@gotgenes/pi-permission-system` when installed, otherwise absent |
-| Skills catalogue             | rebuilt by Pi for the child's own directory and tool set                                                     |
-| `<cwd>`                      | rebuilt by Pi for the child's own directory                                                                  |
-| Extension-appended blocks    | rebuilt by the child's own extensions                                                                        |
+| Layer                     | Where a child's copy comes from                                                                         |
+| ------------------------- | ------------------------------------------------------------------------------------------------------- |
+| Pi preamble               | inherited from the parent, byte for byte                                                                |
+| `<project_context>`       | inherited byte for byte, unless the child runs in its own directory — then resolved from that directory |
+| `<tools>` / `<rules>`     | never inherited; rebuilt by the child's own reviewed extensions, otherwise absent                       |
+| Skills catalogue          | rebuilt by Pi for the child's own directory and tool set                                                |
+| `<cwd>`                   | rebuilt by Pi for the child's own directory                                                             |
+| Extension-appended blocks | rebuilt by the child's own extensions                                                                   |
 
 This matters most for a child that runs somewhere other than the parent — one given an isolated workspace by a `WorkspaceProvider`.
 Its skills resolve from its own workspace, and its working-directory claim names that workspace.
@@ -48,8 +49,7 @@ Inheriting the identity rather than the whole prompt also gives the child a lead
 How much that is worth depends on the host: a provider whose cache prefix covers the tool definitions ahead of the system prompt — Anthropic's does — reuses nothing for a child, because a child's tool set always differs from its parent's.
 
 Pi renders the `<tools>` and `<rules>` sections from one session's tool set, and writes neither for a child, so a child drops its parent's copies rather than presenting the parent's tools as its own.
-With `@gotgenes/pi-permission-system` installed, the child states its own after its working directory.
-Without it, a child carries no tool list or guidelines in its prompt; its tool definitions still name exactly the tools it holds ([#901]).
+A child carries no inherited tool list or guidelines in its prompt; reviewed extensions can add their own, and its tool definitions still name exactly the tools it holds ([#901]).
 
 If you write extensions that add to the system prompt, see [Extensions that append to the system prompt](../README.md#extensions-that-append-to-the-system-prompt).
 The reasoning behind the boundary is recorded in [ADR 0006](decisions/0006-inherited-prompt-is-identity-only.md), what the inherited region guarantees in [ADR 0008](decisions/0008-inherited-region-is-shared-parts.md), and why the tool sections are dropped in [ADR 0011](decisions/0011-tool-surface-sections-are-session-resolved.md).
@@ -81,7 +81,7 @@ Project context files ride along, and must: the child's loader is built with con
 
 **Use `portable` only for a provider that re-homes the prompt into a harness supplying its own base.**
 It is not enforced, because Pi exposes no way to identify such a provider — but pointing it at an ordinary provider is worse than leaving the default.
-`@gotgenes/pi-anthropic-auth`, for instance, finds Pi's role line in order to shape the OAuth system prompt; a portable child has no such line, so shaping returns it unchanged and the child never receives the neutral role prompt that shaping would have substituted.
+An auth extension that shapes Pi's role line shows the same boundary: a portable child has no such line, so shaping returns it unchanged and the child never receives the neutral role prompt that shaping would have substituted.
 
 If the parent has no context files, custom prompt, or append prompt, a portable child falls back to a short generic base rather than to the full parent prompt — opting in never silently re-embeds the preamble it exists to avoid.
 
@@ -97,15 +97,19 @@ Define custom agent types by creating `.md` files.
 The filename becomes the agent type name.
 Any name is allowed — using a default agent's name overrides it.
 
-Agents are discovered from two locations (higher priority wins):
+Global agents always load.
+Project agents are denied by default and load only when the global `allowProjectResources: true` opt-in and Pi's `isProjectTrusted() === true` are both present.
+A project file cannot grant itself this access.
+
+Agents are discovered from two locations (higher priority wins when project resources are enabled):
 
 | Priority    | Location                                                                         | Scope                         |
 | ----------- | -------------------------------------------------------------------------------- | ----------------------------- |
 | 1 (highest) | `.pi/agents/<name>.md`                                                           | Project — per-repo agents     |
 | 2           | `$PI_CODING_AGENT_DIR/agents/<name>.md` (default `~/.pi/agent/agents/<name>.md`) | Global — available everywhere |
 
-Project-level agents override global ones with the same name, so you can customize a global agent for a specific project.
-The global location follows the upstream `PI_CODING_AGENT_DIR` env var — set it to relocate all pi-coding-agent state (agents, skills, settings) to a custom directory.
+Authorized project-level agents override global ones with the same name, so you can customize a global agent for a specific trusted project.
+The global location follows the `PI_CODING_AGENT_DIR` env var — set it to relocate all pi-coding-agent state (agents, skills, settings) to a custom directory.
 
 ### Example: `.pi/agents/auditor.md`
 
@@ -139,19 +143,19 @@ subagent({ subagent_type: "auditor", prompt: "Review the auth module", descripti
 
 All fields are optional — sensible defaults for everything.
 
-| Field               | Default        | Description                                                                                                                                                                                                                                   |
-| ------------------- | -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `description`       | filename       | Agent description shown in tool listings                                                                                                                                                                                                      |
-| `display_name`      | —              | Display name for UI (e.g. widget, agent list)                                                                                                                                                                                                 |
-| `tools`             | all 7          | The agent's complete tool allowlist — built-in or extension-registered names. `none` for no tools. See [Tool selection](#tool-selection)                                                                                                      |
-| `model`             | inherit parent | Model — `provider/modelId` or fuzzy name (`"haiku"`, `"sonnet"`)                                                                                                                                                                              |
-| `thinking`          | inherit        | off, minimal, low, medium, high, xhigh, max. An unrecognized value is dropped, and the agent inherits the parent's level                                                                                                                      |
-| `max_turns`         | unlimited      | Turn ceiling: the harness stops the agent after this many turns (minimum 2). `0` or omit for unlimited                                                                                                                                        |
-| `prompt_mode`       | `append`       | `replace`: parent prompt is the cacheable base; body is appended last with full control and no `<agent_instructions>` wrapper. `append`: parent prompt is the base; body is wrapped in `<agent_instructions>` (agent acts as a "parent twin") |
-| `inherit_context`   | `false`        | Fork parent conversation into agent                                                                                                                                                                                                           |
-| `run_in_background` | `false`        | Run in background by default                                                                                                                                                                                                                  |
-| `enabled`           | `true`         | Set to `false` to disable an agent (useful for hiding a default agent per-project)                                                                                                                                                            |
-| `locked`            | —              | Fields a `subagent` tool caller may not override. `true` or a list of field names. See [Locking fields against callers](#locking-fields-against-callers)                                                                                      |
+| Field               | Default              | Description                                                                                                                                                                                                                                   |
+| ------------------- | -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `description`       | filename             | Agent description shown in tool listings                                                                                                                                                                                                      |
+| `display_name`      | —                    | Display name for UI (e.g. widget, agent list)                                                                                                                                                                                                 |
+| `tools`             | all 7                | The agent's complete tool allowlist — built-in or extension-registered names. `none` for no tools. See [Tool selection](#tool-selection)                                                                                                      |
+| `model`             | inherit parent       | Model — `provider/modelId` or fuzzy name (`"haiku"`, `"sonnet"`)                                                                                                                                                                              |
+| `thinking`          | inherit              | off, minimal, low, medium, high, xhigh, max. An unrecognized value is dropped, and the agent inherits the parent's level                                                                                                                      |
+| `max_turns`         | runtime default (30) | Turn ceiling: the harness stops the agent after this many turns (minimum 2). Omit for the agent/runtime default; explicit `0` means unlimited in authorized configuration                                                                     |
+| `prompt_mode`       | `append`             | `replace`: parent prompt is the cacheable base; body is appended last with full control and no `<agent_instructions>` wrapper. `append`: parent prompt is the base; body is wrapped in `<agent_instructions>` (agent acts as a "parent twin") |
+| `inherit_context`   | `false`              | Fork parent conversation into agent                                                                                                                                                                                                           |
+| `run_in_background` | `false`              | Run in background by default                                                                                                                                                                                                                  |
+| `enabled`           | `true`               | Set to `false` to disable an agent (useful for hiding a default agent per-project)                                                                                                                                                            |
+| `locked`            | —                    | Fields a `subagent` tool caller may not override. `true` or a list of field names. See [Locking fields against callers](#locking-fields-against-callers)                                                                                      |
 
 The caller decides, and the agent file fills the gaps.
 A `subagent` tool parameter wins over the agent file's value for `model`, `thinking`, `max_turns`, `inherit_context`, and `run_in_background`; the agent file supplies whichever of those the caller left unset.
@@ -236,7 +240,7 @@ Omitting `tools` entirely gives the agent all seven built-ins and no extension t
 Two other settings interact with this list:
 
 - [`excludedExtensionPackages`](#excluding-package-extensions-from-children) stops an extension from loading in children at all, so naming one of its tools has no effect there.
-- When [`@gotgenes/pi-permission-system`](https://github.com/gotgenes/pi-packages/tree/main/packages/pi-permission-system) is installed, its `permission:` frontmatter narrows the set further, per turn.
+- Reviewed, user-owned policy extensions may narrow the set further; this fork does not require a third-party permission plugin.
   Use it to deny a tool; use `tools` to decide what the agent has in the first place.
 
 #### Codemode, `tool_search`, and MCP tools
@@ -288,29 +292,44 @@ The pattern expands when the agent spawns, to the matching tools **your session*
 
 ## Persistent Settings
 
-Runtime tuning values set via `/subagents:settings` (max concurrency, default max turns, wrap-up turns, the two session-retention windows, the abort-on-interrupt policy, and the mid-run update channel) persist across pi restarts.
+Runtime tuning values set via `/subagents:settings` persist across Pi restarts **only when project resources are enabled**.
+While project resources are disabled, changes remain session-only, the command returns a warning, and no project file is created or modified.
 A completed subagent's record is kept for the whole parent session (so `get_subagent_result` never misses); only its heavy in-memory session is released — after `consumedSessionRetentionMinutes` once the result has been collected, or after the `unconsumedSessionRetentionMinutes` safety cap if it never was.
 An agent that asked a question and has not been answered holds the safety cap rather than the consumed window, because reading a question is not finishing with the agent — the answer is delivered by resuming the very session the short window would release.
 
 Set `midRunUpdates` to `false` to withhold `notify_parent` from every agent, leaving them no way to tell you anything before they finish.
 `ask_parent` is unaffected: a blocked agent can still end its turn with a question.
-Two files, merged on load:
 
-- **Global:** `~/.pi/agent/subagents.json` — your machine-wide defaults.
-  Edit by hand; the `/subagents:settings` command never writes here.
+Two files have different trust rules:
+
+- **Global:** `~/.pi/agent/subagents.json` — operator-controlled defaults and the `allowProjectResources` policy.
+  This file is always read; edit it by hand.
 - **Project:** `<cwd>/.pi/subagents.json` — per-project overrides.
-  Written by `/subagents:settings`.
+  This file is read only after both policy checks and is written by `/subagents:settings` only in that state.
 
-**Precedence:** project overrides global on any field present in both.
-Missing fields fall back to the hardcoded defaults (max concurrency `4`, default max turns unlimited, wrap-up turns `2`, consumed-session retention `10` minutes, unconsumed-session retention `720` minutes, abort-all-on-interrupt `true`, mid-run updates `true`).
+| Global `allowProjectResources` | Pi `isProjectTrusted()` | Project read | Settings UI writes project |
+| ------------------------------ | ----------------------- | ------------ | -------------------------- |
+| absent or `false` (default)    | either                  | no           | no — session only          |
+| `true`                         | `false`                 | no           | no — session only          |
+| `true`                         | `true`                  | yes          | yes                        |
 
-**Example — global defaults for a beefy machine:**
+`allowProjectResources` is **global-only**.
+A project cannot set it to opt itself in, override it, or have it copied into its own file.
+Global agents and global operational settings continue to work when project resources are disabled.
+When both checks pass, project values override global values on fields present in both.
+
+Missing operational fields fall back to these defaults: max concurrency `4`, default max turns **`30`**, wrap-up turns `2`, consumed-session retention `10` minutes, unconsumed-session retention `720` minutes, abort-all-on-interrupt `true`, and mid-run updates `true`.
+An explicit `defaultMaxTurns: 0` means unlimited and is honored only in configuration the operator is allowed to load.
+
+**Example — global defaults with project overrides enabled for trusted projects:**
 
 ```bash
 mkdir -p ~/.pi/agent
 cat > ~/.pi/agent/subagents.json <<'EOF'
 {
+  "allowProjectResources": true,
   "maxConcurrent": 16,
+  "defaultMaxTurns": 30,
   "wrapUpTurns": 3,
   "unconsumedSessionRetentionMinutes": 1440,
   "abortAllOnInterrupt": false,
@@ -319,14 +338,18 @@ cat > ~/.pi/agent/subagents.json <<'EOF'
 EOF
 ```
 
-Every project now starts with concurrency 16, a three-turn wrap-up warning, and ESC left to the parent, without ever touching the command.
-Individual projects can still override via `/subagents:settings`.
+Use `allowProjectResources: true` only for projects you trust.
+Leave it absent or `false` to keep every project's agent definitions and settings unread.
+Trusted projects can then override operational fields via `/subagents:settings`.
 
 `wrapUpTurns` is how many turns an agent has left when it is warned about its budget; see [Turn Budget](../README.md#turn-budget).
 It replaced `graceTurns`, which allowed extra turns past `max_turns`: a file that still sets `graceTurns` logs a `[pi-subagents] graceTurns was removed…` warning and the key is ignored, so replace it with `wrapUpTurns`.
 A `defaultMaxTurns` of `1` runs with `2`, the minimum, and logs a warning.
 
-**Failure behavior:** missing file is silent; malformed JSON logs a `[pi-subagents] Ignoring malformed settings at …` warning to stderr; invalid/out-of-range field values are dropped per-field; write failures downgrade the `/subagents:settings` toast to a warning with `(session only; failed to persist)`.
+**Failure behavior:** a missing file is silent.
+Malformed JSON in a file that policy allows logs a `[pi-subagents] Ignoring malformed settings at …` warning; a denied project file is not read and produces no warning.
+Invalid/out-of-range field values are dropped per-field.
+Write failures downgrade the toast to `(session only; failed to persist)`; disabled project resources use `(session only; project resources are disabled)` instead.
 
 ### Excluding package extensions from children
 
@@ -352,42 +375,17 @@ What this does and does not do:
 - Excluding a package keeps the **tools** that extension registers out of child sessions too: its factory never runs there, so an agent that names one of those tools in [`tools`](#tool-selection) gets nothing.
   If you need the tools but want the extension's resources released when the child is disposed, exclusion is the wrong lever — see [Child session lifecycle](../README.md#child-session-lifecycle).
 
-This key is hand-edited in the global or project `subagents.json`; `/subagents:settings` does not expose it, but it is preserved when you change other settings there.
+This key is hand-edited in the global or authorized project `subagents.json`; `/subagents:settings` does not expose it, but it is preserved when you change other settings there.
 An absent or empty list reproduces the default behavior, in which children inherit every parent extension.
 
 The same is true of [`promptInheritance`](#portable-inheritance-opt-in): hand-edited only, preserved across other settings changes, and absent means every child inherits the full parent identity.
 
-#### Excluding a permission extension
+#### Reviewing extension exclusions
 
-When [`@gotgenes/pi-permission-system`](https://github.com/gotgenes/pi-packages/tree/main/packages/pi-permission-system) is installed, it rides into children harmlessly by construction, so exclusion is an optimization and never a correctness requirement.
-Excluding an extension that only registers an authorizer chain link costs nothing but saves its load time: the node that adjudicates an ask still judges every descendant's request.
-
-One case used to weaken a child, and recent versions of that extension close it.
-An extension can declare the filesystem path *another* package's tool accesses, so that the permission system's `path` and `external_directory` gates can see it.
-Excluding such a declaring package left the tool present in the child with its path undeclared, and the child's own gates stopped seeing it — silently, because the parent's gating is unaffected and still looks correct.
-
-The condition needed both halves, so most exclusions could never hit it:
-
-- Package **A** registers a tool whose path lives under a non-standard input key.
-- Package **B** registers the path extractor for A's tool.
-- You exclude **B** but not **A**.
-
-If one package supplies both the tool and its extractor, excluding it removes both together and no gap opens.
-
-Since the version of `@gotgenes/pi-permission-system` that closed this, a child session that has no extractor of its own for a tool borrows one from the session that spawned it, so the split above no longer leaves a path ungated.
-Preview formatters resolve the same way, so an approval prompt for such a tool still shows its registered preview rather than raw JSON.
-The borrowed declaration is recorded: the child's review-log entry carries `extractorSource: "inherited"`.
-Nothing is borrowed across a process boundary — children here run in the parent's process, which is what makes it possible.
-
-One thing exclusion still does **not** weaken, by design: an authorizer chain link is never borrowed from another session, because a link decides rather than describes.
-
-Excluding `@gotgenes/pi-permission-system` itself is a different matter: a child then loads no permission node at all, so nothing gates its tool calls, no `permission:` frontmatter applies, and no `ask` is forwarded.
-See [Subagent Integration](https://github.com/gotgenes/pi-packages/blob/main/packages/pi-permission-system/docs/subagent-integration.md#loading-asymmetry) for the full rule.
-
-This one does not pass silently.
-This extension announces each child once its extensions have bound, and a recent `@gotgenes/pi-permission-system` uses that announcement to notice a child with no node of its own: it records the child in its permission review log and warns once per session that the child's tool calls are ungated.
-The warning names this setting as the likeliest cause, because a failure to load that extension in the child leaves the same absence and the parent cannot tell the two apart.
-Remove the entry to restore gating in child sessions; keep it, knowing the children it spawns are unguarded.
+No third-party permission package is required by this fork.
+When you exclude a package, review both sides of the result: its extensions and the tools they register stay out of the child, while its skills, prompts, and themes remain available.
+An exclusion can therefore change capability as well as cost.
+Test the resulting child tool set rather than assuming the parent's policy still describes it.
 
 ### Abort on interrupt
 
@@ -420,7 +418,7 @@ That cache is Pi's, not this extension's, and it predates provider inheritance.
 
 A subagent inherits the parent session's project-trust decision; it never asks for or resolves its own.
 When you decline Pi's trust prompt, launch with `--no-approve`, or run headless in a project with no saved decision, the parent ignores the project's `.pi/settings.json`, `.pi/extensions/`, and project skills (`.pi/skills/` and project or ancestor `.agents/skills/`), and so does every child it spawns.
-A child of an untrusted parent also reports `ctx.isProjectTrusted() === false` to the extensions running inside it, so an extension that gates project-scoped config on trust (such as `@gotgenes/pi-permission-system`) keeps its project config out of the child too.
+A child of an untrusted parent also reports `ctx.isProjectTrusted() === false` to the extensions running inside it, so an extension that gates project-scoped config on trust keeps its project config out of the child too.
 A child of a trusted parent loads the project's settings, extensions, and skills exactly as the parent does.
 
 The decision is captured when the agent spawns, like the rest of the parent state a child inherits.
@@ -429,5 +427,6 @@ An agent a workspace provider relocated to another directory, such as a git work
 
 To give children a project's resources, trust the project in the parent: accept Pi's trust prompt, or launch with `--approve`.
 
-Two files this extension reads itself are not gated on trust yet: custom agent definitions in `.pi/agents/` and the project `subagents.json`.
-Whether they should be is tracked in [#1184](https://github.com/gotgenes/pi-packages/issues/1184).
+This fork additionally gates its own two project reads on the global `allowProjectResources` opt-in and the parent's trust decision: custom agent definitions in `.pi/agents/` and the project `subagents.json`.
+Without both, neither file is read.
+See [Persistent Settings](#persistent-settings) for the policy table and write behavior.

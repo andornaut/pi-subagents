@@ -70,8 +70,6 @@ export default function (pi: ExtensionAPI) {
     createWorkspaceNoticeRenderer(),
   );
 
-  const registry = new AgentTypeRegistry(() => loadCustomAgents(process.cwd()));
-
   // ---- Runtime: all mutable extension state in one place ----
   const runtime = createSubagentRuntime();
 
@@ -99,6 +97,9 @@ export default function (pi: ExtensionAPI) {
     onMaxConcurrentChanged: () => limiter.recheck(),
   });
   settings.load();
+  const registry = new AgentTypeRegistry(() =>
+    loadCustomAgents(process.cwd(), { project: settings.projectResourcesEnabled }),
+  );
 
   // Observer: receives agent lifecycle notifications and dispatches events/notifications.
   const eventsObserver = new SubagentEventsObserver({
@@ -202,7 +203,7 @@ export default function (pi: ExtensionAPI) {
   });
 
   // Typed service published via Symbol.for() for cross-extension access.
-  // Consumers: const { getSubagentsService } = await import("@gotgenes/pi-subagents");
+  // Consumers: const { getSubagentsService } = await import("@andornaut/pi-subagents");
   const service = new SubagentsServiceAdapter(manager, resolveModel, runtime);
   publishSubagentsService(service);
 
@@ -250,7 +251,19 @@ export default function (pi: ExtensionAPI) {
 
   // ---- Agent tool ----
 
-  pi.registerTool(new AgentTool(manager, runtime, settings, registry, getAgentDir()).toToolDefinition());
+  const registerAgentTool = () => {
+    pi.registerTool(new AgentTool(manager, runtime, settings, registry, getAgentDir()).toToolDefinition());
+  };
+  registerAgentTool();
+
+  // Project trust does not exist during extension loading. Re-resolve policy and
+  // replace the tool only after Pi supplies it, so initial loads never read project
+  // files and authorized project agents appear in the refreshed description.
+  pi.on("session_start", (_event, ctx) => {
+    settings.load({ projectTrusted: ctx.isProjectTrusted() });
+    registry.reload();
+    registerAgentTool();
+  });
 
   // ---- get_subagent_result tool ----
 

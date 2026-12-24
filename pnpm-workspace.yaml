@@ -3,6 +3,10 @@ packages:
 
 linkWorkspacePackages: false
 
+# Dependencies are installed explicitly with --frozen-lockfile --ignore-scripts.
+# Do not let individual scripts trigger an implicit, different installation.
+verifyDepsBeforeRun: false
+
 # Pi 1.0.0's own caret ranges otherwise resolve a mixed, untested Pi family.
 # Keep the standalone development graph on the release's tested major line.
 overrides:

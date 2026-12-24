@@ -1,11 +1,11 @@
 // Persistence for pi-subagents operational settings.
-// - Global:  ~/.pi/agent/subagents.json (agentDir injected at construction) — manual defaults, never written here
-// - Project: <cwd>/.pi/subagents.json — written by /agents → Settings; overrides global on load
+// - Global:  ~/.pi/agent/subagents.json (agentDir injected at construction) — operator defaults and project opt-in
+// - Project: <cwd>/.pi/subagents.json — read only after global opt-in and Pi project trust; written by /subagents:settings
 
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { type LayeredSettingsSource, loadLayeredSettings } from "#src/layered-settings";
-import { isBelowMinimumTurns, MIN_MAX_TURNS } from "#src/lifecycle/turn-limits";
+import { type LayeredSettingsSource, loadGlobalSettings, loadProjectSettings } from "#src/layered-settings";
+import { DEFAULT_MAX_TURNS, isBelowMinimumTurns, MIN_MAX_TURNS } from "#src/lifecycle/turn-limits";
 import type { PromptInheritance } from "#src/types";
 export interface SubagentsSettings {
   maxConcurrent?: number;
@@ -53,6 +53,21 @@ export interface SubagentsSettings {
   promptInheritance?: Record<string, PromptInheritance>;
 }
 
+/** Global-only policy. A project file cannot grant itself access to project resources. */
+interface GlobalSubagentsSettings extends SubagentsSettings {
+  allowProjectResources?: boolean;
+}
+
+export interface SettingsLoadOptions {
+  /** Pi's decision for the active session; absent means untrusted. */
+  projectTrusted?: boolean;
+}
+
+export interface LoadedSettings {
+  settings: SubagentsSettings;
+  allowProjectResources: boolean;
+}
+
 /**
  * The persisted form of the in-memory settings values.
  * `saveSettings` rewrites the whole project file from this shape, so every key
@@ -92,7 +107,9 @@ const DEFAULT_MID_RUN_UPDATES = true;
  * Replaces the scattered free-function + SettingsAppliers callback pattern.
  */
 export class SettingsManager {
-  private _defaultMaxTurns: number | undefined = undefined;
+  private _defaultMaxTurns: number | undefined = DEFAULT_MAX_TURNS;
+  private _allowProjectResources = false;
+  private _projectTrusted = false;
   private _wrapUpTurns: number = DEFAULT_WRAP_UP_TURNS;
   private _maxConcurrent: number = DEFAULT_MAX_CONCURRENT;
   private _consumedSessionRetentionMinutes: number = DEFAULT_CONSUMED_RETENTION_MINUTES;
@@ -114,15 +131,22 @@ export class SettingsManager {
     this.onMaxConcurrentChanged = deps.onMaxConcurrentChanged;
   }
 
-  // ── defaultMaxTurns: 0 or undefined → unlimited (undefined); else at least MIN_MAX_TURNS ──
+  /** Project files are read only after both independent permissions are present. */
+  get projectResourcesEnabled(): boolean {
+    return this._allowProjectResources && this._projectTrusted;
+  }
+
+  // ── defaultMaxTurns: 0 = unlimited; undefined resets to the bounded default ──
 
   get defaultMaxTurns(): number | undefined {
     return this._defaultMaxTurns;
   }
 
   set defaultMaxTurns(n: number | undefined) {
-    if (n == null || n === 0) {
-      this._defaultMaxTurns = undefined;
+    if (n == null) {
+      this._defaultMaxTurns = DEFAULT_MAX_TURNS;
+    } else if (n === 0) {
+      this._defaultMaxTurns = 0;
     } else {
       this._defaultMaxTurns = Math.max(MIN_MAX_TURNS, n);
     }
@@ -194,12 +218,15 @@ export class SettingsManager {
   // ── Lifecycle methods ──
 
   /**
-   * Load merged settings (global + project), apply to in-memory values,
-   * and emit the `subagents:settings_loaded` lifecycle event.
-   * Returns the raw loaded settings object.
+   * Load operator settings and, only when separately allowed and trusted,
+   * project overrides. Returns the raw loaded settings object.
    */
-  load(): SubagentsSettings {
-    const { legacyGraceTurns, ...settings } = loadSettings(this.agentDir, this.cwd);
+  load(options: SettingsLoadOptions = {}): SubagentsSettings {
+    const loaded = loadSettingsWithPolicy(this.agentDir, this.cwd, options);
+    const { legacyGraceTurns, ...settings } = loaded.settings;
+    this._allowProjectResources = loaded.allowProjectResources;
+    this._projectTrusted = options.projectTrusted === true;
+    this.defaultMaxTurns = undefined;
     warnAboutRetiredSettings(settings, legacyGraceTurns === true);
     if (typeof settings.maxConcurrent === "number") this.maxConcurrent = settings.maxConcurrent;
     if (typeof settings.defaultMaxTurns === "number") this.defaultMaxTurns = settings.defaultMaxTurns;
@@ -251,13 +278,10 @@ export class SettingsManager {
     return this.saveAndNotify(`Max concurrency set to ${this.maxConcurrent}`);
   }
 
-  /**
-   * Set defaultMaxTurns, persist, and return the toast.
-   * Pass 0 for unlimited (maps to undefined internally).
-   */
+  /** Set defaultMaxTurns, persist when project resources are enabled, and return the toast. */
   applyDefaultMaxTurns(n: number): { message: string; level: "info" | "warning" } {
-    this.defaultMaxTurns = n === 0 ? undefined : n; // setter normalizes further
-    const label = this.defaultMaxTurns == null ? "unlimited" : String(this.defaultMaxTurns);
+    this.defaultMaxTurns = n;
+    const label = this.defaultMaxTurns === 0 ? "unlimited" : String(this.defaultMaxTurns);
     return this.saveAndNotify(`Default max turns set to ${label}`);
   }
 
@@ -313,6 +337,13 @@ export class SettingsManager {
    */
   saveAndNotify(successMsg: string): { message: string; level: "info" | "warning" } {
     const snap = this.snapshot();
+    if (!this.projectResourcesEnabled) {
+      this.emit("subagents:settings_changed", { settings: snap, persisted: false });
+      return {
+        message: `${successMsg} (session only; project resources are disabled)`,
+        level: "warning",
+      };
+    }
     const persisted = saveSettings(snap, this.cwd);
     this.emit("subagents:settings_changed", { settings: snap, persisted });
     return persistToastFor(successMsg, persisted);
@@ -356,10 +387,13 @@ function warnAboutRetiredSettings(settings: SubagentsSettings, hasGraceTurns: bo
 }
 
 /** Drop fields that don't match the expected shape. Silent — garbage becomes absent. */
-function sanitize(raw: unknown): SubagentsSettings {
+function sanitize(raw: unknown): GlobalSubagentsSettings {
   if (!raw || typeof raw !== "object") return {};
   const r = raw as Record<string, unknown>;
-  const out: SubagentsSettings = {};
+  const out: GlobalSubagentsSettings = {};
+  if (typeof r.allowProjectResources === "boolean") {
+    out.allowProjectResources = r.allowProjectResources;
+  }
   if (
     Number.isInteger(r.maxConcurrent) &&
     (r.maxConcurrent as number) >= 1 &&
@@ -433,15 +467,43 @@ function projectPath(cwd: string): string {
   return join(cwd, ".pi", "subagents.json");
 }
 
-/** Load merged settings: global provides defaults, project overrides. */
-export function loadSettings(agentDir: string, cwd: string): SubagentsSettings {
-  return loadLayeredSettings({
+function settingsSource(agentDir: string, cwd: string): LayeredSettingsSource<GlobalSubagentsSettings> {
+  return {
     agentDir,
     cwd,
     filename: "subagents.json",
     sanitize,
     warnLabel: "pi-subagents",
-  } satisfies LayeredSettingsSource<SubagentsSettings>);
+  };
+}
+
+/**
+ * Load settings without ever letting a project grant itself access.
+ * The global opt-in and Pi's trust decision are independent requirements.
+ */
+export function loadSettingsWithPolicy(
+  agentDir: string,
+  cwd: string,
+  options: SettingsLoadOptions = {},
+): LoadedSettings {
+  const source = settingsSource(agentDir, cwd);
+  const global = loadGlobalSettings(source);
+  const allowProjectResources = global.allowProjectResources === true;
+  const project = allowProjectResources && options.projectTrusted === true
+    ? loadProjectSettings(source)
+    : {};
+  const settings: GlobalSubagentsSettings = { ...global, ...project };
+  delete settings.allowProjectResources;
+  return { settings, allowProjectResources };
+}
+
+/** Load settings with project resources denied unless both policy checks pass. */
+export function loadSettings(
+  agentDir: string,
+  cwd: string,
+  options: SettingsLoadOptions = {},
+): SubagentsSettings {
+  return loadSettingsWithPolicy(agentDir, cwd, options).settings;
 }
 
 /**

@@ -12,21 +12,23 @@ import { debugLog } from "#src/debug";
 import type { AgentConfig } from "#src/types";
 
 /**
- * Scan for custom agent .md files from multiple locations.
- * Discovery hierarchy (higher priority wins):
- *   1. Project: <cwd>/.pi/agents/*.md
- *   2. Global:  $PI_CODING_AGENT_DIR/agents/*.md (default: ~/.pi/agent/agents/*.md)
+ * Scan for custom agent .md files from operator-controlled and, only after
+ * explicit policy approval, project locations.
  *
- * Project-level agents override global ones with the same name.
- * Any name is allowed — names matching defaults (e.g. "Explore") override them.
+ * Global agents always load. Project agents are denied by default; when the
+ * caller proves both global opt-in and Pi project trust, they override global
+ * agents with the same name. Names matching defaults can override those too.
  */
-export function loadCustomAgents(cwd: string): Map<string, AgentConfig> {
+export function loadCustomAgents(
+  cwd: string,
+  options: { project?: boolean } = {},
+): Map<string, AgentConfig> {
   const globalDir = join(getAgentDir(), "agents");
   const projectDir = join(cwd, ".pi", "agents");
 
   const agents = new Map<string, AgentConfig>();
-  loadFromDir(globalDir, agents, "global");   // lower priority
-  loadFromDir(projectDir, agents, "project");  // higher priority (overwrites)
+  loadFromDir(globalDir, agents, "global");
+  if (options.project === true) loadFromDir(projectDir, agents, "project");
   return agents;
 }
 

@@ -107,6 +107,7 @@ export async function runForeground(
         renderRunUpdates(record.runUpdates) +
         renderWorkspaceNotice(record.workspaceNotice),
       details,
+      record.outputFile,
     );
   }
 
@@ -119,5 +120,6 @@ export async function runForeground(
       renderOutcomeBody(record) +
       renderOutcomeAddenda(record),
     details,
+    record.outputFile,
   );
 }
