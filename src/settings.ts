@@ -6,6 +6,13 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { type LayeredSettingsSource, loadGlobalSettings, loadProjectSettings } from "#src/layered-settings";
 import { DEFAULT_MAX_TURNS, isBelowMinimumTurns, MIN_MAX_TURNS } from "#src/lifecycle/turn-limits";
+import {
+  DEFAULT_MAX_MODEL_TEXT_CHARS,
+  DEFAULT_UPDATE_MESSAGE_MAX_LENGTH,
+  MIN_MODEL_TEXT_CHARS,
+  MODEL_TEXT_CHARS_CEILING,
+  UPDATE_MESSAGE_CHARS_CEILING,
+} from "#src/limits";
 import type { PromptInheritance } from "#src/types";
 export interface SubagentsSettings {
   maxConcurrent?: number;
@@ -17,6 +24,10 @@ export interface SubagentsSettings {
   defaultMaxTurns?: number;
   /** Turns left when a subagent is warned about its budget. */
   wrapUpTurns?: number;
+  /** Maximum UTF-16 code units in one model-facing tool result or notification. */
+  maxModelTextChars?: number;
+  /** Maximum UTF-16 code units in one child's notify_parent update. */
+  maxUpdateMessageChars?: number;
   /**
    * Load-only marker: a settings file still names the removed `graceTurns`.
    * `load()` warns and strips it, so it is never applied, emitted, or saved.
@@ -79,6 +90,8 @@ export interface SettingsSnapshot {
   maxConcurrent: number;
   defaultMaxTurns: number;
   wrapUpTurns: number;
+  maxModelTextChars: number;
+  maxUpdateMessageChars: number;
   consumedSessionRetentionMinutes: number;
   unconsumedSessionRetentionMinutes: number;
   abortAllOnInterrupt: boolean;
@@ -113,6 +126,8 @@ export class SettingsManager {
   private _allowProjectResources = false;
   private _projectTrusted = false;
   private _wrapUpTurns: number = DEFAULT_WRAP_UP_TURNS;
+  private _maxModelTextChars: number = DEFAULT_MAX_MODEL_TEXT_CHARS;
+  private _maxUpdateMessageChars: number = DEFAULT_UPDATE_MESSAGE_MAX_LENGTH;
   private _maxConcurrent: number = DEFAULT_MAX_CONCURRENT;
   private _consumedSessionRetentionMinutes: number = DEFAULT_CONSUMED_RETENTION_MINUTES;
   private _unconsumedSessionRetentionMinutes: number = DEFAULT_UNCONSUMED_RETENTION_MINUTES;
@@ -167,6 +182,30 @@ export class SettingsManager {
 
   set wrapUpTurns(n: number) {
     this._wrapUpTurns = Math.max(1, n);
+  }
+
+  // ── Model-facing character bounds ──
+
+  get maxModelTextChars(): number {
+    return this._maxModelTextChars;
+  }
+
+  set maxModelTextChars(n: number) {
+    this._maxModelTextChars = Math.min(
+      MODEL_TEXT_CHARS_CEILING,
+      Math.max(MIN_MODEL_TEXT_CHARS, n),
+    );
+  }
+
+  get maxUpdateMessageChars(): number {
+    return this._maxUpdateMessageChars;
+  }
+
+  set maxUpdateMessageChars(n: number) {
+    this._maxUpdateMessageChars = Math.min(
+      UPDATE_MESSAGE_CHARS_CEILING,
+      Math.max(1, n),
+    );
   }
 
   // ── maxConcurrent: minimum 1 ──
@@ -240,6 +279,9 @@ export class SettingsManager {
     if (typeof settings.maxConcurrent === "number") this.maxConcurrent = settings.maxConcurrent;
     if (typeof settings.defaultMaxTurns === "number") this.defaultMaxTurns = settings.defaultMaxTurns;
     if (typeof settings.wrapUpTurns === "number") this.wrapUpTurns = settings.wrapUpTurns;
+    if (typeof settings.maxModelTextChars === "number") this.maxModelTextChars = settings.maxModelTextChars;
+    if (typeof settings.maxUpdateMessageChars === "number")
+      this.maxUpdateMessageChars = settings.maxUpdateMessageChars;
     if (typeof settings.consumedSessionRetentionMinutes === "number")
       this.consumedSessionRetentionMinutes = settings.consumedSessionRetentionMinutes;
     if (typeof settings.unconsumedSessionRetentionMinutes === "number")
@@ -260,6 +302,8 @@ export class SettingsManager {
     this._maxConcurrent = DEFAULT_MAX_CONCURRENT;
     this.defaultMaxTurns = undefined;
     this._wrapUpTurns = DEFAULT_WRAP_UP_TURNS;
+    this._maxModelTextChars = DEFAULT_MAX_MODEL_TEXT_CHARS;
+    this._maxUpdateMessageChars = DEFAULT_UPDATE_MESSAGE_MAX_LENGTH;
     this._consumedSessionRetentionMinutes = DEFAULT_CONSUMED_RETENTION_MINUTES;
     this._unconsumedSessionRetentionMinutes = DEFAULT_UNCONSUMED_RETENTION_MINUTES;
     this._abortAllOnInterrupt = DEFAULT_ABORT_ALL_ON_INTERRUPT;
@@ -277,6 +321,8 @@ export class SettingsManager {
       maxConcurrent: this._maxConcurrent,
       defaultMaxTurns: this._defaultMaxTurns ?? 0,
       wrapUpTurns: this._wrapUpTurns,
+      maxModelTextChars: this._maxModelTextChars,
+      maxUpdateMessageChars: this._maxUpdateMessageChars,
       consumedSessionRetentionMinutes: this._consumedSessionRetentionMinutes,
       unconsumedSessionRetentionMinutes: this._unconsumedSessionRetentionMinutes,
       abortAllOnInterrupt: this._abortAllOnInterrupt,
@@ -314,6 +360,18 @@ export class SettingsManager {
   applyWrapUpTurns(n: number): { message: string; level: "info" | "warning" } {
     this.wrapUpTurns = n; // setter normalizes: max(1, n)
     return this.saveAndNotify(`Wrap-up turns set to ${this.wrapUpTurns}`);
+  }
+
+  /** Set the per-message model-text cap, persist, and return the toast. */
+  applyMaxModelTextChars(n: number): { message: string; level: "info" | "warning" } {
+    this.maxModelTextChars = n;
+    return this.saveAndNotify(`Model message cap set to ${this.maxModelTextChars} characters`);
+  }
+
+  /** Set the notify_parent message cap, persist, and return the toast. */
+  applyMaxUpdateMessageChars(n: number): { message: string; level: "info" | "warning" } {
+    this.maxUpdateMessageChars = n;
+    return this.saveAndNotify(`Mid-run update cap set to ${this.maxUpdateMessageChars} characters`);
   }
 
   /** Set the consumed-session retention window (minutes), persist, and return the toast. */
@@ -437,6 +495,20 @@ function sanitize(raw: unknown): GlobalSubagentsSettings {
     (r.wrapUpTurns as number) <= WRAP_UP_TURNS_CEILING
   ) {
     out.wrapUpTurns = r.wrapUpTurns as number;
+  }
+  if (
+    Number.isInteger(r.maxModelTextChars) &&
+    (r.maxModelTextChars as number) >= MIN_MODEL_TEXT_CHARS &&
+    (r.maxModelTextChars as number) <= MODEL_TEXT_CHARS_CEILING
+  ) {
+    out.maxModelTextChars = r.maxModelTextChars as number;
+  }
+  if (
+    Number.isInteger(r.maxUpdateMessageChars) &&
+    (r.maxUpdateMessageChars as number) >= 1 &&
+    (r.maxUpdateMessageChars as number) <= UPDATE_MESSAGE_CHARS_CEILING
+  ) {
+    out.maxUpdateMessageChars = r.maxUpdateMessageChars as number;
   }
   if ("graceTurns" in r) {
     out.legacyGraceTurns = true;

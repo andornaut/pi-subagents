@@ -1,7 +1,7 @@
 import type { AgentConfigLookup } from "#src/config/agent-types";
 import type { TurnBudget } from "#src/lifecycle/turn-limits";
 import { getLifetimeTotal, type LifetimeUsage } from "#src/lifecycle/usage";
-import { boundModelText } from "#src/observation/text-bounds";
+import { boundModelText, type ModelTextBounds } from "#src/observation/text-bounds";
 import { type AgentDetails, formatTokens, type ModelIdentity, modelLabel } from "#src/ui/display";
 
 /** Build AgentDetails from a base + record-specific fields. */
@@ -47,8 +47,16 @@ export function renderSpawnNotes(notes: readonly string[]): string {
  * can attach it; defaults to `AgentDetails`, which is what every subagent-tool
  * call site passes.
  */
-export function textResult<T = AgentDetails>(msg: string, details?: T, transcriptPath?: string) {
-  return { content: [{ type: "text" as const, text: boundModelText(msg, transcriptPath) }], details };
+export function textResult<T = AgentDetails>(
+  msg: string,
+  details?: T,
+  transcriptPath?: string,
+  bounds?: ModelTextBounds,
+) {
+  return {
+    content: [{ type: "text" as const, text: boundModelText(msg, transcriptPath, bounds) }],
+    details,
+  };
 }
 
 /** Format an agent's lifetime token total, or "" when zero. */

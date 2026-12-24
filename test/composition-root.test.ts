@@ -778,7 +778,7 @@ describe("composition root: session directory policy", () => {
       ctx.cwd = sessionDir;
       ctx.isProjectTrusted = vi.fn(() => true);
       await fire("session_start", {}, ctx);
-      return { tools, commands, warnings };
+      return { pi, tools, commands, fire, warnings };
     } finally {
       console.warn = originalWarn;
     }
@@ -825,6 +825,51 @@ describe("composition root: session directory policy", () => {
 
     expect(maxTurnsDescription()).toContain("operator-configured default (12)");
     expect(maxTurnsDescription()).not.toContain("operator-configured default (30)");
+  });
+
+  it("applies message-cap changes to tool results and subsequent child tools", async () => {
+    const stub = createSubagentSessionStub(createMockSession(), "/sessions/child.jsonl");
+    stub.runTurnLoop.mockResolvedValue({
+      responseText: "x".repeat(5000),
+      turnBudget: { maxTurns: 30, used: 1, phase: "within" },
+    });
+    vi.mocked(createSubagentSession).mockClear();
+    vi.mocked(createSubagentSession).mockResolvedValue(toSubagentSession(stub));
+    const { tools, commands, fire } = await startSession();
+    const service = getSubagentsService()!;
+    const id = service.spawn("general-purpose", "hi", { description: "child" });
+    await vi.waitFor(() => {
+      expect(service.getRecord(id)?.status).toBe("completed");
+    });
+    const [, deps] = vi.mocked(createSubagentSession).mock.calls[0];
+
+    await commands.get("subagents:settings").handler("", {
+      ui: {
+        select: vi.fn().mockResolvedValue("Model message cap"),
+        input: vi.fn().mockResolvedValue("1024"),
+        notify: vi.fn(),
+      },
+    });
+    await commands.get("subagents:settings").handler("", {
+      ui: {
+        select: vi.fn().mockResolvedValue("Mid-run update cap"),
+        input: vi.fn().mockResolvedValue("3000"),
+        notify: vi.fn(),
+      },
+    });
+
+    const result = await tools.get("get_subagent_result").execute(
+      "tool-call-2",
+      { agent_id: id },
+      new AbortController().signal,
+      undefined,
+      {},
+    );
+    expect(result.content[0].text).toHaveLength(1024);
+    expect(result.content[0].text).toContain("Output truncated at 1024 characters");
+    expect(deps.getMaxUpdateMessageChars()).toBe(3000);
+
+    await fire("session_shutdown", {}, {});
   });
 });
 

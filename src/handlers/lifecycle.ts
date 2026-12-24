@@ -1,6 +1,6 @@
 import { debugLog } from "#src/debug";
 import { buildShutdownNotice, type ShutdownNotice, type StoppedAgent } from "#src/handlers/shutdown-notice";
-import { boundModelText } from "#src/observation/text-bounds";
+import { boundModelText, type ModelTextBounds } from "#src/observation/text-bounds";
 import type { SessionContext } from "#src/types";
 
 /**
@@ -45,6 +45,7 @@ export class SessionLifecycleHandler {
     private readonly disposeNotifications: () => void,
     private readonly unpublishService: () => void,
     private readonly sendMessage: (message: ShutdownNotice, options: { triggerTurn: false }) => void,
+    private readonly bounds?: ModelTextBounds,
   ) {}
 
   handleSessionStart(_event: unknown, ctx: unknown): Promise<void> {
@@ -80,7 +81,10 @@ export class SessionLifecycleHandler {
   private sendShutdownNotice(reason: string | undefined, stopped: readonly StoppedAgent[]): void {
     try {
       const notice = buildShutdownNotice(reason, stopped);
-      this.sendMessage({ ...notice, content: boundModelText(notice.content) }, { triggerTurn: false });
+      this.sendMessage(
+        { ...notice, content: boundModelText(notice.content, undefined, this.bounds) },
+        { triggerTurn: false },
+      );
     } catch (err) {
       debugLog("shutdown notice", err);
     }

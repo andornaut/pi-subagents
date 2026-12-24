@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AgentTypeRegistry } from "#src/config/agent-types";
 import type { TurnLoopResult } from "#src/lifecycle/subagent-session";
-import { MAX_MODEL_TEXT_CHARS } from "#src/observation/text-bounds";
+import { DEFAULT_MAX_MODEL_TEXT_CHARS } from "#src/observation/text-bounds";
 import { MAX_EXPANDED_LINES, PREVIEW_CHARS } from "#src/tools/get-result-renderer";
 import {
 	type GetResultParams,
@@ -529,7 +529,7 @@ describe("GetResultTool", () => {
 	});
 
   it("bounds verbose reports without truncating the underlying record or losing the transcript route", async () => {
-    const resultText = "x".repeat(MAX_MODEL_TEXT_CHARS + 1);
+    const resultText = "x".repeat(DEFAULT_MAX_MODEL_TEXT_CHARS + 1);
     const record = createTestSubagent({
       result: resultText,
       sessionReady: true,
@@ -540,7 +540,7 @@ describe("GetResultTool", () => {
     const result = await execute(makeManager(records), { agent_id: "agent-1", verbose: true });
     const text = textOf(result);
 
-    expect(text).toHaveLength(MAX_MODEL_TEXT_CHARS);
+    expect(text).toHaveLength(DEFAULT_MAX_MODEL_TEXT_CHARS);
     expect(text).toContain("Full transcript: /tasks/agent.jsonl");
     expect(record.result).toBe(resultText);
   });
@@ -559,7 +559,7 @@ describe("GetResultTool", () => {
     const result = await execute(makeManager(records), { agent_id: "agent-1", verbose: true });
     const text = textOf(result);
 
-    expect(text).toHaveLength(MAX_MODEL_TEXT_CHARS);
+    expect(text).toHaveLength(DEFAULT_MAX_MODEL_TEXT_CHARS);
     expect(text).toContain("Which config should I use?");
     expect(text).toContain("Answer by calling subagent with resume");
     expect(text).toContain("Progress update before completion.");

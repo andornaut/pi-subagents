@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MAX_MODEL_TEXT_CHARS } from "#src/observation/text-bounds";
+import { DEFAULT_MAX_MODEL_TEXT_CHARS } from "#src/observation/text-bounds";
 import type { TypeListRegistry } from "#src/tools/helpers";
 import { buildAgentGuidelines, buildDetails, buildTypeListText, formatLifetimeTokens, getModelLabelFromConfig, textResult } from "#src/tools/helpers";
 import type { AgentDetails } from "#src/ui/display";
@@ -51,13 +51,26 @@ describe("textResult", () => {
   it("bounds model text without dropping details or the transcript route", () => {
     const details = { marker: true };
     const result = textResult(
-      "x".repeat(MAX_MODEL_TEXT_CHARS + 1),
+      "x".repeat(DEFAULT_MAX_MODEL_TEXT_CHARS + 1),
       details,
       "/tasks/agent.jsonl",
     );
 
     expect(result.details).toBe(details);
-    expect(result.content[0].text).toHaveLength(MAX_MODEL_TEXT_CHARS);
+    expect(result.content[0].text).toHaveLength(DEFAULT_MAX_MODEL_TEXT_CHARS);
+    expect(result.content[0].text).toContain("Full transcript: /tasks/agent.jsonl");
+  });
+
+  it("uses the configured model-text cap", () => {
+    const result = textResult(
+      "x".repeat(3000),
+      undefined,
+      "/tasks/agent.jsonl",
+      { maxModelTextChars: 2048 },
+    );
+
+    expect(result.content[0].text).toHaveLength(2048);
+    expect(result.content[0].text).toContain("Output truncated at 2048 characters");
     expect(result.content[0].text).toContain("Full transcript: /tasks/agent.jsonl");
   });
 });

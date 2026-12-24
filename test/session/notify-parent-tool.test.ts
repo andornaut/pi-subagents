@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { NotifyParentTool, UPDATE_MESSAGE_MAX_LENGTH } from "#src/session/notify-parent-tool";
+import { DEFAULT_UPDATE_MESSAGE_MAX_LENGTH, NotifyParentTool } from "#src/session/notify-parent-tool";
 import { STUB_CTX } from "#test/helpers/stub-ctx";
 import { textOf } from "#test/helpers/text-of";
 
@@ -40,25 +40,25 @@ describe("NotifyParentTool", () => {
 	describe("an over-long message", () => {
 		// A nudge is the message's only carrier: unlike a result, there is no
 		// get_subagent_result to pull the untruncated text from later.
-		const long = "x".repeat(UPDATE_MESSAGE_MAX_LENGTH + 500);
+    const long = "x".repeat(DEFAULT_UPDATE_MESSAGE_MAX_LENGTH + 500);
 
 		it("announces only what fits", () => {
 			const announce = vi.fn<(message: string) => void>();
 
 			execute(announce, long);
 
-			expect(announce).toHaveBeenCalledWith("x".repeat(UPDATE_MESSAGE_MAX_LENGTH));
+      expect(announce).toHaveBeenCalledWith("x".repeat(DEFAULT_UPDATE_MESSAGE_MAX_LENGTH));
 		});
 
 		it("tells the child its message was cut, so the next one can be shorter", () => {
 			expect(textOf(execute(vi.fn(), long))).toContain(
-				`truncated to ${UPDATE_MESSAGE_MAX_LENGTH} characters`,
+        `truncated to ${DEFAULT_UPDATE_MESSAGE_MAX_LENGTH} characters`,
 			);
 		});
 
 		it("leaves a message at the limit whole", () => {
 			const announce = vi.fn<(message: string) => void>();
-			const exact = "x".repeat(UPDATE_MESSAGE_MAX_LENGTH);
+      const exact = "x".repeat(DEFAULT_UPDATE_MESSAGE_MAX_LENGTH);
 
 			const result = execute(announce, exact);
 

@@ -18,7 +18,8 @@ Agents run inside the same Pi runtime with isolated sessions, their own tools, p
   Enable the opt-in only if you accept project resources from every repository Pi marks trusted; keep it false when you need per-project approval.
 - **Bounded execution:** normal spawns default to 30 turns with wrap-up warning.
   Explicit `0` remains an operator-controlled unlimited option.
-- **Bounded context injection:** each model-facing tool result or notification is capped at 50,000 characters, preserving the head and a bounded tail for questions, updates, workspace notices, and transcript routes.
+- **Bounded context injection:** each model-facing tool result or notification is capped at 50,000 characters by default, preserving the head and a bounded tail for questions, updates, workspace notices, and transcript routes.
+  The cap is configurable through `/subagents:settings`.
   Overlong paths use the session-viewer fallback, and full session records remain available.
 - **Standalone reproducibility:** committed lockfile, frozen-install CI, unit and composition tests, packaged public-type consumer checks, and isolated real-SDK project-policy checks.
 - **No companion plugin requirement:** this fork does not install or require Gotgenes permission, worktree, or other third-party packages.
@@ -178,15 +179,15 @@ The message interrupts after the current tool execution.
 
 ## Commands
 
-| Command               | Description                                                                         |
-| --------------------- | ----------------------------------------------------------------------------------- |
-| `/subagents:settings` | Configure subagent settings (concurrency, turn limits, retention, interrupt policy) |
-| `/subagents:sessions` | View a subagent's session transcript (read-only)                                    |
+| Command               | Description                                                                                     |
+| --------------------- | ----------------------------------------------------------------------------------------------- |
+| `/subagents:settings` | Configure subagent settings (concurrency, turn and message limits, retention, interrupt policy) |
+| `/subagents:sessions` | View a subagent's session transcript (read-only)                                                |
 
 ### `/subagents:settings`
 
-Interactive list to tune runtime settings — max concurrency, default max turns, wrap-up turns, the two session-retention windows, and whether ESC aborts every subagent.
-The numeric settings open an input prompt; the abort-on-ESC entry is a direct flip.
+Interactive list to tune runtime settings — max concurrency, default max turns, wrap-up turns, model-message and mid-run-update character caps, the two session-retention windows, and whether ESC aborts every subagent.
+The numeric settings open an input prompt; the abort-on-ESC and mid-run-update entries are direct flips.
 Changes persist across Pi restarts only when project resources are enabled; otherwise they remain session-only and the command returns a warning (see [Persistent Settings](./docs/configuration.md#persistent-settings)).
 
 ### `/subagents:sessions`
@@ -244,11 +245,16 @@ The widget shows a warned agent's turn count in the warning color.
 
 ## Model Text Bounds
 
-Every model-facing tool result and notification is capped at **50,000 UTF-16 code units**.
+Every model-facing tool result and notification is capped at **50,000 UTF-16 code units** by default.
+Set **Model message cap** (`maxModelTextChars`) in `/subagents:settings` to any integer from 1,024 through 1,000,000; new results and notifications use the current value immediately.
 This covers foreground results, resumes, `get_subagent_result` (including verbose conversations), completion notifications, mid-run updates, workspace notices, and shutdown notices.
 Truncation preserves the head and a bounded tail, so short questions, updates, workspace notices, and transcript pointers remain actionable.
 A usable transcript path is included when available; an overlong path or a missing path uses `/subagents:sessions` rather than a truncated path presented as usable.
 The underlying session transcript and cross-extension service record are not truncated.
+
+Each child's `notify_parent` update has a separate **2,000 UTF-16 code unit** cap by default.
+Set **Mid-run update cap** (`maxUpdateMessageChars`) in `/subagents:settings` to any integer from 1 through 1,000,000; children created afterwards use the current value, and the child is told when its update is cut.
+The parent-side model-message cap still applies to the resulting notification.
 
 ## Concurrency
 

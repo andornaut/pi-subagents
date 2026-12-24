@@ -73,12 +73,21 @@ export default function (pi: ExtensionAPI) {
   // ---- Runtime: all mutable extension state in one place ----
   const runtime = createSubagentRuntime();
 
+  // Settings: owns the operational values and handles load/save/emit.
+  const settings = new SettingsManager({
+    emit: (event, payload) => pi.events.emit(event, payload),
+    cwd: process.cwd(),
+    agentDir: getAgentDir(),
+    onMaxConcurrentChanged: () => limiter.recheck(),
+  });
+
   // ---- Notification system ----
   // Owns completion nudges and live-activity cleanup. The widget detects finished
   // agents itself (AgentWidget.update self-seeds), so NotificationManager has no
   // widget dependency — keeping the construction graph a cycle-free DAG.
   const notifications = new NotificationManager(
     (msg, opts) => pi.sendMessage(msg, opts),
+    settings,
   );
 
   // Gate nudge delivery on the parent's agent run. agent_settled fires exactly
@@ -88,13 +97,6 @@ export default function (pi: ExtensionAPI) {
   pi.on("agent_start", () => notifications.onParentAgentStart());
   pi.on("agent_settled", () => notifications.onParentAgentSettled());
 
-  // Settings: owns all three in-memory values and handles load/save/emit.
-  const settings = new SettingsManager({
-    emit: (event, payload) => pi.events.emit(event, payload),
-    cwd: process.cwd(),
-    agentDir: getAgentDir(),
-    onMaxConcurrentChanged: () => limiter.recheck(),
-  });
   // Construct the limiter before the initial load: a non-default global limit
   // notifies it during resetToDefaults, so the callback must be safe to run then.
   const limiter = new ConcurrencyLimiter(() => settings.maxConcurrent);
@@ -188,6 +190,7 @@ export default function (pi: ExtensionAPI) {
     // Read per child rather than once: an MCP server connects in the
     // background, so its tools register after this extension loads.
     listParentToolNames: () => pi.getAllTools().map((tool) => tool.name),
+    getMaxUpdateMessageChars: () => settings.maxUpdateMessageChars,
   };
 
   const manager = new SubagentManager({
@@ -211,6 +214,7 @@ export default function (pi: ExtensionAPI) {
     () => notifications.dispose(),
     unpublishSubagentsService,
     (message, options) => pi.sendMessage(message, options),
+    settings,
   );
 
   // Live widget: constructed after the manager (it polls listAgents()) and
@@ -269,18 +273,18 @@ export default function (pi: ExtensionAPI) {
 
   // ---- get_subagent_result tool ----
 
-  pi.registerTool(new GetResultTool(manager, registry).toToolDefinition());
+  pi.registerTool(new GetResultTool(manager, registry, settings).toToolDefinition());
 
   // ---- steer_subagent tool ----
 
-  pi.registerTool(new SteerTool(manager, pi.events).toToolDefinition());
+  pi.registerTool(new SteerTool(manager, pi.events, settings).toToolDefinition());
 
   // ---- /subagents:settings command ----
 
   const subagentsSettings = new SubagentsSettingsHandler(settings);
 
   pi.registerCommand("subagents:settings", {
-    description: "Configure subagent settings (concurrency, turn limits, retention, interrupt policy)",
+    description: "Configure subagent settings (concurrency, turn and message limits, retention, interrupt policy)",
     handler: async (_args, ctx) => {
       await subagentsSettings.handle({ ui: ctx.ui });
     },

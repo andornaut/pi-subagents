@@ -361,6 +361,7 @@ src/
 ├── index.ts                        entry point, tool registration, event wiring
 ├── runtime.ts                      SubagentRuntime factory (session-scoped state)
 ├── types.ts                        shared type definitions
+├── limits.ts                       shared operator-configurable message bounds
 ├── persisted-record.ts             subagents:record session-entry contract (writer's builder, reader's parser)
 ├── settings.ts                     SettingsManager (persistent operational settings)
 ├── debug.ts                        debug logging utility
@@ -380,7 +381,7 @@ src/
 │   ├── ask-parent-tool.ts          child-facing ask_parent: records the child's question, tells it to end its turn
 │   ├── builtin-extensions.ts       selects the Pi built-ins (codemode, tool-search, MCP) a child's allowlist calls for
 │   ├── mcp-tool-patterns.ts        expands `mcp__…*` allowlist entries against the parent's registered tool names
-│   ├── notify-parent-tool.ts       child-facing notify_parent: one-way mid-run update, capped at 2000 characters
+│   ├── notify-parent-tool.ts       child-facing notify_parent: one-way mid-run update, capped at 2000 characters by default (configurable)
 │   ├── content-items.ts            shared message content parsing (tool-call names, assistant content)
 │   ├── context.ts                  parent conversation extraction
 │   ├── conversation.ts             render a session's messages as formatted text

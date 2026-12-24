@@ -7,6 +7,8 @@ function makeSettings() {
     maxConcurrent: 4,
     defaultMaxTurns: 30 as number | undefined,
     wrapUpTurns: 2,
+    maxModelTextChars: 50_000,
+    maxUpdateMessageChars: 2000,
     applyMaxConcurrent: vi.fn((): { message: string; level: "info" | "warning" } => ({
       message: "Max concurrency set to 8",
       level: "info",
@@ -17,6 +19,14 @@ function makeSettings() {
     })),
     applyWrapUpTurns: vi.fn((): { message: string; level: "info" | "warning" } => ({
       message: "Wrap-up turns set to 3",
+      level: "info",
+    })),
+    applyMaxModelTextChars: vi.fn((): { message: string; level: "info" | "warning" } => ({
+      message: "Model message cap set to 60000 characters",
+      level: "info",
+    })),
+    applyMaxUpdateMessageChars: vi.fn((): { message: string; level: "info" | "warning" } => ({
+      message: "Mid-run update cap set to 3000 characters",
       level: "info",
     })),
     consumedSessionRetentionMinutes: 10,
@@ -57,7 +67,7 @@ describe("SubagentsSettingsHandler", () => {
     expect(handler).toBeInstanceOf(SubagentsSettingsHandler);
   });
 
-  it("shows the seven settings options with current values", async () => {
+  it("shows the nine settings options with current values", async () => {
     const { handler } = makeHandler();
     const ui = makeMenuUI([undefined]); // cancel immediately
     await handler.handle({ ui });
@@ -66,6 +76,8 @@ describe("SubagentsSettingsHandler", () => {
       "Max concurrency (current: 4)",
       "Default max turns (current: 30)",
       "Wrap-up turns (current: 2)",
+      "Model message cap (current: 50000 chars)",
+      "Mid-run update cap (current: 2000 chars)",
       "Consumed-session retention (current: 10 min)",
       "Unconsumed-session retention (current: 720 min)",
       "Abort all subagents on ESC (current: on)",
@@ -106,7 +118,7 @@ describe("SubagentsSettingsHandler", () => {
     const ui = makeMenuUI([undefined]);
     await handler.handle({ ui });
     const options = ui.select.mock.calls[0][1] as string[];
-    expect(options[5]).toBe("Abort all subagents on ESC (current: off)");
+    expect(options[7]).toBe("Abort all subagents on ESC (current: off)");
   });
 
   it("applies no change when the settings list is cancelled", async () => {
@@ -205,6 +217,63 @@ describe("SubagentsSettingsHandler — wrap-up turns", () => {
     await handler.handle({ ui });
     expect(settings.applyWrapUpTurns).not.toHaveBeenCalled();
     expect(ui.notify).toHaveBeenCalledWith("Must be a positive integer.", "warning");
+  });
+});
+
+describe("SubagentsSettingsHandler — message bounds", () => {
+  it("delegates a valid model message cap and notifies the returned toast", async () => {
+    const { handler, settings } = makeHandler();
+    const ui = makeMenuUI(["Model message cap (current: 50000 chars)"]);
+    ui.input = vi.fn().mockResolvedValue("60000");
+
+    await handler.handle({ ui });
+
+    expect(settings.applyMaxModelTextChars).toHaveBeenCalledWith(60_000);
+    expect(ui.notify).toHaveBeenCalledWith("Model message cap set to 60000 characters", "info");
+  });
+
+  it("rejects a model message cap outside the validated range", async () => {
+    const { handler, settings } = makeHandler();
+    const ui = makeMenuUI(["Model message cap (current: 50000 chars)"]);
+    ui.input = vi.fn().mockResolvedValue("1023");
+
+    await handler.handle({ ui });
+
+    expect(settings.applyMaxModelTextChars).not.toHaveBeenCalled();
+    expect(ui.notify).toHaveBeenCalledWith("Must be an integer from 1024 to 1000000.", "warning");
+  });
+
+  it("rejects a fractional model message cap", async () => {
+    const { handler, settings } = makeHandler();
+    const ui = makeMenuUI(["Model message cap (current: 50000 chars)"]);
+    ui.input = vi.fn().mockResolvedValue("2000.5");
+
+    await handler.handle({ ui });
+
+    expect(settings.applyMaxModelTextChars).not.toHaveBeenCalled();
+    expect(ui.notify).toHaveBeenCalledWith("Must be an integer from 1024 to 1000000.", "warning");
+  });
+
+  it("delegates a valid mid-run update cap and notifies the returned toast", async () => {
+    const { handler, settings } = makeHandler();
+    const ui = makeMenuUI(["Mid-run update cap (current: 2000 chars)"]);
+    ui.input = vi.fn().mockResolvedValue("3000");
+
+    await handler.handle({ ui });
+
+    expect(settings.applyMaxUpdateMessageChars).toHaveBeenCalledWith(3000);
+    expect(ui.notify).toHaveBeenCalledWith("Mid-run update cap set to 3000 characters", "info");
+  });
+
+  it("rejects a mid-run update cap above the ceiling", async () => {
+    const { handler, settings } = makeHandler();
+    const ui = makeMenuUI(["Mid-run update cap (current: 2000 chars)"]);
+    ui.input = vi.fn().mockResolvedValue("1000001");
+
+    await handler.handle({ ui });
+
+    expect(settings.applyMaxUpdateMessageChars).not.toHaveBeenCalled();
+    expect(ui.notify).toHaveBeenCalledWith("Must be an integer from 1 to 1000000.", "warning");
   });
 });
 

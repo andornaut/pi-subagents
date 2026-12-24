@@ -1,6 +1,7 @@
 import { vi } from "vitest";
 import type { AgentConfigLookup } from "#src/config/agent-types";
 import type { ChildLifecyclePublisher } from "#src/lifecycle/child-lifecycle";
+import { DEFAULT_UPDATE_MESSAGE_MAX_LENGTH } from "#src/limits";
 import type { AssemblerIO } from "#src/session/session-config";
 import type { AgentConfig, PromptInheritance, ShellExec } from "#src/types";
 import { createMockSession } from "#test/helpers/mock-session";
@@ -90,6 +91,7 @@ export function createSubagentSessionDeps(overrides?: {
 	lifecycle?: ReturnType<typeof createChildLifecycleMock>;
 	resolvePromptInheritance?: (provider: string | undefined) => PromptInheritance;
 	listParentToolNames?: () => readonly string[];
+  getMaxUpdateMessageChars?: () => number;
 }) {
 	return {
 		io: overrides?.io ?? createSubagentSessionIO(),
@@ -101,6 +103,8 @@ export function createSubagentSessionDeps(overrides?: {
 			vi.fn((_provider: string | undefined): PromptInheritance => "full"),
 		listParentToolNames:
 			overrides?.listParentToolNames ?? vi.fn((): readonly string[] => []),
+    getMaxUpdateMessageChars:
+      overrides?.getMaxUpdateMessageChars ?? vi.fn(() => DEFAULT_UPDATE_MESSAGE_MAX_LENGTH),
 	};
 }
 

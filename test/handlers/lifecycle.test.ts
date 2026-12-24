@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, type Mock, vi } from "vitest";
 import type { LifecycleManager, LifecycleRuntime } from "#src/handlers/lifecycle";
 import { SessionLifecycleHandler } from "#src/handlers/lifecycle";
 import { buildShutdownNotice, type ShutdownNotice, type StoppedAgent } from "#src/handlers/shutdown-notice";
-import { MAX_MODEL_TEXT_CHARS } from "#src/observation/text-bounds";
+import { DEFAULT_MAX_MODEL_TEXT_CHARS } from "#src/observation/text-bounds";
 
 const stoppedAgent: StoppedAgent = {
   id: "a1b2c3",
@@ -182,13 +182,31 @@ describe("SessionLifecycleHandler", () => {
 
     describe("the shutdown notice", () => {
       it("bounds the notice when many or large agent descriptions would overflow it", async () => {
-        mockAbortAll.mockReturnValue([{ ...stoppedAgent, description: "x".repeat(MAX_MODEL_TEXT_CHARS + 1) }]);
+        mockAbortAll.mockReturnValue([{ ...stoppedAgent, description: "x".repeat(DEFAULT_MAX_MODEL_TEXT_CHARS + 1) }]);
 
         await handler.handleSessionShutdown({ reason: "reload" });
 
         const notice = mockSendMessage.mock.calls[0][0];
-        expect(notice.content).toHaveLength(MAX_MODEL_TEXT_CHARS);
+        expect(notice.content).toHaveLength(DEFAULT_MAX_MODEL_TEXT_CHARS);
         expect(notice.content).toContain("Output truncated");
+      });
+
+      it("uses the configured cap for the shutdown notice", async () => {
+        handler = new SessionLifecycleHandler(
+          runtime,
+          manager,
+          mockDisposeNotifications,
+          mockUnpublishService,
+          mockSendMessage,
+          { maxModelTextChars: 2048 },
+        );
+        mockAbortAll.mockReturnValue([{ ...stoppedAgent, description: "x".repeat(3000) }]);
+
+        await handler.handleSessionShutdown({ reason: "reload" });
+
+        const notice = mockSendMessage.mock.calls[0][0];
+        expect(notice.content).toHaveLength(2048);
+        expect(notice.content).toContain("Output truncated at 2048 characters");
       });
 
       it("tells the parent which agents the shutdown stopped, without starting a turn", async () => {

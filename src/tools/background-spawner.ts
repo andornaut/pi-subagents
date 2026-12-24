@@ -1,5 +1,6 @@
 import type { ParentSnapshot } from "#src/lifecycle/parent-snapshot";
 import type { AgentSpawnConfig } from "#src/lifecycle/subagent-manager";
+import type { ModelTextBounds } from "#src/observation/text-bounds";
 import { renderSpawnNotes, textResult } from "#src/tools/helpers";
 import type { ResolvedSpawnConfig, SpawnPresentation } from "#src/tools/spawn-config";
 import type { ParentSessionInfo, Subagent } from "#src/types";
@@ -16,7 +17,7 @@ export interface BackgroundParams {
   config: ResolvedSpawnConfig;
   snapshot: ParentSnapshot;
   parentSession: ParentSessionInfo;
-  settings: { readonly maxConcurrent: number };
+  settings: { readonly maxConcurrent: number } & ModelTextBounds;
 }
 
 /** What a background launch reports: one shape for every door that returns before the run ends. */
@@ -32,6 +33,8 @@ export interface BackgroundLaunch {
   outputFile?: string;
   /** Present only when the launch is waiting for a concurrency slot. */
   queuePosition?: { maxConcurrent: number };
+  /** Live model-text limit for the launch result. */
+  bounds?: ModelTextBounds;
 }
 
 /**
@@ -58,7 +61,12 @@ export function spawnBackground(
       background: { kind: "explicit", isBackground: true },
     });
   } catch (err) {
-    return textResult(err instanceof Error ? err.message : String(err));
+    return textResult(
+      err instanceof Error ? err.message : String(err),
+      undefined,
+      undefined,
+      params.settings,
+    );
   }
 
   const record = manager.getRecord(id);
@@ -72,6 +80,7 @@ export function spawnBackground(
     notes,
     outputFile: record?.outputFile,
     queuePosition: isQueued ? { maxConcurrent: params.settings.maxConcurrent } : undefined,
+    bounds: params.settings,
   });
 }
 
@@ -106,5 +115,7 @@ export function renderBackgroundLaunch(launch: BackgroundLaunch) {
       `Use get_subagent_result to retrieve results, or steer_subagent to send it messages.\n` +
       `Do not duplicate this agent's work.`,
     details,
+    launch.outputFile,
+    launch.bounds,
   );
 }
