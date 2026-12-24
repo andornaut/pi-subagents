@@ -13,11 +13,14 @@ Agents run inside the same Pi runtime with isolated sessions, their own tools, p
 - **Project resources are denied by default.**
   `.pi/agents/` and `.pi/subagents.json` require both the global `allowProjectResources: true` opt-in and Pi's project-trust decision.
   A project cannot opt itself in.
+  The opt-in is machine-wide, not per-project.
+  Pi does not classify these paths as trust-requiring, so a repository containing only them may be trusted without a prompt.
+  Enable the opt-in only if you accept project resources from every repository Pi marks trusted; keep it false when you need per-project approval.
 - **Bounded execution:** normal spawns default to 30 turns with wrap-up warning.
   Explicit `0` remains an operator-controlled unlimited option.
-- **Bounded context injection:** each model-facing tool result or notification is capped at 50,000 characters, with a transcript route preserved.
-  Full session records remain available.
-- **Standalone reproducibility:** committed lockfile, frozen-install CI, 2,300 tests, packaged public-type consumer checks, and an isolated real-SDK project-policy check.
+- **Bounded context injection:** each model-facing tool result or notification is capped at 50,000 characters, preserving the head and a bounded tail for questions, updates, workspace notices, and transcript routes.
+  Overlong paths use the session-viewer fallback, and full session records remain available.
+- **Standalone reproducibility:** committed lockfile, frozen-install CI, unit and composition tests, packaged public-type consumer checks, and isolated real-SDK project-policy checks.
 - **No companion plugin requirement:** this fork does not install or require Gotgenes permission, worktree, or other third-party packages.
 
 ## Features
@@ -243,7 +246,8 @@ The widget shows a warned agent's turn count in the warning color.
 
 Every model-facing tool result and notification is capped at **50,000 UTF-16 code units**.
 This covers foreground results, resumes, `get_subagent_result` (including verbose conversations), completion notifications, mid-run updates, workspace notices, and shutdown notices.
-A truncation marker preserves the transcript path when one is available; otherwise it points to `/subagents:sessions`.
+Truncation preserves the head and a bounded tail, so short questions, updates, workspace notices, and transcript pointers remain actionable.
+A usable transcript path is included when available; an overlong path or a missing path uses `/subagents:sessions` rather than a truncated path presented as usable.
 The underlying session transcript and cross-extension service record are not truncated.
 
 ## Concurrency
@@ -436,10 +440,19 @@ A signal that has already fired stops the resume before its first turn.
 
 ### `@andornaut/pi-subagents/settings` — layered config loader
 
-Extensions that store configuration in JSON files can use the shared layered loader, which reads a global file (`<agentDir>/<filename>`) and a project file (`<cwd>/.pi/<filename>`) and merges them — project wins on conflicts, missing files are silent, malformed files warn and fall back:
+Extensions that store configuration in JSON files can use the shared loaders.
+The global file (`<agentDir>/<filename>`) is always available.
+The project file (`<cwd>/.pi/<filename>`) is **denied by default**: both `loadLayeredSettings` and `loadProjectSettings` take an optional second `projectAuthorized` argument that defaults to `false`.
+Pass `true` only after your own policy has authorized that exact project directory.
+A denied project file is not read and produces no malformed-file warning.
 
 ```typescript
-import { loadLayeredSettings, type LayeredSettingsSource } from "@andornaut/pi-subagents/settings";
+import {
+  loadGlobalSettings,
+  loadLayeredSettings,
+  loadProjectSettings,
+  type LayeredSettingsSource,
+} from "@andornaut/pi-subagents/settings";
 
 interface MyConfig { enabled?: boolean; limit?: number }
 
@@ -452,17 +465,25 @@ function sanitize(raw: unknown): Partial<MyConfig> {
   return out;
 }
 
-const config = loadLayeredSettings<MyConfig>({
+const source: LayeredSettingsSource<MyConfig> = {
   agentDir,          // Pi runtime agent home directory
-  cwd,               // project root — project file lives at <cwd>/.pi/<filename>
+  cwd,               // directory whose trust policy you evaluated
   filename: "my-extension.json",
   sanitize,
-  warnLabel: "my-extension",  // prefix for the malformed-file stderr warning
-});
+  warnLabel: "my-extension",
+};
+
+const globalConfig = loadGlobalSettings(source);
+// Only after your own trust and directory policy authorizes project access:
+const config = loadLayeredSettings(source, true);
+const projectConfig = loadProjectSettings(source, true);
 ```
 
-`loadLayeredSettings` returns `Partial<T>` (all fields optional); apply your defaults after the call.
-It never throws — all error conditions produce a `console.warn` and return `{}`.
+`loadGlobalSettings` reads only the global layer.
+`loadProjectSettings` reads only the project layer after explicit authorization.
+`loadLayeredSettings` merges them with project values winning when authorized; without the second argument, it returns only global values.
+All return `Partial<T>` (all fields optional), so apply your defaults after the call.
+Missing files are silent; malformed files in an authorized layer warn and fall back to `{}` for that layer.
 
 ### Extensions that append to the system prompt
 

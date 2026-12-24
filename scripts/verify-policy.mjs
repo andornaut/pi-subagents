@@ -101,6 +101,72 @@ async function verifyCase(name, { trusted, globalOptIn, malformedProjectSettings
   }
 }
 
+async function verifyCrossDirectoryCase() {
+  const processDir = join(root, "cross-process-a");
+  const sessionDir = join(root, "cross-session-b");
+  for (const [dir, agent, marker, settings] of [
+    [processDir, "process-only", "PROCESS-MARKER", "not valid JSON {"],
+    [sessionDir, "session-only", "SESSION-MARKER", JSON.stringify({ maxConcurrent: 2 })],
+  ]) {
+    mkdirSync(join(dir, ".pi", "agents"), { recursive: true });
+    writeFileSync(
+      join(dir, ".pi", "agents", `${agent}.md`),
+      `---\ndescription: ${marker}\n---\n\nProject prompt.`,
+    );
+    writeFileSync(join(dir, ".pi", "subagents.json"), settings);
+  }
+  writeFileSync(join(agentDir, "subagents.json"), JSON.stringify({ allowProjectResources: true }));
+
+  const originalCwd = process.cwd();
+  const originalWarn = console.warn;
+  const warnings = [];
+  let session;
+  try {
+    process.chdir(processDir);
+    console.warn = (...args) => {
+      warnings.push(args.map(String).join(" "));
+    };
+    const settingsManager = SettingsManager.create(sessionDir, agentDir, { projectTrusted: true });
+    const resourceLoader = new DefaultResourceLoader({
+      cwd: sessionDir,
+      agentDir,
+      settingsManager,
+      additionalExtensionPaths: [extensionPath],
+      noSkills: true,
+      noPromptTemplates: true,
+      noThemes: true,
+      noContextFiles: true,
+    });
+    await resourceLoader.reload();
+    ({ session } = await createAgentSession({
+      cwd: sessionDir,
+      agentDir,
+      settingsManager,
+      resourceLoader,
+      sessionManager: SessionManager.inMemory(sessionDir),
+      model,
+      noTools: "builtin",
+    }));
+    await session.bindExtensions({ mode: "print" });
+    const tool = session.getAllTools().find((candidate) => candidate.name === "subagent");
+    assert.ok(tool, "cross-directory: subagent tool did not load");
+    const description = tool.description ?? "";
+    return {
+      name: "cross-directory-trusted-session",
+      toolLoaded: true,
+      sessionMarkerPresent: description.includes("SESSION-MARKER"),
+      processMarkerPresent: description.includes("PROCESS-MARKER"),
+      malformedSettingsWarningPresent: warnings.some(
+        (warning) => warning.includes("[pi-subagents]") && warning.includes("Ignoring malformed settings"),
+      ),
+    };
+  } finally {
+    console.warn = originalWarn;
+    session?.dispose();
+    process.chdir(originalCwd);
+  }
+}
+
 try {
   const results = [];
   results.push(await verifyCase("default-denied", {
@@ -125,6 +191,12 @@ try {
   assert.equal(results[1].malformedSettingsWarningPresent, false, "untrusted case read project settings");
   assert.equal(results[2].projectMarkerPresent, true, "authorized case did not load the project agent");
   assert.equal(results[2].malformedSettingsWarningPresent, false, "valid authorized settings warned");
+
+  const crossDirectory = await verifyCrossDirectoryCase();
+  results.push(crossDirectory);
+  assert.equal(crossDirectory.sessionMarkerPresent, true, "trusted session directory was ignored");
+  assert.equal(crossDirectory.processMarkerPresent, false, "process directory supplied an agent");
+  assert.equal(crossDirectory.malformedSettingsWarningPresent, false, "process directory settings were read");
 
   console.log(JSON.stringify({ ok: true, results }, null, 2));
 } finally {

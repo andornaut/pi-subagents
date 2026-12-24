@@ -318,6 +318,11 @@ A project cannot set it to opt itself in, override it, or have it copied into it
 Global agents and global operational settings continue to work when project resources are disabled.
 When both checks pass, project values override global values on fields present in both.
 
+The opt-in is **machine-wide, not per-project**.
+Pi's trust-requiring resource list does not include `.pi/agents/` or `.pi/subagents.json`, so a repository containing only those files may be marked trusted without a prompt, even with `defaultProjectTrust: "never"`.
+`isProjectTrusted() === true` is therefore not proof of explicit human approval for these files.
+Enable the opt-in only if you accept project resources from every repository Pi marks trusted; keep it absent or `false` when you require per-project approval.
+
 Missing operational fields fall back to these defaults: max concurrency `4`, default max turns **`30`**, wrap-up turns `2`, consumed-session retention `10` minutes, unconsumed-session retention `720` minutes, abort-all-on-interrupt `true`, and mid-run updates `true`.
 An explicit `defaultMaxTurns: 0` means unlimited and is honored only in configuration the operator is allowed to load.
 
@@ -338,9 +343,8 @@ cat > ~/.pi/agent/subagents.json <<'EOF'
 EOF
 ```
 
-Use `allowProjectResources: true` only for projects you trust.
-Leave it absent or `false` to keep every project's agent definitions and settings unread.
-Trusted projects can then override operational fields via `/subagents:settings`.
+Leave `allowProjectResources` absent or `false` to keep every project's agent definitions and settings unread.
+With the machine-wide opt-in enabled, projects Pi marks trusted can override operational fields via `/subagents:settings`, subject to the auto-trust limitation above.
 
 `wrapUpTurns` is how many turns an agent has left when it is warned about its budget; see [Turn Budget](../README.md#turn-budget).
 It replaced `graceTurns`, which allowed extra turns past `max_turns`: a file that still sets `graceTurns` logs a `[pi-subagents] graceTurns was removed…` warning and the key is ignored, so replace it with `wrapUpTurns`.

@@ -98,7 +98,7 @@ export default function (pi: ExtensionAPI) {
   });
   settings.load();
   const registry = new AgentTypeRegistry(() =>
-    loadCustomAgents(process.cwd(), { project: settings.projectResourcesEnabled }),
+    loadCustomAgents(settings.cwd, { project: settings.projectResourcesEnabled }),
   );
 
   // Observer: receives agent lifecycle notifications and dispatches events/notifications.
@@ -260,7 +260,8 @@ export default function (pi: ExtensionAPI) {
   // replace the tool only after Pi supplies it, so initial loads never read project
   // files and authorized project agents appear in the refreshed description.
   pi.on("session_start", (_event, ctx) => {
-    settings.load({ projectTrusted: ctx.isProjectTrusted() });
+    settings.load({ cwd: ctx.cwd, projectTrusted: ctx.isProjectTrusted() });
+    manager.setBaseCwd(ctx.cwd);
     registry.reload();
     registerAgentTool();
   });

@@ -1,7 +1,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { loadLayeredSettings } from "#src/layered-settings";
+import { loadLayeredSettings, loadProjectSettings } from "#src/layered-settings";
 import { captureWarn } from "#test/helpers/capture-warn";
 import { createSettingsDirs, type SettingsDirs } from "#test/helpers/tmp-settings-dirs";
 
@@ -39,8 +39,12 @@ describe("loadLayeredSettings", () => {
     dirs.dispose();
   });
 
-  function load() {
-    return loadLayeredSettings<TestConfig>({ agentDir, cwd, filename: FILENAME, sanitize, warnLabel: "test-pkg" });
+  function source() {
+    return { agentDir, cwd, filename: FILENAME, sanitize, warnLabel: "test-pkg" };
+  }
+
+  function load(projectAuthorized = true) {
+    return loadLayeredSettings<TestConfig>(source(), projectAuthorized);
   }
 
   describe("missing files", () => {
@@ -159,6 +163,33 @@ describe("loadLayeredSettings", () => {
       });
       expect(warnings).toHaveLength(1);
       expect(warnings[0]).toMatch(/\[my-custom-pkg\]/);
+    });
+  });
+
+  describe("project authorization", () => {
+    it("defaults to global-only loading", () => {
+      writeGlobal({ name: "global" });
+      writeProject({ name: "project" });
+
+      expect(loadLayeredSettings<TestConfig>(source())).toEqual({ name: "global" });
+    });
+
+    it("does not read or warn about a denied malformed project file", () => {
+      writeGlobal({ name: "global" });
+      mkdirSync(join(cwd, ".pi"), { recursive: true });
+      writeFileSync(projectFile(), "not valid JSON {");
+
+      const warnings = captureWarn(() => {
+        expect(loadLayeredSettings<TestConfig>(source())).toEqual({ name: "global" });
+      });
+      expect(warnings).toEqual([]);
+    });
+
+    it("requires explicit authorization for the direct project loader", () => {
+      writeProject({ name: "project" });
+
+      expect(loadProjectSettings<TestConfig>(source())).toEqual({});
+      expect(loadProjectSettings<TestConfig>(source(), true)).toEqual({ name: "project" });
     });
   });
 });

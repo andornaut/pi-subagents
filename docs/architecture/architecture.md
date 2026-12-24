@@ -544,7 +544,7 @@ It reaches the SDK as the `excludeTools` denylist, which Pi reapplies on every t
 
 ## SubagentsService
 
-The `SubagentsService` interface, accessor functions, and serializable types are exported from `@andornaut/pi-subagents` via the `./service` export map entry.
+The `SubagentsService` interface, accessor functions, and serializable types are exported from `@andornaut/pi-subagents` via the package root export.
 No separate API package is needed.
 
 Consumers declare this package as an optional peer dependency:
@@ -552,7 +552,7 @@ Consumers declare this package as an optional peer dependency:
 ```json
 {
   "peerDependencies": {
-    "@andornaut/pi-subagents": ">=5.0.0"
+    "@andornaut/pi-subagents": "27.0.0-andornaut.1"
   },
   "peerDependenciesMeta": {
     "@andornaut/pi-subagents": { "optional": true }
@@ -905,8 +905,8 @@ Of the tracks recorded under Phase 21's deferred-work dispositions, [#482], [#60
 
 ## Relationship with upstream
 
-This fork (`@andornaut/pi-subagents` in the [gotgenes/pi-packages] monorepo) is a hard fork of [tintinweb/pi-subagents].
-The decomposition diverges materially from upstream's direction.
+The inherited architecture came from `@gotgenes/pi-subagents` in the [gotgenes/pi-packages] monorepo, itself a hard fork of [tintinweb/pi-subagents].
+This private standalone fork lives in [andornaut/pi-subagents] and diverges materially from upstream's direction.
 
 The three upstream PRs (#71, #72, #73) remain open.
 If they land, upstream gains the peer-dep fix and the two RepOne patches.
@@ -917,6 +917,7 @@ The upstream test suite is run periodically as a regression canary for the sessi
 
 [earendil-works/pi#4207]: https://github.com/earendil-works/pi/issues/4207
 [gotgenes/pi-packages]: https://github.com/gotgenes/pi-packages
+[andornaut/pi-subagents]: https://github.com/andornaut/pi-subagents
 [tintinweb/pi-subagents]: https://github.com/tintinweb/pi-subagents
 [#441]: https://github.com/gotgenes/pi-packages/issues/441
 [#442]: https://github.com/gotgenes/pi-packages/issues/442

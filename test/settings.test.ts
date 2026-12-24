@@ -1233,4 +1233,46 @@ describe("project resource policy", () => {
     );
     expect(JSON.parse(readFileSync(projectFile(), "utf-8")).allowProjectResources).toBeUndefined();
   });
+
+  it("resets revoked project values and notifies the concurrency limiter", () => {
+    writeGlobal({ allowProjectResources: true });
+    writeProject({
+      maxConcurrent: 16,
+      defaultMaxTurns: 0,
+      wrapUpTurns: 7,
+      consumedSessionRetentionMinutes: 30,
+      unconsumedSessionRetentionMinutes: 60,
+      abortAllOnInterrupt: false,
+      midRunUpdates: false,
+      excludedExtensionPackages: ["npm:project-only"],
+      promptInheritance: { anthropic: "portable" },
+    });
+    const onChanged = vi.fn();
+    const sm = new SettingsManager({
+      emit: vi.fn(),
+      cwd: projectDir,
+      agentDir: globalDir,
+      onMaxConcurrentChanged: onChanged,
+    });
+    sm.load({ projectTrusted: true });
+    expect(sm.maxConcurrent).toBe(16);
+    expect(sm.defaultMaxTurns).toBe(0);
+    onChanged.mockClear();
+
+    sm.load({ projectTrusted: false });
+
+    expect(sm.projectResourcesEnabled).toBe(false);
+    expect(sm.snapshot()).toEqual({
+      maxConcurrent: 4,
+      defaultMaxTurns: 30,
+      wrapUpTurns: 2,
+      consumedSessionRetentionMinutes: 10,
+      unconsumedSessionRetentionMinutes: 720,
+      abortAllOnInterrupt: true,
+      midRunUpdates: true,
+    });
+    expect(sm.excludedExtensionPackages).toEqual([]);
+    expect(sm.promptInheritanceFor("anthropic")).toBe("full");
+    expect(onChanged).toHaveBeenCalledOnce();
+  });
 });

@@ -61,6 +61,8 @@ interface GlobalSubagentsSettings extends SubagentsSettings {
 export interface SettingsLoadOptions {
   /** Pi's decision for the active session; absent means untrusted. */
   projectTrusted?: boolean;
+  /** Session directory that both the trust decision and file access belong to. */
+  cwd?: string;
 }
 
 export interface LoadedSettings {
@@ -120,15 +122,20 @@ export class SettingsManager {
   private _promptInheritance: Record<string, PromptInheritance> = {};
 
   private readonly emit: SettingsEmit;
-  private readonly cwd: string;
+  private _cwd: string;
   private readonly agentDir: string;
   private readonly onMaxConcurrentChanged: (() => void) | undefined;
 
   constructor(deps: { emit: SettingsEmit; cwd: string; agentDir: string; onMaxConcurrentChanged?: () => void }) {
     this.emit = deps.emit;
-    this.cwd = deps.cwd;
+    this._cwd = deps.cwd;
     this.agentDir = deps.agentDir;
     this.onMaxConcurrentChanged = deps.onMaxConcurrentChanged;
+  }
+
+  /** Directory bound to the active session's trust decision and file access. */
+  get cwd(): string {
+    return this._cwd;
   }
 
   /** Project files are read only after both independent permissions are present. */
@@ -222,11 +229,13 @@ export class SettingsManager {
    * project overrides. Returns the raw loaded settings object.
    */
   load(options: SettingsLoadOptions = {}): SubagentsSettings {
+    if (options.cwd !== undefined) this._cwd = options.cwd;
     const loaded = loadSettingsWithPolicy(this.agentDir, this.cwd, options);
     const { legacyGraceTurns, ...settings } = loaded.settings;
+    const previousMaxConcurrent = this._maxConcurrent;
     this._allowProjectResources = loaded.allowProjectResources;
     this._projectTrusted = options.projectTrusted === true;
-    this.defaultMaxTurns = undefined;
+    this.resetToDefaults();
     warnAboutRetiredSettings(settings, legacyGraceTurns === true);
     if (typeof settings.maxConcurrent === "number") this.maxConcurrent = settings.maxConcurrent;
     if (typeof settings.defaultMaxTurns === "number") this.defaultMaxTurns = settings.defaultMaxTurns;
@@ -241,8 +250,22 @@ export class SettingsManager {
     // Assigned unconditionally: removing the key from disk must clear the value.
     this._excludedExtensionPackages = [...(settings.excludedExtensionPackages ?? [])];
     this._promptInheritance = { ...settings.promptInheritance };
+    if (previousMaxConcurrent !== this._maxConcurrent) this.onMaxConcurrentChanged?.();
     this.emit("subagents:settings_loaded", { settings });
     return settings;
+  }
+
+  /** Remove values from a previously authorized directory before applying the current layer. */
+  private resetToDefaults(): void {
+    this._maxConcurrent = DEFAULT_MAX_CONCURRENT;
+    this.defaultMaxTurns = undefined;
+    this._wrapUpTurns = DEFAULT_WRAP_UP_TURNS;
+    this._consumedSessionRetentionMinutes = DEFAULT_CONSUMED_RETENTION_MINUTES;
+    this._unconsumedSessionRetentionMinutes = DEFAULT_UNCONSUMED_RETENTION_MINUTES;
+    this._abortAllOnInterrupt = DEFAULT_ABORT_ALL_ON_INTERRUPT;
+    this._midRunUpdates = DEFAULT_MID_RUN_UPDATES;
+    this._excludedExtensionPackages = [];
+    this._promptInheritance = {};
   }
 
   /**
@@ -489,9 +512,10 @@ export function loadSettingsWithPolicy(
   const source = settingsSource(agentDir, cwd);
   const global = loadGlobalSettings(source);
   const allowProjectResources = global.allowProjectResources === true;
-  const project = allowProjectResources && options.projectTrusted === true
-    ? loadProjectSettings(source)
-    : {};
+  const project = loadProjectSettings(
+    source,
+    allowProjectResources && options.projectTrusted === true,
+  );
   const settings: GlobalSubagentsSettings = { ...global, ...project };
   delete settings.allowProjectResources;
   return { settings, allowProjectResources };
@@ -511,7 +535,7 @@ export function loadSettings(
  * Returns `true` on success, `false` if the write (or mkdir) failed so the
  * caller can surface a warning — persistence isn't fatal but isn't silent.
  */
-export function saveSettings(s: SubagentsSettings, cwd: string = process.cwd()): boolean {
+export function saveSettings(s: SubagentsSettings, cwd: string): boolean {
   const path = projectPath(cwd);
   try {
     mkdirSync(dirname(path), { recursive: true });

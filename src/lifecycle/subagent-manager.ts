@@ -220,7 +220,7 @@ export class SubagentManager {
   private readonly limiter: ConcurrencyLimiter;
   /** Background runs, spawned or resumed, wait for and hold a slot on the limiter. */
   private readonly admitBackground: RunScheduler = (thunk) => this.limiter.schedule(thunk);
-  private readonly baseCwd: string;
+  private baseCwd: string;
   private getRunConfig?: () => RunConfig;
   private getRetentionPolicy?: () => RetentionPolicy;
   private readonly registry: SpawnTypeResolver;
@@ -244,6 +244,11 @@ export class SubagentManager {
     // session lifetime, so get_subagent_result never misses in-session.
     this.sweepInterval = setInterval(() => this.sweep(), 60_000);
     this.sweepInterval.unref();
+  }
+
+  /** Bind subsequent workspace preparation to the active session directory. */
+  setBaseCwd(cwd: string): void {
+    this.baseCwd = cwd;
   }
 
   /**
