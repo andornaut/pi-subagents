@@ -1,4 +1,7 @@
-import { buildFallbackNote, type ResolvedSpawnConfig } from "#src/tools/spawn-config";
+import {
+  buildFallbackNote,
+  type ResolvedSpawnConfig,
+} from "#src/tools/spawn-config";
 
 /** Flat options for {@link createResolvedSpawnConfig}; only the scalars tests vary. */
 export interface ResolvedSpawnConfigOptions {
@@ -51,7 +54,13 @@ export function createResolvedSpawnConfig(
     },
     presentation: {
       agentTags: [],
-      detailBase: { displayName, description, subagentType, modelName, tags: undefined },
+      detailBase: {
+        displayName,
+        description,
+        subagentType,
+        modelName,
+        tags: undefined,
+      },
     },
   };
 }

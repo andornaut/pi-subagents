@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
+
 import {
   deriveServiceCallerContext,
   getSubagentsService,
@@ -13,12 +14,15 @@ const SERVICE_KEY = Symbol.for("@andornaut/pi-subagents:service");
 
 describe("SubagentsService accessors", () => {
   const parent: ServiceCallerContext = { sessionId: "parent" };
-  const child: ServiceCallerContext = { sessionId: "child", parentSessionId: "parent" };
+  const child: ServiceCallerContext = {
+    sessionId: "child",
+    parentSessionId: "parent",
+  };
   const other: ServiceCallerContext = { sessionId: "other" };
 
   afterEach(() => {
     // Clean up globalThis after each test
-    // eslint-disable-next-line @typescript-eslint/no-dynamic-delete -- required to clean up Symbol-keyed global in tests
+    // eslint-disable-next-line @typescript-eslint/no-dynamic-delete -- The key is a symbol on globalThis.
     delete (globalThis as Record<symbol, unknown>)[SERVICE_KEY];
   });
 
@@ -108,14 +112,20 @@ describe("deriveServiceCallerContext", () => {
   });
 
   it("fails closed when lineage or an ID is unknown", () => {
-    expect(() => deriveServiceCallerContext({ getSessionId: () => "parent" })).toThrow(
-      /lineage is unavailable/,
-    );
     expect(() =>
-      deriveServiceCallerContext({ getSessionId: () => "parent", getHeader: () => null }),
+      deriveServiceCallerContext({ getSessionId: () => "parent" }),
+    ).toThrow(/lineage is unavailable/);
+    expect(() =>
+      deriveServiceCallerContext({
+        getSessionId: () => "parent",
+        getHeader: () => null,
+      }),
     ).toThrow(/header is unavailable/);
     expect(() =>
-      deriveServiceCallerContext({ getSessionId: () => "", getHeader: () => ({}) }),
+      deriveServiceCallerContext({
+        getSessionId: () => "",
+        getHeader: () => ({}),
+      }),
     ).toThrow(/invalid ID/);
   });
 });

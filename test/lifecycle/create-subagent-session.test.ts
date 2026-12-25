@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type {
-  CreateSessionOptions,
-  ResourceLoaderOptions,
+
+import {
+  type CreateSessionOptions,
+  createSubagentSession,
+  type ResourceLoaderOptions,
 } from "#src/lifecycle/create-subagent-session";
-import { createSubagentSession } from "#src/lifecycle/create-subagent-session";
 import { SubagentSession } from "#src/lifecycle/subagent-session";
 import { STUB_CTX, STUB_SNAPSHOT } from "#test/helpers/stub-ctx";
 import {
@@ -19,7 +20,9 @@ import { textOf } from "#test/helpers/text-of";
  * The context a custom tool's `execute` receives, derived from the call it
  * feeds so the stub fits whichever context type the installed SDK declares.
  */
-type ExecuteCtx = Parameters<NonNullable<CreateSessionOptions["customTools"]>[number]["execute"]>[4];
+type ExecuteCtx = Parameters<
+  NonNullable<CreateSessionOptions["customTools"]>[number]["execute"]
+>[4];
 
 /** Mock AgentConfigLookup. */
 const mockAgentLookup = createAgentLookup();
@@ -64,13 +67,25 @@ describe("createSubagentSession — assembly", () => {
 
   it("holds the session to the agent's maxTurns over the run config's default", async () => {
     const sub = await createSubagentSession(
-      { snapshot: STUB_SNAPSHOT, type: "Explore", turnLimits: { defaultMaxTurns: 9, wrapUpTurns: 3 } },
-      createSubagentSessionDeps({ io, exec, registry: createAgentLookup({ maxTurns: 7 }) }),
+      {
+        snapshot: STUB_SNAPSHOT,
+        type: "Explore",
+        turnLimits: { defaultMaxTurns: 9, wrapUpTurns: 3 },
+      },
+      createSubagentSessionDeps({
+        io,
+        exec,
+        registry: createAgentLookup({ maxTurns: 7 }),
+      }),
     );
 
     const result = await sub.runTurnLoop("go", {});
 
-    expect(result.turnBudget).toEqual({ maxTurns: 7, used: 0, phase: "within" });
+    expect(result.turnBudget).toEqual({
+      maxTurns: 7,
+      used: 0,
+      phase: "within",
+    });
   });
 
   it("exposes the persisted session file as outputFile", async () => {
@@ -100,14 +115,27 @@ describe("createSubagentSession — assembly", () => {
 
     expect(io.getAgentDir).toHaveBeenCalledTimes(1);
     expect(io.createResourceLoader).toHaveBeenCalledWith(
-      expect.objectContaining({ cwd: "/tmp/worktree", agentDir: "/mock/agent-dir" }),
+      expect.objectContaining({
+        cwd: "/tmp/worktree",
+        agentDir: "/mock/agent-dir",
+      }),
     );
-    expect(io.createSettingsManager).toHaveBeenCalledWith("/tmp/worktree", "/mock/agent-dir", {
-      projectTrusted: true,
-    });
-    expect(io.createSessionManager).toHaveBeenCalledWith("/tmp/worktree", "/mock/session-dir/tasks");
+    expect(io.createSettingsManager).toHaveBeenCalledWith(
+      "/tmp/worktree",
+      "/mock/agent-dir",
+      {
+        projectTrusted: true,
+      },
+    );
+    expect(io.createSessionManager).toHaveBeenCalledWith(
+      "/tmp/worktree",
+      "/mock/session-dir/tasks",
+    );
     expect(io.createSession).toHaveBeenCalledWith(
-      expect.objectContaining({ cwd: "/tmp/worktree", agentDir: "/mock/agent-dir" }),
+      expect.objectContaining({
+        cwd: "/tmp/worktree",
+        agentDir: "/mock/agent-dir",
+      }),
     );
   });
 
@@ -122,7 +150,9 @@ describe("createSubagentSession — assembly", () => {
       createSubagentSessionDeps({ io, exec, registry: mockAgentLookup }),
     );
 
-    expect(io.createLoaderSettingsManager).toHaveBeenCalledWith(sessionSettings);
+    expect(io.createLoaderSettingsManager).toHaveBeenCalledWith(
+      sessionSettings,
+    );
     expect(io.createResourceLoader).toHaveBeenCalledWith(
       expect.objectContaining({ settingsManager: loaderSettings }),
     );
@@ -162,13 +192,18 @@ describe("createSubagentSession — assembly", () => {
       {
         snapshot: STUB_SNAPSHOT,
         type: "Explore",
-        parentSession: { parentSessionFile: "/sessions/parent.jsonl", parentSessionId: "parent-id-123" },
+        parentSession: {
+          parentSessionFile: "/sessions/parent.jsonl",
+          parentSessionId: "parent-id-123",
+        },
       },
       createSubagentSessionDeps({ io, exec, registry: mockAgentLookup }),
     );
 
     const sm = io.createSessionManager.mock.results[0].value;
-    expect(sm.newSession).toHaveBeenCalledWith({ parentSession: "parent-id-123" });
+    expect(sm.newSession).toHaveBeenCalledWith({
+      parentSession: "parent-id-123",
+    });
   });
 });
 
@@ -179,13 +214,20 @@ describe("createSubagentSession — project trust", () => {
 
   it("builds an untrusted parent's child settings as untrusted", async () => {
     await createSubagentSession(
-      { snapshot: { ...STUB_SNAPSHOT, projectTrusted: false }, type: "Explore" },
+      {
+        snapshot: { ...STUB_SNAPSHOT, projectTrusted: false },
+        type: "Explore",
+      },
       defaultDeps(),
     );
 
-    expect(io.createSettingsManager).toHaveBeenCalledWith("/test", "/mock/agent-dir", {
-      projectTrusted: false,
-    });
+    expect(io.createSettingsManager).toHaveBeenCalledWith(
+      "/test",
+      "/mock/agent-dir",
+      {
+        projectTrusted: false,
+      },
+    );
   });
 
   it("builds a trusted parent's child settings as trusted", async () => {
@@ -194,20 +236,32 @@ describe("createSubagentSession — project trust", () => {
       defaultDeps(),
     );
 
-    expect(io.createSettingsManager).toHaveBeenCalledWith("/test", "/mock/agent-dir", {
-      projectTrusted: true,
-    });
+    expect(io.createSettingsManager).toHaveBeenCalledWith(
+      "/test",
+      "/mock/agent-dir",
+      {
+        projectTrusted: true,
+      },
+    );
   });
 
   it("keeps the parent's decision for a child relocated to another directory", async () => {
     await createSubagentSession(
-      { snapshot: { ...STUB_SNAPSHOT, projectTrusted: false }, type: "Explore", cwd: "/tmp/worktree" },
+      {
+        snapshot: { ...STUB_SNAPSHOT, projectTrusted: false },
+        type: "Explore",
+        cwd: "/tmp/worktree",
+      },
       defaultDeps(),
     );
 
-    expect(io.createSettingsManager).toHaveBeenCalledWith("/tmp/worktree", "/mock/agent-dir", {
-      projectTrusted: false,
-    });
+    expect(io.createSettingsManager).toHaveBeenCalledWith(
+      "/tmp/worktree",
+      "/mock/agent-dir",
+      {
+        projectTrusted: false,
+      },
+    );
   });
 });
 
@@ -224,7 +278,12 @@ describe("createSubagentSession — lifecycle ordering", () => {
   it("emits spawning before session-created", async () => {
     await createSubagentSession(
       { snapshot: STUB_SNAPSHOT, type: "Explore" },
-      createSubagentSessionDeps({ io, exec, registry: mockAgentLookup, lifecycle }),
+      createSubagentSessionDeps({
+        io,
+        exec,
+        registry: mockAgentLookup,
+        lifecycle,
+      }),
     );
 
     expect(lifecycle.spawning).toHaveBeenCalledOnce();
@@ -236,7 +295,12 @@ describe("createSubagentSession — lifecycle ordering", () => {
   it("emits session-created before bindExtensions()", async () => {
     await createSubagentSession(
       { snapshot: STUB_SNAPSHOT, type: "Explore" },
-      createSubagentSessionDeps({ io, exec, registry: mockAgentLookup, lifecycle }),
+      createSubagentSessionDeps({
+        io,
+        exec,
+        registry: mockAgentLookup,
+        lifecycle,
+      }),
     );
 
     expect(lifecycle.sessionCreated).toHaveBeenCalledOnce();
@@ -248,7 +312,12 @@ describe("createSubagentSession — lifecycle ordering", () => {
   it("emits bound after bindExtensions()", async () => {
     await createSubagentSession(
       { snapshot: STUB_SNAPSHOT, type: "Explore" },
-      createSubagentSessionDeps({ io, exec, registry: mockAgentLookup, lifecycle }),
+      createSubagentSessionDeps({
+        io,
+        exec,
+        registry: mockAgentLookup,
+        lifecycle,
+      }),
     );
 
     expect(lifecycle.bound).toHaveBeenCalledOnce();
@@ -267,7 +336,12 @@ describe("createSubagentSession — lifecycle ordering", () => {
           parentSessionId: "parent-session-42",
         },
       },
-      createSubagentSessionDeps({ io, exec, registry: mockAgentLookup, lifecycle }),
+      createSubagentSessionDeps({
+        io,
+        exec,
+        registry: mockAgentLookup,
+        lifecycle,
+      }),
     );
 
     expect(lifecycle.bound).toHaveBeenCalledWith({
@@ -288,7 +362,12 @@ describe("createSubagentSession — lifecycle ordering", () => {
           parentSessionId: "parent-session-42",
         },
       },
-      createSubagentSessionDeps({ io, exec, registry: mockAgentLookup, lifecycle }),
+      createSubagentSessionDeps({
+        io,
+        exec,
+        registry: mockAgentLookup,
+        lifecycle,
+      }),
     );
 
     expect(lifecycle.sessionCreated).toHaveBeenCalledWith({
@@ -300,7 +379,12 @@ describe("createSubagentSession — lifecycle ordering", () => {
   it("does not emit completed or disposed during creation", async () => {
     await createSubagentSession(
       { snapshot: STUB_SNAPSHOT, type: "Explore" },
-      createSubagentSessionDeps({ io, exec, registry: mockAgentLookup, lifecycle }),
+      createSubagentSessionDeps({
+        io,
+        exec,
+        registry: mockAgentLookup,
+        lifecycle,
+      }),
     );
 
     expect(lifecycle.completed).not.toHaveBeenCalled();
@@ -311,7 +395,9 @@ describe("createSubagentSession — lifecycle ordering", () => {
 describe("createSubagentSession — dispose on creation failure", () => {
   it("disposes the session and emits disposed when bindExtensions throws, then rethrows", async () => {
     const session = createFactorySession();
-    session.bindExtensions = vi.fn().mockRejectedValue(new Error("bind failed"));
+    session.bindExtensions = vi
+      .fn()
+      .mockRejectedValue(new Error("bind failed"));
     io.createSession.mockResolvedValue({ session });
     io.deriveSessionDir.mockReturnValue("/custom/session/dir");
     const lifecycle = createChildLifecycleMock();
@@ -319,14 +405,21 @@ describe("createSubagentSession — dispose on creation failure", () => {
     await expect(
       createSubagentSession(
         { snapshot: STUB_SNAPSHOT, type: "Explore" },
-        createSubagentSessionDeps({ io, exec, registry: mockAgentLookup, lifecycle }),
+        createSubagentSessionDeps({
+          io,
+          exec,
+          registry: mockAgentLookup,
+          lifecycle,
+        }),
       ),
     ).rejects.toThrow("bind failed");
 
     // session-created fired, so disposed must fire to avoid a registry leak.
     expect(lifecycle.sessionCreated).toHaveBeenCalledOnce();
     expect(lifecycle.disposed).toHaveBeenCalledOnce();
-    expect(lifecycle.disposed).toHaveBeenCalledWith({ sessionId: "child-session-id" });
+    expect(lifecycle.disposed).toHaveBeenCalledWith({
+      sessionId: "child-session-id",
+    });
     expect(session.dispose).toHaveBeenCalledOnce();
   });
 
@@ -334,13 +427,22 @@ describe("createSubagentSession — dispose on creation failure", () => {
     const session = createFactorySession();
     io.createSession.mockResolvedValue({ session });
     const lifecycle = createChildLifecycleMock();
-    lifecycle.sessionCreated.mockImplementation(() => { throw new Error("subscriber failed"); });
-    lifecycle.disposed.mockImplementation(() => { throw new Error("cleanup failed"); });
+    lifecycle.sessionCreated.mockImplementation(() => {
+      throw new Error("subscriber failed");
+    });
+    lifecycle.disposed.mockImplementation(() => {
+      throw new Error("cleanup failed");
+    });
 
     await expect(
       createSubagentSession(
         { snapshot: STUB_SNAPSHOT, type: "Explore" },
-        createSubagentSessionDeps({ io, exec, registry: mockAgentLookup, lifecycle }),
+        createSubagentSessionDeps({
+          io,
+          exec,
+          registry: mockAgentLookup,
+          lifecycle,
+        }),
       ),
     ).rejects.toThrow("subscriber failed");
 
@@ -352,12 +454,19 @@ describe("createSubagentSession — dispose on creation failure", () => {
     const session = createFactorySession();
     io.createSession.mockResolvedValue({ session });
     const lifecycle = createChildLifecycleMock();
-    lifecycle.bound.mockImplementation(() => { throw new Error("bound failed"); });
+    lifecycle.bound.mockImplementation(() => {
+      throw new Error("bound failed");
+    });
 
     await expect(
       createSubagentSession(
         { snapshot: STUB_SNAPSHOT, type: "Explore" },
-        createSubagentSessionDeps({ io, exec, registry: mockAgentLookup, lifecycle }),
+        createSubagentSessionDeps({
+          io,
+          exec,
+          registry: mockAgentLookup,
+          lifecycle,
+        }),
       ),
     ).rejects.toThrow("bound failed");
 
@@ -367,14 +476,21 @@ describe("createSubagentSession — dispose on creation failure", () => {
 
   it("does not emit bound when bindExtensions throws", async () => {
     const session = createFactorySession();
-    session.bindExtensions = vi.fn().mockRejectedValue(new Error("bind failed"));
+    session.bindExtensions = vi
+      .fn()
+      .mockRejectedValue(new Error("bind failed"));
     io.createSession.mockResolvedValue({ session });
     const lifecycle = createChildLifecycleMock();
 
     await expect(
       createSubagentSession(
         { snapshot: STUB_SNAPSHOT, type: "Explore" },
-        createSubagentSessionDeps({ io, exec, registry: mockAgentLookup, lifecycle }),
+        createSubagentSessionDeps({
+          io,
+          exec,
+          registry: mockAgentLookup,
+          lifecycle,
+        }),
       ),
     ).rejects.toThrow("bind failed");
 
@@ -385,7 +501,9 @@ describe("createSubagentSession — dispose on creation failure", () => {
 
   it("shuts down the extensions that did initialize before the bind failed", async () => {
     const session = createFactorySession();
-    session.bindExtensions = vi.fn().mockRejectedValue(new Error("bind failed"));
+    session.bindExtensions = vi
+      .fn()
+      .mockRejectedValue(new Error("bind failed"));
     io.createSession.mockResolvedValue({ session });
 
     await expect(
@@ -411,7 +529,10 @@ describe("createSubagentSession — recursion guard", () => {
   it("denies this extension's spawn tools when creating the child session", async () => {
     arrangeFactory();
 
-    await createSubagentSession({ snapshot: STUB_SNAPSHOT, type: "Explore" }, defaultDeps());
+    await createSubagentSession(
+      { snapshot: STUB_SNAPSHOT, type: "Explore" },
+      defaultDeps(),
+    );
 
     expect(io.createSession).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -423,7 +544,10 @@ describe("createSubagentSession — recursion guard", () => {
   it("leaves the child's active tool set untouched after bind", async () => {
     const session = arrangeFactory();
 
-    await createSubagentSession({ snapshot: STUB_SNAPSHOT, type: "Explore" }, defaultDeps());
+    await createSubagentSession(
+      { snapshot: STUB_SNAPSHOT, type: "Explore" },
+      defaultDeps(),
+    );
 
     expect(session.setActiveToolsByName).not.toHaveBeenCalled();
   });
@@ -458,7 +582,9 @@ describe("createSubagentSession — the core's own child tools", () => {
       );
 
       const opts = io.createSession.mock.calls[0][0] as CreateSessionOptions;
-      expect(opts.customTools?.map((tool) => tool.name)).toEqual(["ask_parent"]);
+      expect(opts.customTools?.map((tool) => tool.name)).toEqual([
+        "ask_parent",
+      ]);
     });
 
     it("appends over an agent that declared no tools at all", async () => {
@@ -466,7 +592,11 @@ describe("createSubagentSession — the core's own child tools", () => {
 
       await createSubagentSession(
         { snapshot: STUB_SNAPSHOT, type: "Explore", askParent: vi.fn() },
-        createSubagentSessionDeps({ io, exec, registry: createAgentLookup({ toolNames: [] }) }),
+        createSubagentSessionDeps({
+          io,
+          exec,
+          registry: createAgentLookup({ toolNames: [] }),
+        }),
       );
 
       expect(io.createSession).toHaveBeenCalledWith(
@@ -512,7 +642,9 @@ describe("createSubagentSession — the core's own child tools", () => {
 
       const opts = io.createSession.mock.calls[0][0] as CreateSessionOptions;
       expect(opts.tools).toEqual(["read", "notify_parent"]);
-      expect(opts.customTools?.map((tool) => tool.name)).toEqual(["notify_parent"]);
+      expect(opts.customTools?.map((tool) => tool.name)).toEqual([
+        "notify_parent",
+      ]);
       const result = await opts.customTools?.[0]?.execute(
         "tc-1",
         { message: "123456" },
@@ -529,7 +661,10 @@ describe("createSubagentSession — the core's own child tools", () => {
     it("leaves the agent's declared allowlist alone", async () => {
       arrangeFactory();
 
-      await createSubagentSession({ snapshot: STUB_SNAPSHOT, type: "Explore" }, defaultDeps());
+      await createSubagentSession(
+        { snapshot: STUB_SNAPSHOT, type: "Explore" },
+        defaultDeps(),
+      );
 
       expect(io.createSession).toHaveBeenCalledWith(
         expect.objectContaining({ tools: ["read"] }),
@@ -539,7 +674,10 @@ describe("createSubagentSession — the core's own child tools", () => {
     it("installs no custom tools", async () => {
       arrangeFactory();
 
-      await createSubagentSession({ snapshot: STUB_SNAPSHOT, type: "Explore" }, defaultDeps());
+      await createSubagentSession(
+        { snapshot: STUB_SNAPSHOT, type: "Explore" },
+        defaultDeps(),
+      );
 
       const opts = io.createSession.mock.calls[0][0] as CreateSessionOptions;
       expect(opts.customTools).toEqual([]);
@@ -586,7 +724,8 @@ describe("createSubagentSession — prompt inheritance", () => {
 
 /** The names of the built-ins the child's resource loader was handed. */
 function loadedBuiltinNames(): string[] | undefined {
-  const opts = io.createResourceLoader.mock.calls[0]?.[0] as ResourceLoaderOptions | undefined;
+  const opts = io.createResourceLoader.mock.calls[0]?.[0] as
+    ResourceLoaderOptions | undefined;
   return opts?.extensionFactories?.map((extension) =>
     typeof extension === "function" ? "<factory>" : extension.name,
   );
@@ -601,7 +740,9 @@ describe("createSubagentSession — Pi built-in extensions", () => {
       createSubagentSessionDeps({
         io,
         exec,
-        registry: createAgentLookup({ toolNames: ["read", "codemode", "mcp__github__get_issue"] }),
+        registry: createAgentLookup({
+          toolNames: ["read", "codemode", "mcp__github__get_issue"],
+        }),
       }),
     );
 
@@ -611,14 +752,22 @@ describe("createSubagentSession — Pi built-in extensions", () => {
   it("hands the loader no built-ins when the agent's tools call for none", async () => {
     arrangeFactory();
 
-    await createSubagentSession({ snapshot: STUB_SNAPSHOT, type: "Explore" }, defaultDeps());
+    await createSubagentSession(
+      { snapshot: STUB_SNAPSHOT, type: "Explore" },
+      defaultDeps(),
+    );
 
     expect(loadedBuiltinNames()).toEqual([]);
   });
 });
 
 describe("createSubagentSession — MCP tool patterns", () => {
-  const PARENT_TOOLS = ["read", "mcp__github__a", "mcp__github__b", "mcp__gitlab__c"];
+  const PARENT_TOOLS = [
+    "read",
+    "mcp__github__a",
+    "mcp__github__b",
+    "mcp__gitlab__c",
+  ];
 
   function depsDeclaring(toolNames: string[], parentTools: string[]) {
     return createSubagentSessionDeps({
@@ -638,7 +787,9 @@ describe("createSubagentSession — MCP tool patterns", () => {
     );
 
     expect(io.createSession).toHaveBeenCalledWith(
-      expect.objectContaining({ tools: ["read", "mcp__github__a", "mcp__github__b"] }),
+      expect.objectContaining({
+        tools: ["read", "mcp__github__a", "mcp__github__b"],
+      }),
     );
     expect(loadedBuiltinNames()).toEqual(["mcp"]);
   });
@@ -651,7 +802,9 @@ describe("createSubagentSession — MCP tool patterns", () => {
       depsDeclaring(["read", "mcp__github__*"], ["read", "mcp__gitlab__c"]),
     );
 
-    expect(io.createSession).toHaveBeenCalledWith(expect.objectContaining({ tools: ["read"] }));
+    expect(io.createSession).toHaveBeenCalledWith(
+      expect.objectContaining({ tools: ["read"] }),
+    );
     expect(loadedBuiltinNames()).toEqual([]);
   });
 });

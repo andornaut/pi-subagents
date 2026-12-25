@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+
 import {
   type ContextFile,
   createProjectContextLoader,
@@ -13,7 +14,9 @@ describe("renderProjectContext", () => {
     // either tag.
     it("renders one context file the way Pi's buildSystemPrompt does", () => {
       expect(
-        renderProjectContext([{ path: "/repo/AGENTS.md", content: "Repo rules." }]),
+        renderProjectContext([
+          { path: "/repo/AGENTS.md", content: "Repo rules." },
+        ]),
       ).toBe(
         [
           "<project_context>",
@@ -55,7 +58,9 @@ describe("renderProjectContext", () => {
         renderProjectContext([
           { path: "/worktree/issue-918/AGENTS.md", content: "Worktree rules." },
         ]),
-      ).toContain('<project_instructions path="/worktree/issue-918/AGENTS.md">');
+      ).toContain(
+        '<project_instructions path="/worktree/issue-918/AGENTS.md">',
+      );
     });
   });
 
@@ -83,13 +88,18 @@ describe("createProjectContextLoader", () => {
       ],
     );
 
-    const block = createProjectContextLoader(discover, "/home/me/.pi/agent")("/worktree");
+    const block = createProjectContextLoader(
+      discover,
+      "/home/me/.pi/agent",
+    )("/worktree");
 
     expect(discover).toHaveBeenCalledWith({
       cwd: "/worktree",
       agentDir: "/home/me/.pi/agent",
     });
-    expect(block).toContain('<project_instructions path="/worktree/AGENTS.md">');
+    expect(block).toContain(
+      '<project_instructions path="/worktree/AGENTS.md">',
+    );
   });
 
   describe("a directory that carries no project instructions", () => {
@@ -97,7 +107,10 @@ describe("createProjectContextLoader", () => {
 
     it("loads no block", () => {
       expect(
-        createProjectContextLoader(discoverNothing, "/home/me/.pi/agent")("/sandbox"),
+        createProjectContextLoader(
+          discoverNothing,
+          "/home/me/.pi/agent",
+        )("/sandbox"),
       ).toBeUndefined();
     });
 
@@ -105,7 +118,10 @@ describe("createProjectContextLoader", () => {
       vi.stubEnv("PI_SUBAGENTS_DEBUG", "1");
       const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
 
-      createProjectContextLoader(discoverNothing, "/home/me/.pi/agent")("/sandbox");
+      createProjectContextLoader(
+        discoverNothing,
+        "/home/me/.pi/agent",
+      )("/sandbox");
 
       expect(warn).toHaveBeenCalledWith(
         "[pi-subagents:debug] no project context under /sandbox",
@@ -116,7 +132,10 @@ describe("createProjectContextLoader", () => {
       vi.stubEnv("PI_SUBAGENTS_DEBUG", "");
       const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
 
-      createProjectContextLoader(discoverNothing, "/home/me/.pi/agent")("/sandbox");
+      createProjectContextLoader(
+        discoverNothing,
+        "/home/me/.pi/agent",
+      )("/sandbox");
 
       expect(warn).not.toHaveBeenCalled();
     });

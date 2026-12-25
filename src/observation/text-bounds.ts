@@ -27,19 +27,29 @@ export function boundModelText(
   bounds: ModelTextBounds = {},
 ): string {
   const maxChars = bounds.maxModelTextChars ?? DEFAULT_MAX_MODEL_TEXT_CHARS;
-  if (text.length <= maxChars) return text;
+  if (text.length <= maxChars) {
+    return text;
+  }
 
-  const pointer = transcriptPath && transcriptPath.length <= MAX_TRANSCRIPT_PATH_CHARS
-    ? ` Full transcript: ${transcriptPath}`
-    : " Use /subagents:sessions to read the full transcript.";
+  const pointer =
+    transcriptPath && transcriptPath.length <= MAX_TRANSCRIPT_PATH_CHARS
+      ? ` Full transcript: ${transcriptPath}`
+      : " Use /subagents:sessions to read the full transcript.";
   const marker = `\n\n[Output truncated at ${maxChars} characters.${pointer}]`;
   const availableChars = maxChars - marker.length;
   // Settings validation keeps the marker within the cap. Keep this pure helper
   // bounded even when a caller supplies an invalid value directly.
-  if (availableChars <= 0) return marker.slice(0, maxChars);
+  if (availableChars <= 0) {
+    return marker.slice(0, maxChars);
+  }
   // Reserve at least half of the remaining space for the head when a custom
   // cap is smaller than the default preserved tail.
-  const tailLength = Math.min(PRESERVED_TAIL_CHARS, Math.floor(availableChars / 2));
+  const tailLength = Math.min(
+    PRESERVED_TAIL_CHARS,
+    Math.floor(availableChars / 2),
+  );
   const headLength = availableChars - tailLength;
-  return text.slice(0, headLength) + marker + text.slice(text.length - tailLength);
+  return (
+    text.slice(0, headLength) + marker + text.slice(text.length - tailLength)
+  );
 }

@@ -1,4 +1,5 @@
 import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
+
 import type { ParentSnapshot } from "#src/lifecycle/parent-snapshot";
 import type { AgentSpawnConfig } from "#src/lifecycle/subagent-manager";
 import {
@@ -49,7 +50,7 @@ export async function runForeground(
   signal: AbortSignal | undefined,
   onUpdate: ((update: AgentToolResult<AgentDetails>) => void) | undefined,
 ) {
-  const { identity, execution, presentation } = params.config;
+  const { execution, identity, presentation } = params.config;
   let recordRef: Subagent | undefined;
   const stopStream = startProgressStream({
     detailBase: presentation.detailBase,
@@ -94,7 +95,9 @@ export async function runForeground(
   record.markConsumed();
 
   const tokenText = formatLifetimeTokens(record);
-  const details = buildDetails(presentation.detailBase, record, { tokens: tokenText });
+  const details = buildDetails(presentation.detailBase, record, {
+    tokens: tokenText,
+  });
 
   const noteText = renderSpawnNotes(params.config.notes);
 
@@ -111,9 +114,9 @@ export async function runForeground(
       ? `\nFull transcript available at: ${record.outputFile}`
       : "";
     return textResult(
-      `${noteText}Subagent failed: ${record.error}\nSubagent ID: ${record.id}${transcriptLine}` +
-        renderRunUpdates(record.runUpdates) +
-        renderWorkspaceNotice(record.workspaceNotice),
+      `${noteText}Subagent failed: ${record.error}\nSubagent ID: ${record.id}${transcriptLine}${renderRunUpdates(
+        record.runUpdates,
+      )}${renderWorkspaceNotice(record.workspaceNotice)}`,
       details,
       record.outputFile,
       params.bounds,
@@ -122,12 +125,15 @@ export async function runForeground(
 
   const durationMs = (record.completedAt ?? Date.now()) - record.startedAt;
   const statsParts = [`${record.toolUses} tool uses`];
-  if (tokenText) statsParts.push(tokenText);
+  if (tokenText) {
+    statsParts.push(tokenText);
+  }
   return textResult(
-    `${noteText}Subagent completed in ${formatMs(durationMs)} (${statsParts.join(", ")})${renderStatusNote(record)}.\n` +
-      `Subagent ID: ${record.id}\n\n` +
-      renderOutcomeBody(record) +
-      renderOutcomeAddenda(record),
+    `${noteText}Subagent completed in ${formatMs(durationMs)} ` +
+      `(${statsParts.join(", ")})${renderStatusNote(record)}.\n` +
+      `Subagent ID: ${record.id}\n\n${renderOutcomeBody(
+        record,
+      )}${renderOutcomeAddenda(record)}`,
     details,
     record.outputFile,
     params.bounds,

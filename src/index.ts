@@ -11,25 +11,34 @@
 
 import { chmodSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+
 import {
   createAgentSession,
   DefaultResourceLoader,
   type ExtensionAPI,
   getAgentDir,
   loadProjectContextFiles,
+  ModelRegistry as SdkModelRegistry,
   ModelRuntime,
   type ResourceLoader,
-  ModelRegistry as SdkModelRegistry,
-  SettingsManager as SdkSettingsManager,
   SessionManager,
+  SettingsManager as SdkSettingsManager,
 } from "@earendil-works/pi-coding-agent";
+
 import { AgentTypeRegistry } from "#src/config/agent-types";
 import { loadCustomAgents } from "#src/config/custom-agents";
 import { debugLog } from "#src/debug";
-import { InterruptHandler, SessionLifecycleHandler, WidgetEventsHandler } from "#src/handlers/index";
+import {
+  InterruptHandler,
+  SessionLifecycleHandler,
+  WidgetEventsHandler,
+} from "#src/handlers/index";
 import { createChildLifecyclePublisher } from "#src/lifecycle/child-lifecycle";
 import { ConcurrencyLimiter } from "#src/lifecycle/concurrency-limiter";
-import { createSubagentSession, type SubagentSessionDeps } from "#src/lifecycle/create-subagent-session";
+import {
+  createSubagentSession,
+  type SubagentSessionDeps,
+} from "#src/lifecycle/create-subagent-session";
 import { SubagentManager } from "#src/lifecycle/subagent-manager";
 import { CompositeSubagentObserver } from "#src/observation/composite-subagent-observer";
 import {
@@ -69,8 +78,14 @@ import { SubagentsSettingsHandler } from "#src/ui/subagents-settings";
 
 export default function (pi: ExtensionAPI) {
   // ---- Register custom notification renderer ----
-  pi.registerMessageRenderer<NotificationDetails>("subagent-notification", createNotificationRenderer());
-  pi.registerMessageRenderer<UpdateDetails>("subagent-update", createUpdateRenderer());
+  pi.registerMessageRenderer<NotificationDetails>(
+    "subagent-notification",
+    createNotificationRenderer(),
+  );
+  pi.registerMessageRenderer<UpdateDetails>(
+    "subagent-update",
+    createUpdateRenderer(),
+  );
   pi.registerMessageRenderer<WorkspaceNoticeDetails>(
     "subagent-workspace-notice",
     createWorkspaceNoticeRenderer(),
@@ -82,13 +97,17 @@ export default function (pi: ExtensionAPI) {
   // Settings callbacks are immediate except while a session transition is being assembled.
   let settingsCallbackBatch: Array<() => void> | undefined;
   const dispatchSettingsCallback = (callback: () => void): void => {
-    if (settingsCallbackBatch) settingsCallbackBatch.push(callback);
-    else callback();
+    if (settingsCallbackBatch) {
+      settingsCallbackBatch.push(callback);
+    } else {
+      callback();
+    }
   };
 
   // Settings: owns the operational values and handles load/save/emit.
   const settings = new SettingsManager({
-    emit: (event, payload) => dispatchSettingsCallback(() => pi.events.emit(event, payload)),
+    emit: (event, payload) =>
+      dispatchSettingsCallback(() => pi.events.emit(event, payload)),
     cwd: process.cwd(),
     agentDir: getAgentDir(),
     onMaxConcurrentChanged: () => limiter.recheck(),
@@ -119,7 +138,9 @@ export default function (pi: ExtensionAPI) {
   );
   settings.load();
   const registry = new AgentTypeRegistry(() =>
-    loadCustomAgents(settings.cwd, { project: settings.projectResourcesEnabled }),
+    loadCustomAgents(settings.cwd, {
+      project: settings.projectResourcesEnabled,
+    }),
   );
 
   // Observer: receives agent lifecycle notifications and dispatches events/notifications.
@@ -151,21 +172,32 @@ export default function (pi: ExtensionAPI) {
       // Pi treats an unstated project as trusted, so the child's decision is
       // always forwarded: an untrusted parent's child loads no project
       // settings, extensions, or skills.
-      createSettingsManager: (cwd, dir, options) => SdkSettingsManager.create(cwd, dir, options),
+      createSettingsManager: (cwd, dir, options) =>
+        SdkSettingsManager.create(cwd, dir, options),
       // The exclusion policy is resolved here, at the composition root, so the
       // assembly factory stays free of it and gets a ready-made settings view.
       createLoaderSettingsManager: (parent) => {
         const excluded = new Set(settings.excludedExtensionPackages);
-        if (excluded.size === 0) return parent;
-        return SdkSettingsManager.fromStorage(createExcludedPackagesStorage(parent, excluded), {
-          projectTrusted: parent.isProjectTrusted(),
-        });
+        if (excluded.size === 0) {
+          return parent;
+        }
+        return SdkSettingsManager.fromStorage(
+          createExcludedPackagesStorage(parent, excluded),
+          {
+            projectTrusted: parent.isProjectTrusted(),
+          },
+        );
       },
       // The factory states its collaborators as narrow structural contracts so
       // it can be tested with plain stubs. Here at the composition root the
       // values really are the SDK objects, so widen those three and let every
       // other option type-check against the SDK signature.
-      createSession: async ({ sessionManager, resourceLoader, modelRegistry, ...rest }) => {
+      createSession: async ({
+        modelRegistry,
+        resourceLoader,
+        sessionManager,
+        ...rest
+      }) => {
         // Pi builds the child a fresh ModelRuntime whenever it is not given
         // one, and runtime registrations live on the instance rather than in
         // models.json or auth.json — so the child would lose every provider the
@@ -204,12 +236,15 @@ export default function (pi: ExtensionAPI) {
     },
     exec: (cmd, args, opts) => pi.exec(cmd, args, opts),
     registry,
-    lifecycle: createChildLifecyclePublisher((channel, data) => pi.events.emit(channel, data)),
+    lifecycle: createChildLifecyclePublisher((channel, data) =>
+      pi.events.emit(channel, data),
+    ),
     // Resolved here, at the composition root, so the assembly factory stays
     // free of the policy and gets a ready-made settings view — the same shape
     // the extension-exclusion policy reaches it in. It is a resolver rather
     // than a value because only the assembler knows the child's provider.
-    resolvePromptInheritance: (provider) => settings.promptInheritanceFor(provider),
+    resolvePromptInheritance: (provider) =>
+      settings.promptInheritanceFor(provider),
     // Read per child rather than once: an MCP server connects in the
     // background, so its tools register after this extension loads.
     listParentToolNames: () => pi.getAllTools().map((tool) => tool.name),
@@ -217,7 +252,8 @@ export default function (pi: ExtensionAPI) {
   };
 
   const manager = new SubagentManager({
-    createSubagentSession: (params) => createSubagentSession(params, subagentSessionDeps),
+    createSubagentSession: (params) =>
+      createSubagentSession(params, subagentSessionDeps),
     baseCwd: process.cwd(),
     observer,
     limiter,
@@ -240,7 +276,9 @@ export default function (pi: ExtensionAPI) {
       const owner = serviceOwner;
       service = undefined;
       serviceOwner = undefined;
-      if (publishedService && owner) unpublishSubagentsService(publishedService, owner);
+      if (publishedService && owner) {
+        unpublishSubagentsService(publishedService, owner);
+      }
     },
     (message, options) => pi.sendMessage(message, options),
     settings,
@@ -294,6 +332,7 @@ export default function (pi: ExtensionAPI) {
       transitionFailed = true;
       transitionError = err;
     }
+    // eslint-disable-next-line require-atomic-updates -- This restores the batch saved above.
     settingsCallbackBatch = previousBatch;
 
     const callbackErrors: unknown[] = [];
@@ -305,24 +344,34 @@ export default function (pi: ExtensionAPI) {
       }
     };
     // Release admissions after the state handoff and before notifications that can reenter.
-    if (transitionReady && !previousBatch) deliver(() => limiter.recheck());
+    if (transitionReady && !previousBatch) {
+      deliver(() => limiter.recheck());
+    }
     if (transitionReady) {
       if (previousBatch) {
         previousBatch.push(...batch);
       } else {
-        for (const callback of batch) deliver(callback);
+        for (const callback of batch) {
+          deliver(callback);
+        }
       }
     }
     if (transitionFailed) {
-      for (const error of callbackErrors) debugLog("session transition callback", error);
+      for (const error of callbackErrors) {
+        debugLog("session transition callback", error);
+      }
       throw transitionError;
     }
     if (callbackErrors.length > 0) {
-      for (const error of callbackErrors.slice(1)) debugLog("session transition callback", error);
+      for (const error of callbackErrors.slice(1)) {
+        debugLog("session transition callback", error);
+      }
       throw callbackErrors[0];
     }
   });
-  pi.on("session_start", (event, ctx) => widgetEvents.handleSessionStart(event, ctx));
+  pi.on("session_start", (event, ctx) =>
+    widgetEvents.handleSessionStart(event, ctx),
+  );
   pi.on("session_before_switch", () => lifecycle.handleSessionBeforeSwitch());
   pi.on("session_shutdown", (event) => lifecycle.handleSessionShutdown(event));
   // Registered after the lifecycle handler on purpose. Pi awaits an extension's
@@ -341,14 +390,25 @@ export default function (pi: ExtensionAPI) {
 
   // Abort all subagents when the parent agent loop is interrupted (ESC), unless
   // the user has turned that policy off. The predicate is read at abort time.
-  const interrupt = new InterruptHandler(manager, () => settings.abortAllOnInterrupt);
+  const interrupt = new InterruptHandler(
+    manager,
+    () => settings.abortAllOnInterrupt,
+  );
   pi.on("turn_start", (_event, ctx) => interrupt.handleTurnStart(ctx));
   pi.on("turn_start", () => widgetEvents.handleTurnStart());
 
   // ---- Subagent tool ----
 
   const registerAgentTool = () => {
-    pi.registerTool(new AgentTool(manager, runtime, settings, registry, getAgentDir()).toToolDefinition());
+    pi.registerTool(
+      new AgentTool(
+        manager,
+        runtime,
+        settings,
+        registry,
+        getAgentDir(),
+      ).toToolDefinition(),
+    );
   };
   registerAgentTool();
   // Settings changes can alter the configured default max turns and subagent
@@ -357,18 +417,23 @@ export default function (pi: ExtensionAPI) {
 
   // ---- get_subagent_result tool ----
 
-  pi.registerTool(new GetResultTool(manager, registry, settings).toToolDefinition());
+  pi.registerTool(
+    new GetResultTool(manager, registry, settings).toToolDefinition(),
+  );
 
   // ---- steer_subagent tool ----
 
-  pi.registerTool(new SteerTool(manager, pi.events, settings).toToolDefinition());
+  pi.registerTool(
+    new SteerTool(manager, pi.events, settings).toToolDefinition(),
+  );
 
   // ---- /subagents:settings command ----
 
   const subagentsSettings = new SubagentsSettingsHandler(settings);
 
   pi.registerCommand("subagents:settings", {
-    description: "Configure subagent settings (concurrency, turn and message limits, retention, interrupt policy)",
+    description:
+      "Configure subagent settings (concurrency, turn and message limits, retention, interrupt policy)",
     handler: async (_args, ctx) => {
       await subagentsSettings.handle({ ui: ctx.ui });
     },

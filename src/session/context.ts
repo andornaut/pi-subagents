@@ -3,6 +3,7 @@
  */
 
 import type { TextContent } from "@earendil-works/pi-ai";
+
 import type { SessionContext } from "#src/types";
 
 /**
@@ -19,7 +20,11 @@ type BranchEntry = MessageEntry | CompactionEntry | { type: string };
 
 /** Type predicate: narrow an unknown content block to TextContent. */
 function isTextContent(c: unknown): c is TextContent {
-  return typeof c === "object" && c !== null && (c as { type: string }).type === "text";
+  return (
+    typeof c === "object" &&
+    c !== null &&
+    (c as { type: string }).type === "text"
+  );
 }
 
 /** Extract text from a message content block array. */
@@ -33,11 +38,18 @@ export function extractText(content: unknown[]): string {
 /** Format a message entry (user/assistant); returns undefined for roles to skip. */
 function formatMessageEntry(entry: MessageEntry): string | undefined {
   const msg = entry.message;
-  const text = typeof msg.content === "string" ? msg.content : extractText(msg.content);
+  const text =
+    typeof msg.content === "string" ? msg.content : extractText(msg.content);
   const trimmed = text.trim();
-  if (!trimmed) return undefined;
-  if (msg.role === "user") return `[User]: ${trimmed}`;
-  if (msg.role === "assistant") return `[Assistant]: ${trimmed}`;
+  if (!trimmed) {
+    return undefined;
+  }
+  if (msg.role === "user") {
+    return `[User]: ${trimmed}`;
+  }
+  if (msg.role === "assistant") {
+    return `[Assistant]: ${trimmed}`;
+  }
   return undefined; // skip toolResult and other roles
 }
 
@@ -48,8 +60,12 @@ function formatCompactionEntry(entry: CompactionEntry): string | undefined {
 
 /** Dispatch a branch entry to the appropriate formatter. */
 function formatBranchEntry(entry: BranchEntry): string | undefined {
-  if (entry.type === "message") return formatMessageEntry(entry as MessageEntry);
-  if (entry.type === "compaction") return formatCompactionEntry(entry as CompactionEntry);
+  if (entry.type === "message") {
+    return formatMessageEntry(entry as MessageEntry);
+  }
+  if (entry.type === "compaction") {
+    return formatCompactionEntry(entry as CompactionEntry);
+  }
   return undefined;
 }
 
@@ -60,14 +76,18 @@ function formatBranchEntry(entry: BranchEntry): string | undefined {
  */
 export function buildParentContext(ctx: SessionContext): string {
   const entries = ctx.sessionManager.getBranch();
-  // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- getBranch() may return undefined at runtime despite its type
-  if (!entries || entries.length === 0) return "";
+  // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- It can be undefined at runtime.
+  if (!entries || entries.length === 0) {
+    return "";
+  }
 
   const parts = (entries as BranchEntry[])
     .map(formatBranchEntry)
     .filter((p): p is string => p !== undefined);
 
-  if (parts.length === 0) return "";
+  if (parts.length === 0) {
+    return "";
+  }
 
   return `# Parent Conversation Context
 The following is the conversation history from the parent session that spawned you.

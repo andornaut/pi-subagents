@@ -35,9 +35,9 @@ This is the full inventory, with the decision record or design principle each re
 
 | Non-goal                                                                      | Rests on                                                                                             |
 | ----------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| Time-based scheduling (cron / interval / one-shot dispatch)                   | Design principle 4; `history/phase-2-remove-scheduling.md`                                           |
+| Time-based scheduling (cron / interval / one-shot dispatch)                   | Design principle 4                                                                                   |
 | Ad-hoc cross-extension event RPC (`subagents:rpc:*`)                          | Design principle 3; §"What the core dropped"                                                         |
-| Group-join / consolidated completion notifications                            | §"What the core dropped"; `history/phase-3-remove-rpc-groupjoin.md`                                  |
+| Group-join / consolidated completion notifications                            | §"What the core dropped"                                                                             |
 | Model-scope enforcement (an `enabledModels` allowlist in the core)            | `docs/comparison-with-upstream.md` only — the weakest entry here                                     |
 | Per-agent tool restriction policy (`disallowed_tools`, a built-in denylist)   | [ADR-0002](../decisions/0002-extensions-on-a-minimal-core.md); §"Child tool selection"               |
 | Widening a child's tool allowlist with capability tools on the agent's behalf | §"Child tool selection"; operator position on the additive-key case                                  |
@@ -578,7 +578,8 @@ Consumers declare this package as an optional peer dependency:
 At runtime, consumers use dynamic import for type-safe access to the accessor functions:
 
 ```typescript
-const { deriveServiceCallerContext, getSubagentsService } = await import("@andornaut/pi-subagents");
+const { deriveServiceCallerContext, getSubagentsService } =
+  await import("@andornaut/pi-subagents");
 const caller = deriveServiceCallerContext(ctx.sessionManager);
 const svc = getSubagentsService();
 if (svc) {
@@ -833,7 +834,7 @@ That method — testability friction as a boundary probe, with its limits — is
 
 At Phase 23 close, `Total LOC` was recomputed with `find src -name '*.ts' | wc -l` and `cat $(find src -name '*.ts') | wc -l` to count `src/` only; the other rows came from `fallow health`.
 The reported score came from `pnpm fallow health --score --hotspots --targets --workspace @andornaut/pi-subagents`, while `--score` alone read 88 (A).
-The snapshot was written with `pnpm --silent fallow health --save-snapshot packages/pi-subagents/docs/fallow-snapshot.json --workspace @andornaut/pi-subagents` and read with `fallow health --trend`; it remains at `docs/fallow-snapshot.json`.
+The snapshot was written with `pnpm --silent fallow health --save-snapshot packages/pi-subagents/docs/fallow-snapshot.json --workspace @andornaut/pi-subagents` and read with `fallow health --trend`.
 These are historical upstream-monorepo commands.
 This standalone package has no current `fallow` dependency or `.fallowrc.json`; current verification is the `check:all` script in `package.json`.
 
@@ -871,33 +872,33 @@ At that close, `lifecycle/subagent.ts` was the top hotspot and still heating, it
 ## Refactoring history
 
 The architecture above is the product of twenty-two completed improvement phases; Phase 6 (UI extraction to a separate package) was folded into [ADR-0004] rather than executed.
-Each phase's findings, numbered plan, dependency diagram, and health metrics are preserved in a per-phase history file under [`history/`](history/).
+Each phase's findings, plan and metrics are in the Git history of this repository, under `docs/architecture/history/`.
 
-| Phase | Theme                                                        | History                                                                                        |
-| ----- | ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------- |
-| 1     | Export SubagentsService API boundary                         | [phase-1-api-boundary.md](history/phase-1-api-boundary.md)                                     |
-| 2     | Remove scheduling subsystem                                  | [phase-2-remove-scheduling.md](history/phase-2-remove-scheduling.md)                           |
-| 3     | Remove group-join, RPC; replace output-file                  | [phase-3-remove-rpc-groupjoin.md](history/phase-3-remove-rpc-groupjoin.md)                     |
-| 4     | Implement and publish SubagentsService                       | [phase-4-implement-service.md](history/phase-4-implement-service.md)                           |
-| 5     | Decompose index.ts                                           | [phase-5-decompose-index.md](history/phase-5-decompose-index.md)                               |
-| 6     | Extract UI to separate package                               | Superseded by [ADR-0004]                                                                       |
-| 7     | Encapsulation and dependency narrowing                       | [phase-7-encapsulation.md](history/phase-7-encapsulation.md)                                   |
-| 8     | Testability, display extraction, menu decomposition          | [phase-8-testability.md](history/phase-8-testability.md)                                       |
-| 9     | Observation consolidation, ctx elimination                   | [phase-9-observation-ctx.md](history/phase-9-observation-ctx.md)                               |
-| 10    | Domain organization, bag decomposition, complexity           | [phase-10-structural-decomposition.md](history/phase-10-structural-decomposition.md)           |
-| 11    | Closure factories to classes                                 | [phase-11-closure-to-class.md](history/phase-11-closure-to-class.md)                           |
-| 12    | Complexity reduction and test fixture extraction             | [phase-12-complexity-test-fixtures.md](history/phase-12-complexity-test-fixtures.md)           |
-| 13    | Remaining structural smells                                  | [phase-13-remaining-smells.md](history/phase-13-remaining-smells.md)                           |
-| 14    | Strip policy from core                                       | [phase-14-strip-policy.md](history/phase-14-strip-policy.md)                                   |
-| 15    | Domain model evolution                                       | [phase-15-domain-model-evolution.md](history/phase-15-domain-model-evolution.md)               |
-| 16    | Invert dependencies (extensions on a minimal core)           | [phase-16-invert-dependencies.md](history/phase-16-invert-dependencies.md)                     |
-| 17    | Core consolidation                                           | [phase-17-core-consolidation.md](history/phase-17-core-consolidation.md)                       |
-| 18    | Reconsider UI (first principles)                             | [phase-18-reconsider-ui.md](history/phase-18-reconsider-ui.md)                                 |
-| 19    | Implement ADR-0004 UI decisions                              | [phase-19-implement-ui-decisions.md](history/phase-19-implement-ui-decisions.md)               |
-| 20    | Result delivery extraction and boundary cleanup              | [phase-20-result-delivery.md](history/phase-20-result-delivery.md)                             |
-| 21    | Classification predicates, resume completion, model boundary | [phase-21-classification-model-boundary.md](history/phase-21-classification-model-boundary.md) |
-| 22    | Front-door contract parity and delivery fixes                | [phase-22-front-door-delivery.md](history/phase-22-front-door-delivery.md)                     |
-| 23    | Runs as first-class                                          | [phase-23-runs-first-class.md](history/phase-23-runs-first-class.md)                           |
+| Phase | Theme                                                        |
+| ----- | ------------------------------------------------------------ |
+| 1     | Export SubagentsService API boundary                         |
+| 2     | Remove scheduling subsystem                                  |
+| 3     | Remove group-join, RPC; replace output-file                  |
+| 4     | Implement and publish SubagentsService                       |
+| 5     | Decompose index.ts                                           |
+| 6     | Extract UI to separate package (superseded by [ADR-0004])    |
+| 7     | Encapsulation and dependency narrowing                       |
+| 8     | Testability, display extraction, menu decomposition          |
+| 9     | Observation consolidation, ctx elimination                   |
+| 10    | Domain organization, bag decomposition, complexity           |
+| 11    | Closure factories to classes                                 |
+| 12    | Complexity reduction and test fixture extraction             |
+| 13    | Remaining structural smells                                  |
+| 14    | Strip policy from core                                       |
+| 15    | Domain model evolution                                       |
+| 16    | Invert dependencies (extensions on a minimal core)           |
+| 17    | Core consolidation                                           |
+| 18    | Reconsider UI (first principles)                             |
+| 19    | Implement ADR-0004 UI decisions                              |
+| 20    | Result delivery extraction and boundary cleanup              |
+| 21    | Classification predicates, resume completion, model boundary |
+| 22    | Front-door contract parity and delivery fixes                |
+| 23    | Runs as first-class                                          |
 
 ### Structural refactoring issues
 

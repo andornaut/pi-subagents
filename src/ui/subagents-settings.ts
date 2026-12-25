@@ -94,11 +94,13 @@ const SETTINGS: readonly SettingDescriptor[] = [
   {
     kind: "numeric",
     label: "Default max turns",
-    currentDisplay: (settings) => settings.defaultMaxTurns === 0
-      ? "unlimited"
-      : settings.defaultMaxTurns ?? DEFAULT_MAX_TURNS,
+    currentDisplay: (settings) =>
+      settings.defaultMaxTurns === 0
+        ? "unlimited"
+        : (settings.defaultMaxTurns ?? DEFAULT_MAX_TURNS),
     inputTitle: "Default max turns before wrap-up (0 = unlimited)",
-    inputDefault: (settings) => String(settings.defaultMaxTurns ?? DEFAULT_MAX_TURNS),
+    inputDefault: (settings) =>
+      String(settings.defaultMaxTurns ?? DEFAULT_MAX_TURNS),
     minimum: 2,
     allowZero: true,
     validationMessage: "Must be 0 (unlimited) or an integer of at least 2.",
@@ -118,7 +120,8 @@ const SETTINGS: readonly SettingDescriptor[] = [
     kind: "numeric",
     label: "Model message cap",
     currentDisplay: (settings) => `${settings.maxModelTextChars} chars`,
-    inputTitle: "Maximum UTF-16 code units per model-facing result or notification",
+    inputTitle:
+      "Maximum UTF-16 code units per model-facing result or notification",
     inputDefault: (settings) => String(settings.maxModelTextChars),
     minimum: MIN_MODEL_TEXT_CHARS,
     maximum: MODEL_TEXT_CHARS_CEILING,
@@ -139,9 +142,11 @@ const SETTINGS: readonly SettingDescriptor[] = [
   {
     kind: "numeric",
     label: "Consumed-session retention",
-    currentDisplay: (settings) => `${settings.consumedSessionRetentionMinutes} min`,
+    currentDisplay: (settings) =>
+      `${settings.consumedSessionRetentionMinutes} min`,
     inputTitle: "Minutes to retain a consumed subagent's session",
-    inputDefault: (settings) => String(settings.consumedSessionRetentionMinutes),
+    inputDefault: (settings) =>
+      String(settings.consumedSessionRetentionMinutes),
     minimum: 1,
     validationMessage: "Must be a positive integer.",
     apply: (settings, n) => settings.applyConsumedSessionRetentionMinutes(n),
@@ -149,9 +154,12 @@ const SETTINGS: readonly SettingDescriptor[] = [
   {
     kind: "numeric",
     label: "Unconsumed-session retention",
-    currentDisplay: (settings) => `${settings.unconsumedSessionRetentionMinutes} min`,
-    inputTitle: "Minutes to retain an unconsumed subagent's session (safety cap)",
-    inputDefault: (settings) => String(settings.unconsumedSessionRetentionMinutes),
+    currentDisplay: (settings) =>
+      `${settings.unconsumedSessionRetentionMinutes} min`,
+    inputTitle:
+      "Minutes to retain an unconsumed subagent's session (safety cap)",
+    inputDefault: (settings) =>
+      String(settings.unconsumedSessionRetentionMinutes),
     minimum: 1,
     validationMessage: "Must be a positive integer.",
     apply: (settings, n) => settings.applyUnconsumedSessionRetentionMinutes(n),
@@ -186,10 +194,14 @@ export class SubagentsSettingsHandler {
       (d) => `${d.label} (current: ${d.currentDisplay(this.settings)})`,
     );
     const choice = await ui.select("Settings", options);
-    if (!choice) return;
+    if (!choice) {
+      return;
+    }
 
     const descriptor = SETTINGS.find((d) => choice.startsWith(d.label));
-    if (!descriptor) return;
+    if (!descriptor) {
+      return;
+    }
 
     if (descriptor.kind === "toggle") {
       const toast = descriptor.toggle(this.settings);
@@ -205,8 +217,13 @@ export class SubagentsSettingsHandler {
     ui: SubagentsSettingsUI,
     descriptor: NumericSettingDescriptor,
   ): Promise<void> {
-    const val = await ui.input(descriptor.inputTitle, descriptor.inputDefault(this.settings));
-    if (!val) return;
+    const val = await ui.input(
+      descriptor.inputTitle,
+      descriptor.inputDefault(this.settings),
+    );
+    if (!val) {
+      return;
+    }
 
     const normalized = val.trim();
     const n = Number(normalized);

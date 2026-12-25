@@ -55,7 +55,9 @@ export async function emitChildSessionShutdown(
   timeoutMs: number = CHILD_SHUTDOWN_TIMEOUT_MS,
 ): Promise<void> {
   const runner = session.extensionRunner;
-  if (!runner || !hasShutdownHandlers(session)) return;
+  if (!runner || !hasShutdownHandlers(session)) {
+    return;
+  }
 
   try {
     const emitted = runner.emit({ type: SESSION_SHUTDOWN, reason: "quit" });

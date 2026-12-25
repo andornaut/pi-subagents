@@ -18,6 +18,7 @@
 
 import { defineTool } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
+
 import { DEFAULT_UPDATE_MESSAGE_MAX_LENGTH } from "#src/limits";
 
 export {
@@ -28,7 +29,7 @@ export {
 export const NOTIFY_PARENT_TOOL_NAME = "notify_parent";
 
 const RESULT_TEXT =
-	"Update sent to the delegating agent. Continue working; it may steer you if it wants to redirect.";
+  "Update sent to the delegating agent. Continue working; it may steer you if it wants to redirect.";
 
 /** Announces a child's update to its parent. */
 export type UpdateAnnouncer = (message: string) => void;
@@ -46,45 +47,57 @@ export class NotifyParentTool {
     private readonly maxMessageChars: number = DEFAULT_UPDATE_MESSAGE_MAX_LENGTH,
   ) {}
 
-	execute(
-		_toolCallId: string,
-		params: { message: string },
-		_signal: AbortSignal,
-		_onUpdate: unknown,
-		_ctx: unknown,
-	) {
+  execute(
+    _toolCallId: string,
+    params: { message: string },
+    _signal: AbortSignal,
+    _onUpdate: unknown,
+    _ctx: unknown,
+  ) {
     const truncated = params.message.length > this.maxMessageChars;
-    this.announce(truncated ? params.message.slice(0, this.maxMessageChars) : params.message);
-		const note = truncated
+    this.announce(
+      truncated
+        ? params.message.slice(0, this.maxMessageChars)
+        : params.message,
+    );
+    const note = truncated
       ? ` Your message was truncated to ${this.maxMessageChars} characters; keep the next one shorter.`
-			: "";
-		// `details` is required by the SDK's result type; this tool renders none.
-		return { content: [{ type: "text" as const, text: RESULT_TEXT + note }], details: undefined };
-	}
+      : "";
+    // `details` is required by the SDK's result type; this tool renders none.
+    return {
+      content: [{ type: "text" as const, text: RESULT_TEXT + note }],
+      details: undefined,
+    };
+  }
 
-	toToolDefinition() {
-		return defineTool({
-			name: NOTIFY_PARENT_TOOL_NAME,
-			label: "Notify Parent",
-			promptSnippet: "Send the delegating agent a one-way update without pausing.",
-			description:
-				"Send a one-way update to the agent that delegated this task and keep working. Use it only " +
-				"for a material finding that changes what the delegating agent would do — a course change, a " +
-				"wrong premise, a scope problem — not for routine progress. It does not wait for a reply; the " +
-				"delegating agent may steer you if it wants to redirect.",
-			parameters: Type.Object({
-				message: Type.String({
-					description: "The finding the delegating agent should know about now rather than at the end.",
-				}),
-			}),
-			// The tool's own work is synchronous; the SDK's execute contract is not.
-			execute: (
-				toolCallId: string,
-				params: { message: string },
-				signal: AbortSignal,
-				onUpdate: unknown,
-				ctx: unknown,
-			) => Promise.resolve(this.execute(toolCallId, params, signal, onUpdate, ctx)),
-		});
-	}
+  toToolDefinition() {
+    return defineTool({
+      name: NOTIFY_PARENT_TOOL_NAME,
+      label: "Notify Parent",
+      promptSnippet:
+        "Send the delegating agent a one-way update without pausing.",
+      description:
+        "Send a one-way update to the agent that delegated this task and keep working. Use it only " +
+        "for a material finding that changes what the delegating agent would do — a course change, a " +
+        "wrong premise, a scope problem — not for routine progress. It does not wait for a reply; the " +
+        "delegating agent may steer you if it wants to redirect.",
+      parameters: Type.Object({
+        message: Type.String({
+          description:
+            "The finding the delegating agent should know about now rather than at the end.",
+        }),
+      }),
+      // The tool's own work is synchronous; the SDK's execute contract is not.
+      execute: (
+        toolCallId: string,
+        params: { message: string },
+        signal: AbortSignal,
+        onUpdate: unknown,
+        ctx: unknown,
+      ) =>
+        Promise.resolve(
+          this.execute(toolCallId, params, signal, onUpdate, ctx),
+        ),
+    });
+  }
 }

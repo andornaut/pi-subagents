@@ -32,7 +32,10 @@ export function deriveSubagentSessionDir(
 
   // Fallback: derive a temp directory from uid and cwd when the parent session
   // is not persisted.
-  const encoded = cwd.replace(/[/\\]/g, "-").replace(/^[A-Za-z]:-/, "").replace(/^-+/, "");
+  const encoded = cwd
+    .replace(/[/\\]/g, "-")
+    .replace(/^[A-Za-z]:-/, "")
+    .replace(/^-+/, "");
   const root = join(tmpdir(), `pi-subagents-${process.getuid?.() ?? 0}`);
   return join(root, encoded, "tasks");
 }

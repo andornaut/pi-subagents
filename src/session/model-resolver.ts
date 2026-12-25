@@ -1,17 +1,17 @@
 /**
  * Model resolution: exact match ("provider/modelId") with fuzzy fallback.
  */
-import type { Model } from "@earendil-works/pi-ai";
+import type { Api, Model } from "@earendil-works/pi-ai";
 
 export interface ModelRegistry {
-  find(provider: string, modelId: string): Model<any> | undefined;
-  getAll(): Model<any>[];
-  getAvailable?(): Model<any>[];
+  find(provider: string, modelId: string): Model<Api> | undefined;
+  getAll(): Model<Api>[];
+  getAvailable?(): Model<Api>[];
 }
 
 /** Successful model resolution — `model` is the resolved or inherited model instance. */
 export interface ModelResolutionResult {
-  model: Model<any> | undefined;
+  model: Model<Api> | undefined;
   error?: undefined;
 }
 
@@ -39,16 +39,24 @@ export type ModelResolution = ModelResolutionResult | ModelResolutionError;
  * did not win, so its typo is not the string being resolved here.
  */
 export function resolveInvocationModel(
-  parentModel: Model<any> | undefined,
+  parentModel: Model<Api> | undefined,
   modelInput: string | undefined,
   modelFromParams: boolean,
   registry: ModelRegistry | undefined,
 ): ModelResolution {
-  if (!modelInput) return { model: parentModel };
-  if (!registry) return { error: "No model registry available." };
+  if (!modelInput) {
+    return { model: parentModel };
+  }
+  if (!registry) {
+    return { error: "No model registry available." };
+  }
   const resolved = resolveModel(modelInput, registry);
-  if (typeof resolved !== "string") return { model: resolved };
-  if (modelFromParams) return { error: resolved };
+  if (typeof resolved !== "string") {
+    return { model: resolved };
+  }
+  if (modelFromParams) {
+    return { error: resolved };
+  }
   return { model: parentModel };
 }
 
@@ -60,10 +68,12 @@ export function resolveInvocationModel(
 export function resolveModel(
   input: string,
   registry: ModelRegistry,
-): Model<any> | string {
+): Model<Api> | string {
   // Available models (those with auth configured)
   const all = registry.getAvailable?.() ?? registry.getAll();
-  const availableSet = new Set(all.map(m => `${m.provider}/${m.id}`.toLowerCase()));
+  const availableSet = new Set(
+    all.map((m) => `${m.provider}/${m.id}`.toLowerCase()),
+  );
 
   // 1. Exact match: "provider/modelId" — only if available (has auth)
   const slashIdx = input.indexOf("/");
@@ -72,7 +82,9 @@ export function resolveModel(
     const modelId = input.slice(slashIdx + 1);
     if (availableSet.has(input.toLowerCase())) {
       const found = registry.find(provider, modelId);
-      if (found) return found;
+      if (found) {
+        return found;
+      }
     }
   }
 
@@ -80,12 +92,14 @@ export function resolveModel(
   const bestMatch = findBestFuzzyMatch(all, input.toLowerCase());
   if (bestMatch) {
     const found = registry.find(bestMatch.provider, bestMatch.id);
-    if (found) return found;
+    if (found) {
+      return found;
+    }
   }
 
   // 3. No match — list available models
   const modelList = all
-    .map(m => `  ${m.provider}/${m.id}`)
+    .map((m) => `  ${m.provider}/${m.id}`)
     .sort()
     .join("\n");
   return `Model not found: "${input}".\n\nAvailable models:\n${modelList}`;
@@ -97,8 +111,11 @@ export function resolveModel(
  * at least 60; name substrings score at least 40; and queries whose parts all occur
  * in the id, name, or provider score 20.
  */
-function findBestFuzzyMatch(all: Model<any>[], query: string): Model<any> | undefined {
-  let bestMatch: Model<any> | undefined;
+function findBestFuzzyMatch(
+  all: Model<Api>[],
+  query: string,
+): Model<Api> | undefined {
+  let bestMatch: Model<Api> | undefined;
   let bestScore = 0;
   const queryParts = query.split(/[\s\-/]+/);
 
@@ -114,7 +131,14 @@ function findBestFuzzyMatch(all: Model<any>[], query: string): Model<any> | unde
       score = 60 + (query.length / id.length) * 30; // substring, prefer tighter matches
     } else if (name.includes(query)) {
       score = 40 + (query.length / name.length) * 20;
-    } else if (queryParts.every(part => id.includes(part) || name.includes(part) || m.provider.toLowerCase().includes(part))) {
+    } else if (
+      queryParts.every(
+        (part) =>
+          id.includes(part) ||
+          name.includes(part) ||
+          m.provider.toLowerCase().includes(part),
+      )
+    ) {
       score = 20; // all parts present somewhere
     }
 

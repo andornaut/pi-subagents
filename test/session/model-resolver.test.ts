@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+
 import {
   type ModelRegistry,
   resolveInvocationModel,
@@ -8,17 +9,36 @@ import { makeModel } from "#test/helpers/make-model";
 
 // Mock model entries matching typical pi model registry shape
 const MODELS = [
-  makeModel({ id: "claude-opus-4-6", name: "Claude Opus 4.6", provider: "anthropic" }),
-  makeModel({ id: "claude-sonnet-4-6", name: "Claude Sonnet 4.6", provider: "anthropic" }),
-  makeModel({ id: "claude-haiku-4-5-20251001", name: "Claude Haiku 4.5", provider: "anthropic" }),
+  makeModel({
+    id: "claude-opus-4-6",
+    name: "Claude Opus 4.6",
+    provider: "anthropic",
+  }),
+  makeModel({
+    id: "claude-sonnet-4-6",
+    name: "Claude Sonnet 4.6",
+    provider: "anthropic",
+  }),
+  makeModel({
+    id: "claude-haiku-4-5-20251001",
+    name: "Claude Haiku 4.5",
+    provider: "anthropic",
+  }),
   makeModel({ id: "gpt-4o", name: "GPT-4o", provider: "openai" }),
-  makeModel({ id: "gemini-2.5-pro", name: "Gemini 2.5 Pro", provider: "google" }),
+  makeModel({
+    id: "gemini-2.5-pro",
+    name: "Gemini 2.5 Pro",
+    provider: "google",
+  }),
 ];
 
-function makeRegistry(models = MODELS, available?: typeof MODELS): ModelRegistry {
+function makeRegistry(
+  models = MODELS,
+  available?: typeof MODELS,
+): ModelRegistry {
   return {
     find(provider: string, modelId: string) {
-      return models.find(m => m.provider === provider && m.id === modelId);
+      return models.find((m) => m.provider === provider && m.id === modelId);
     },
     getAll() {
       return models;
@@ -161,7 +181,10 @@ describe("resolveModel", () => {
 
     it("exact match fails when model is not in getAvailable (no auth)", () => {
       const available = [MODELS[0]]; // only opus available
-      const result = resolveModel("anthropic/claude-sonnet-4-6", makeRegistry(MODELS, available));
+      const result = resolveModel(
+        "anthropic/claude-sonnet-4-6",
+        makeRegistry(MODELS, available),
+      );
       expect(typeof result).toBe("string");
       expect(result).toContain("Model not found");
     });
@@ -175,9 +198,21 @@ describe("resolveModel", () => {
 
   describe("ambiguous matches", () => {
     const SIMILAR_MODELS = [
-      makeModel({ id: "claude-sonnet-4-6", name: "Claude Sonnet 4.6", provider: "anthropic" }),
-      makeModel({ id: "claude-sonnet-4-5-20241022", name: "Claude Sonnet 4.5", provider: "anthropic" }),
-      makeModel({ id: "claude-haiku-4-5-20251001", name: "Claude Haiku 4.5", provider: "anthropic" }),
+      makeModel({
+        id: "claude-sonnet-4-6",
+        name: "Claude Sonnet 4.6",
+        provider: "anthropic",
+      }),
+      makeModel({
+        id: "claude-sonnet-4-5-20241022",
+        name: "Claude Sonnet 4.5",
+        provider: "anthropic",
+      }),
+      makeModel({
+        id: "claude-haiku-4-5-20251001",
+        name: "Claude Haiku 4.5",
+        provider: "anthropic",
+      }),
     ];
 
     it("'sonnet' prefers tighter id match (shorter id)", () => {
@@ -207,17 +242,30 @@ describe("resolveModel", () => {
 });
 
 describe("resolveInvocationModel", () => {
-  const parentModel = makeModel({ id: "claude-opus-4-6", provider: "anthropic" });
+  const parentModel = makeModel({
+    id: "claude-opus-4-6",
+    provider: "anthropic",
+  });
 
   describe("config-specified model silent fallback (modelFromParams false)", () => {
     it("returns parent model when config-specified model fails to resolve", () => {
-      const result = resolveInvocationModel(parentModel, "nonexistent-model", false, makeRegistry());
+      const result = resolveInvocationModel(
+        parentModel,
+        "nonexistent-model",
+        false,
+        makeRegistry(),
+      );
       expect(result).toEqual({ model: parentModel });
       expect(result.error).toBeUndefined();
     });
 
     it("falls back to undefined parent when config-specified model fails", () => {
-      const result = resolveInvocationModel(undefined, "nonexistent-model", false, makeRegistry());
+      const result = resolveInvocationModel(
+        undefined,
+        "nonexistent-model",
+        false,
+        makeRegistry(),
+      );
       expect(result).toEqual({ model: undefined });
       expect(result.error).toBeUndefined();
     });
@@ -225,33 +273,58 @@ describe("resolveInvocationModel", () => {
 
   describe("user-specified model failure (modelFromParams true)", () => {
     it("returns error when params-specified model fails to resolve", () => {
-      const result = resolveInvocationModel(parentModel, "nonexistent-model", true, makeRegistry());
+      const result = resolveInvocationModel(
+        parentModel,
+        "nonexistent-model",
+        true,
+        makeRegistry(),
+      );
       expect(result.model).toBeUndefined();
       expect(result.error).toContain("Model not found");
       expect(result.error).toContain("nonexistent-model");
     });
 
     it("error includes available models list", () => {
-      const result = resolveInvocationModel(parentModel, "xyz", true, makeRegistry());
+      const result = resolveInvocationModel(
+        parentModel,
+        "xyz",
+        true,
+        makeRegistry(),
+      );
       expect(result.error).toContain("Available models:");
     });
   });
 
   describe("successful model resolution", () => {
     it("returns resolved model when modelInput resolves (config-specified)", () => {
-      const result = resolveInvocationModel(parentModel, "haiku", false, makeRegistry());
+      const result = resolveInvocationModel(
+        parentModel,
+        "haiku",
+        false,
+        makeRegistry(),
+      );
       expect(result).toEqual({ model: MODELS[2] });
       expect(result.error).toBeUndefined();
     });
 
     it("returns resolved model when modelInput resolves (params-specified)", () => {
-      const result = resolveInvocationModel(parentModel, "opus", true, makeRegistry());
+      const result = resolveInvocationModel(
+        parentModel,
+        "opus",
+        true,
+        makeRegistry(),
+      );
       expect(result).toEqual({ model: MODELS[0] });
       expect(result.error).toBeUndefined();
     });
 
     it("returns resolved model using exact provider/modelId", () => {
-      const result = resolveInvocationModel(parentModel, "openai/gpt-4o", true, makeRegistry());
+      const result = resolveInvocationModel(
+        parentModel,
+        "openai/gpt-4o",
+        true,
+        makeRegistry(),
+      );
       expect(result).toEqual({ model: MODELS[3] });
       expect(result.error).toBeUndefined();
     });
@@ -259,19 +332,34 @@ describe("resolveInvocationModel", () => {
 
   describe("parent model inheritance (no modelInput)", () => {
     it("returns parent model when modelInput is undefined (modelFromParams false)", () => {
-      const result = resolveInvocationModel(parentModel, undefined, false, makeRegistry());
+      const result = resolveInvocationModel(
+        parentModel,
+        undefined,
+        false,
+        makeRegistry(),
+      );
       expect(result).toEqual({ model: parentModel });
       expect(result.error).toBeUndefined();
     });
 
     it("returns parent model when modelInput is undefined (modelFromParams true)", () => {
-      const result = resolveInvocationModel(parentModel, undefined, true, makeRegistry());
+      const result = resolveInvocationModel(
+        parentModel,
+        undefined,
+        true,
+        makeRegistry(),
+      );
       expect(result).toEqual({ model: parentModel });
       expect(result.error).toBeUndefined();
     });
 
     it("propagates undefined parent model when modelInput is undefined", () => {
-      const result = resolveInvocationModel(undefined, undefined, false, makeRegistry());
+      const result = resolveInvocationModel(
+        undefined,
+        undefined,
+        false,
+        makeRegistry(),
+      );
       expect(result).toEqual({ model: undefined });
       expect(result.error).toBeUndefined();
     });
@@ -279,13 +367,23 @@ describe("resolveInvocationModel", () => {
 
   describe("no model registry available", () => {
     it("returns an error when modelInput is set but registry is undefined", () => {
-      const result = resolveInvocationModel(parentModel, "haiku", true, undefined);
+      const result = resolveInvocationModel(
+        parentModel,
+        "haiku",
+        true,
+        undefined,
+      );
       expect(result.model).toBeUndefined();
       expect(result.error).toBe("No model registry available.");
     });
 
     it("does not require a registry when modelInput is unset", () => {
-      const result = resolveInvocationModel(parentModel, undefined, false, undefined);
+      const result = resolveInvocationModel(
+        parentModel,
+        undefined,
+        false,
+        undefined,
+      );
       expect(result).toEqual({ model: parentModel });
     });
   });

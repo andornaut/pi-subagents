@@ -31,11 +31,12 @@ import {
   Container,
   type MarkdownTheme,
   Spacer,
+  truncateToWidth,
   type TUI,
   type TuiMouseEvent,
   type TuiMouseEventResult,
-  truncateToWidth,
 } from "@earendil-works/pi-tui";
+
 import type { AgentSessionEvent, SessionMessage } from "#src/types";
 import { withBuiltInRenderers } from "#src/ui/builtin-tool-renderers";
 import { describeActivity } from "#src/ui/display";
@@ -106,19 +107,28 @@ export class TranscriptContent {
 
   /** Total content rows at `width`: settled history plus the live tail. */
   lineCount(width: number): number {
-    if (width <= 0) return 0;
+    if (width <= 0) {
+      return 0;
+    }
     return this.settled(width).length + this.tail(width).length;
   }
 
   /** Rows `[start, start + count)` at `width`, clamped to what exists. */
   slice(width: number, start: number, count: number): string[] {
-    if (width <= 0) return [];
+    if (width <= 0) {
+      return [];
+    }
     const settled = this.settled(width);
     const end = start + count;
     const rows = settled.slice(start, Math.min(end, settled.length));
     if (end > settled.length) {
       const tail = this.tail(width);
-      rows.push(...tail.slice(Math.max(0, start - settled.length), end - settled.length));
+      rows.push(
+        ...tail.slice(
+          Math.max(0, start - settled.length),
+          end - settled.length,
+        ),
+      );
     }
     return rows;
   }
@@ -147,7 +157,9 @@ export class TranscriptContent {
   toggleExpanded(): void {
     this.expanded = !this.expanded;
     applyExpansion(this.blocks, this.expanded);
-    for (const block of this.blocks) block.rows = undefined;
+    for (const block of this.blocks) {
+      block.rows = undefined;
+    }
     this.settledRows = undefined;
   }
 
@@ -160,9 +172,17 @@ export class TranscriptContent {
    */
   handleMouse(event: TuiMouseEvent): TuiMouseEventResult | undefined {
     const hit = this.blockAt(event.width, event.y);
-    if (!hit) return undefined;
-    const result = hit.block.container.handleMouse({ ...event, y: event.y - hit.top, height: hit.height });
-    if (!result) return undefined;
+    if (!hit) {
+      return undefined;
+    }
+    const result = hit.block.container.handleMouse({
+      ...event,
+      y: event.y - hit.top,
+      height: hit.height,
+    });
+    if (!result) {
+      return undefined;
+    }
     hit.block.rows = undefined;
     this.settledRows = undefined;
     return { handled: true };
@@ -185,13 +205,19 @@ export class TranscriptContent {
   private settled(width: number): readonly string[] {
     if (this.settledWidth !== width) {
       this.settledWidth = width;
-      for (const block of this.blocks) block.rows = undefined;
+      for (const block of this.blocks) {
+        block.rows = undefined;
+      }
       this.settledRows = undefined;
     }
-    if (this.settledRows) return this.settledRows;
+    if (this.settledRows) {
+      return this.settledRows;
+    }
     const rows: string[] = [];
     for (const block of this.blocks) {
-      block.rows ??= block.container.render(width).map((row) => truncateToWidth(row, width));
+      block.rows ??= block.container
+        .render(width)
+        .map((row) => truncateToWidth(row, width));
       rows.push(...block.rows);
     }
     this.settledRows = rows;
@@ -199,12 +225,17 @@ export class TranscriptContent {
   }
 
   /** The settled block covering transcript row `row` at `width`, with its first row and height. */
-  private blockAt(width: number, row: number): { block: SettledBlock; top: number; height: number } | undefined {
+  private blockAt(
+    width: number,
+    row: number,
+  ): { block: SettledBlock; top: number; height: number } | undefined {
     this.settled(width);
     let top = 0;
     for (const block of this.blocks) {
       const height = block.rows?.length ?? 0;
-      if (row >= top && row < top + height) return { block, top, height };
+      if (row >= top && row < top + height) {
+        return { block, top, height };
+      }
       top += height;
     }
     return undefined;
@@ -223,18 +254,29 @@ export class TranscriptContent {
 
   /** The in-flight message's rows, re-rendered independently of settled history. */
   private inFlightRendered(width: number): readonly string[] {
-    if (!this.inFlight) return [];
+    if (!this.inFlight) {
+      return [];
+    }
     if (this.inFlightWidth !== width) {
       this.inFlightWidth = width;
       this.inFlightRows = undefined;
     }
-    this.inFlightRows ??= this.inFlight.render(width).map((row) => truncateToWidth(row, width));
+    this.inFlightRows ??= this.inFlight
+      .render(width)
+      .map((row) => truncateToWidth(row, width));
     return this.inFlightRows;
   }
 
   private updateInFlight(message: AssistantSessionMessage): void {
-    if (this.inFlight) this.inFlight.updateContent(message);
-    else this.inFlight = new AssistantMessageComponent(message, false, this.options.markdownTheme);
+    if (this.inFlight) {
+      this.inFlight.updateContent(message);
+    } else {
+      this.inFlight = new AssistantMessageComponent(
+        message,
+        false,
+        this.options.markdownTheme,
+      );
+    }
     this.inFlightRows = undefined;
   }
 
@@ -261,10 +303,16 @@ export class TranscriptContent {
    */
   private consumeSettled(): void {
     const messages = this.options.source.getMessages();
-    if (this.hasRewrittenHistory(messages)) this.reset();
-    if (messages.length === this.consumedCount) return;
+    if (this.hasRewrittenHistory(messages)) {
+      this.reset();
+    }
+    if (messages.length === this.consumedCount) {
+      return;
+    }
     const firstNewBlock = this.blocks.length;
-    for (let i = this.consumedCount; i < messages.length; i++) this.consumeMessage(messages[i]);
+    for (let i = this.consumedCount; i < messages.length; i++) {
+      this.consumeMessage(messages[i]);
+    }
     applyExpansion(this.blocks.slice(firstNewBlock), this.expanded);
     this.consumedCount = messages.length;
     this.lastConsumed = messages.at(-1);
@@ -272,8 +320,13 @@ export class TranscriptContent {
   }
 
   private hasRewrittenHistory(messages: readonly SessionMessage[]): boolean {
-    if (messages.length < this.consumedCount) return true;
-    return this.consumedCount > 0 && messages[this.consumedCount - 1] !== this.lastConsumed;
+    if (messages.length < this.consumedCount) {
+      return true;
+    }
+    return (
+      this.consumedCount > 0 &&
+      messages[this.consumedCount - 1] !== this.lastConsumed
+    );
   }
 
   /**
@@ -297,25 +350,43 @@ export class TranscriptContent {
         this.consumeBashExecution(message);
         break;
       case "compactionSummary":
-        this.consumeSummary(new CompactionSummaryMessageComponent(message, this.options.markdownTheme));
+        this.consumeSummary(
+          new CompactionSummaryMessageComponent(
+            message,
+            this.options.markdownTheme,
+          ),
+        );
         break;
       case "branchSummary":
-        this.consumeSummary(new BranchSummaryMessageComponent(message, this.options.markdownTheme));
+        this.consumeSummary(
+          new BranchSummaryMessageComponent(
+            message,
+            this.options.markdownTheme,
+          ),
+        );
         break;
     }
   }
 
   private consumeAssistant(message: AssistantSessionMessage): void {
     const block = this.appendBlock();
-    block.container.addChild(new AssistantMessageComponent(message, false, this.options.markdownTheme));
+    block.container.addChild(
+      new AssistantMessageComponent(message, false, this.options.markdownTheme),
+    );
     for (const content of message.content) {
-      if (content.type !== "toolCall") continue;
+      if (content.type !== "toolCall") {
+        continue;
+      }
       const tool = new ToolExecutionComponent(
         content.name,
         content.id,
         content.arguments,
         { showImages: false },
-        withBuiltInRenderers(content.name, this.options.source.getToolDefinition(content.name), this.options.cwd),
+        withBuiltInRenderers(
+          content.name,
+          this.options.source.getToolDefinition(content.name),
+          this.options.cwd,
+        ),
         this.options.tui,
         this.options.cwd,
       );
@@ -326,26 +397,52 @@ export class TranscriptContent {
   }
 
   /** A tool result mutates the block holding its call; no other block changes. */
-  private consumeToolResult(message: Extract<SessionMessage, { role: "toolResult" }>): void {
+  private consumeToolResult(
+    message: Extract<SessionMessage, { role: "toolResult" }>,
+  ): void {
     const pending = this.pendingTools.get(message.toolCallId);
-    if (!pending) return;
+    if (!pending) {
+      return;
+    }
     pending.component.updateResult(message);
     pending.block.rows = undefined;
     this.settledRows = undefined;
     this.pendingTools.delete(message.toolCallId);
   }
 
-  private consumeUser(message: Extract<SessionMessage, { role: "user" }>): void {
+  private consumeUser(
+    message: Extract<SessionMessage, { role: "user" }>,
+  ): void {
     const block = this.appendBlock();
-    addUserComponents(block.container, message.content, this.options.markdownTheme, this.hasVisibleContent);
-    if (block.container.children.length > 0) this.hasVisibleContent = true;
+    addUserComponents(
+      block.container,
+      message.content,
+      this.options.markdownTheme,
+      this.hasVisibleContent,
+    );
+    if (block.container.children.length > 0) {
+      this.hasVisibleContent = true;
+    }
   }
 
-  private consumeBashExecution(message: Extract<SessionMessage, { role: "bashExecution" }>): void {
+  private consumeBashExecution(
+    message: Extract<SessionMessage, { role: "bashExecution" }>,
+  ): void {
     const block = this.appendBlock();
-    const bash = new BashExecutionComponent(message.command, this.options.tui, message.excludeFromContext);
-    if (message.output) bash.appendOutput(message.output);
-    bash.setComplete(message.exitCode, message.cancelled, undefined, message.fullOutputPath);
+    const bash = new BashExecutionComponent(
+      message.command,
+      this.options.tui,
+      message.excludeFromContext,
+    );
+    if (message.output) {
+      bash.appendOutput(message.output);
+    }
+    bash.setComplete(
+      message.exitCode,
+      message.cancelled,
+      undefined,
+      message.fullOutputPath,
+    );
     block.container.addChild(bash);
     this.hasVisibleContent = true;
   }
@@ -378,18 +475,27 @@ interface Expandable {
   setExpanded(expanded: boolean): void;
 }
 
-function isExpandable(component: Component): component is Component & Expandable {
-  return "setExpanded" in component && typeof component.setExpanded === "function";
+function isExpandable(
+  component: Component,
+): component is Component & Expandable {
+  return (
+    "setExpanded" in component && typeof component.setExpanded === "function"
+  );
 }
 
 /**
  * Set every collapsible component in `blocks` to `expanded`. Each one is a
  * direct child of its block's container, as in Pi's own chat container.
  */
-function applyExpansion(blocks: readonly SettledBlock[], expanded: boolean): void {
+function applyExpansion(
+  blocks: readonly SettledBlock[],
+  expanded: boolean,
+): void {
   for (const block of blocks) {
     for (const child of block.container.children) {
-      if (isExpandable(child)) child.setExpanded(expanded);
+      if (isExpandable(child)) {
+        child.setExpanded(expanded);
+      }
     }
   }
 }
@@ -408,8 +514,12 @@ type AssistantSessionMessage = Extract<SessionMessage, { role: "assistant" }>;
  * event is anything else. A partial for another role means a message settled
  * elsewhere in the history, which only a rebuild can pick up.
  */
-function inFlightAssistantMessage(event?: AgentSessionEvent): AssistantSessionMessage | undefined {
-  if (event?.type !== "message_start" && event?.type !== "message_update") return undefined;
+function inFlightAssistantMessage(
+  event?: AgentSessionEvent,
+): AssistantSessionMessage | undefined {
+  if (event?.type !== "message_start" && event?.type !== "message_update") {
+    return undefined;
+  }
   return event.message.role === "assistant" ? event.message : undefined;
 }
 
@@ -425,24 +535,36 @@ function addUserComponents(
   hasPrecedingContent: boolean,
 ): void {
   const text = userMessageText(content);
-  if (!text) return;
-  if (hasPrecedingContent) container.addChild(new Spacer(1));
+  if (!text) {
+    return;
+  }
+  if (hasPrecedingContent) {
+    container.addChild(new Spacer(1));
+  }
 
   const skillBlock = parseSkillBlock(text);
   if (!skillBlock) {
     container.addChild(new UserMessageComponent(text, markdownTheme));
     return;
   }
-  container.addChild(new SkillInvocationMessageComponent(skillBlock, markdownTheme));
+  container.addChild(
+    new SkillInvocationMessageComponent(skillBlock, markdownTheme),
+  );
   if (skillBlock.userMessage) {
     container.addChild(new Spacer(1));
-    container.addChild(new UserMessageComponent(skillBlock.userMessage, markdownTheme));
+    container.addChild(
+      new UserMessageComponent(skillBlock.userMessage, markdownTheme),
+    );
   }
 }
 
 /** Concatenate the text blocks of a user message's content (mirrors Pi). */
-function userMessageText(content: string | readonly { type: string; text?: string }[]): string {
-  if (typeof content === "string") return content;
+function userMessageText(
+  content: string | readonly { type: string; text?: string }[],
+): string {
+  if (typeof content === "string") {
+    return content;
+  }
   return content
     .filter((block) => block.type === "text")
     .map((block) => block.text ?? "")

@@ -36,8 +36,12 @@ export function expandMcpToolPatterns(
     }
     const matcher = patternMatcher(entry);
     const matches = available.filter((name) => matcher.test(name));
-    if (matches.length === 0) unmatchedPatterns.push(entry);
-    for (const name of matches) toolNames.add(name);
+    if (matches.length === 0) {
+      unmatchedPatterns.push(entry);
+    }
+    for (const name of matches) {
+      toolNames.add(name);
+    }
   }
   return { toolNames: [...toolNames], unmatchedPatterns };
 }

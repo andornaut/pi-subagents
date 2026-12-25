@@ -32,7 +32,11 @@ export class AgentTypeRegistry implements AgentConfigLookup {
   private agents = new Map<string, AgentConfig>();
 
   /** The three embedded default agent names. */
-  static readonly DEFAULT_AGENT_NAMES = ["general-purpose", "Explore", "Plan"] as const;
+  static readonly DEFAULT_AGENT_NAMES = [
+    "general-purpose",
+    "Explore",
+    "Plan",
+  ] as const;
 
   constructor(private loadUserAgents: () => Map<string, AgentConfig>) {
     this.reload();
@@ -86,7 +90,9 @@ export class AgentTypeRegistry implements AgentConfigLookup {
   /** Check if a type is valid and enabled (case-insensitive). */
   isValidType(type: string): boolean {
     const key = this.resolveKey(type);
-    if (!key) return false;
+    if (!key) {
+      return false;
+    }
     return this.agents.get(key)?.enabled !== false;
   }
 
@@ -101,14 +107,18 @@ export class AgentTypeRegistry implements AgentConfigLookup {
     return this.resolveAgentConfig(type).toolNames ?? [...BUILTIN_TOOL_NAMES];
   }
 
-  /** Resolve agent config with guaranteed non-null return. Falls back: unknown → general-purpose → absolute fallback. */
+  /** Resolve agent config, never null. Falls back: unknown → general-purpose → absolute fallback. */
   resolveAgentConfig(type: string): AgentConfig {
     const key = this.resolveKey(type);
     const config = key ? this.agents.get(key) : undefined;
-    if (config) return config;
+    if (config) {
+      return config;
+    }
 
     const gp = this.agents.get("general-purpose");
-    if (gp) return gp;
+    if (gp) {
+      return gp;
+    }
 
     // Absolute fallback (should never happen in practice)
     return {
@@ -122,14 +132,26 @@ export class AgentTypeRegistry implements AgentConfigLookup {
   }
 
   private resolveKey(name: string): string | undefined {
-    if (this.agents.has(name)) return name;
+    if (this.agents.has(name)) {
+      return name;
+    }
     const lower = name.toLowerCase();
     for (const key of this.agents.keys()) {
-      if (key.toLowerCase() === lower) return key;
+      if (key.toLowerCase() === lower) {
+        return key;
+      }
     }
     return undefined;
   }
 }
 
 /** All known built-in tool names. */
-export const BUILTIN_TOOL_NAMES: string[] = ["read", "bash", "edit", "write", "grep", "find", "ls"];
+export const BUILTIN_TOOL_NAMES: string[] = [
+  "read",
+  "bash",
+  "edit",
+  "write",
+  "grep",
+  "find",
+  "ls",
+];

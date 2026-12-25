@@ -48,9 +48,6 @@ vite.config.js.timestamp-*
 vite.config.ts.timestamp-*
 .vite/
 
-# Fallow
-.fallow/
-
 # Linked worktrees
 /.worktrees/
 

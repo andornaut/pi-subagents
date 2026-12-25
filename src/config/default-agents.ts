@@ -15,7 +15,8 @@ export const DEFAULT_AGENTS: Map<string, AgentConfig> = new Map([
       name: "general-purpose",
       displayName: "Subagent",
       description: "General-purpose subagent for complex, multi-step tasks",
-      toolGuideline: "- Use general-purpose for complex tasks that need file editing.",
+      toolGuideline:
+        "- Use general-purpose for complex tasks that need file editing.",
       // toolNames omitted — means "all available tools" (resolved at lookup time)
       // inheritContext / runInBackground omitted — strategy fields, callers decide per-call.
       // No built-in declares `locked`: Explore's haiku is a cost default, not a
@@ -31,7 +32,8 @@ export const DEFAULT_AGENTS: Map<string, AgentConfig> = new Map([
       name: "Explore",
       displayName: "Explore",
       description: "Fast codebase exploration subagent (read-only)",
-      toolGuideline: "- Use Explore for codebase searches and code understanding.",
+      toolGuideline:
+        "- Use Explore for codebase searches and code understanding.",
       toolNames: READ_ONLY_TOOLS,
       model: "anthropic/claude-haiku-4-5-20251001",
       systemPrompt: `# CRITICAL: READ-ONLY MODE - NO FILE MODIFICATIONS

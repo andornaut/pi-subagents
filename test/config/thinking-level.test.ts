@@ -1,5 +1,9 @@
-import { clampThinkingLevel, getSupportedThinkingLevels } from "@earendil-works/pi-ai";
+import {
+  clampThinkingLevel,
+  getSupportedThinkingLevels,
+} from "@earendil-works/pi-ai";
 import { describe, expect, it } from "vitest";
+
 import {
   parseThinkingLevel,
   THINKING_LEVELS,
@@ -21,7 +25,9 @@ describe("THINKING_LEVELS", () => {
     // level missing from its own table down to "off", which is the signal here.
     const everyLevel = makeModel({
       reasoning: true,
-      thinkingLevelMap: Object.fromEntries(THINKING_LEVELS.map((level) => [level, "x"])),
+      thinkingLevelMap: Object.fromEntries(
+        THINKING_LEVELS.map((level) => [level, "x"]),
+      ),
     });
 
     for (const level of THINKING_LEVELS) {

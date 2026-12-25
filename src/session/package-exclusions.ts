@@ -12,7 +12,10 @@
  * one. The package's skills, prompts, and themes are untouched.
  */
 
-import type { PackageSource, SettingsManager } from "@earendil-works/pi-coding-agent";
+import type {
+  PackageSource,
+  SettingsManager,
+} from "@earendil-works/pi-coding-agent";
 
 /** Pi does not export `Settings` from its package root; derive it from the accessor. */
 type PiSettings = ReturnType<SettingsManager["getGlobalSettings"]>;
@@ -44,7 +47,10 @@ export function createExcludedPackagesStorage(
 ): PiSettingsStorage {
   return {
     withLock(scope, fn) {
-      const settings = scope === "global" ? parent.getGlobalSettings() : parent.getProjectSettings();
+      const settings =
+        scope === "global"
+          ? parent.getGlobalSettings()
+          : parent.getProjectSettings();
       fn(JSON.stringify(withPackageExtensionsDisabled(settings, excluded)));
     },
   };
@@ -58,10 +64,14 @@ export function withPackageExtensionsDisabled(
   settings: PiSettings,
   excluded: ReadonlySet<string>,
 ): PiSettings {
-  if (!settings.packages || excluded.size === 0) return settings;
+  if (!settings.packages || excluded.size === 0) {
+    return settings;
+  }
   return {
     ...settings,
-    packages: settings.packages.map((pkg) => disableExtensionsIfExcluded(pkg, excluded)),
+    packages: settings.packages.map((pkg) =>
+      disableExtensionsIfExcluded(pkg, excluded),
+    ),
   };
 }
 
@@ -70,6 +80,10 @@ function disableExtensionsIfExcluded(
   excluded: ReadonlySet<string>,
 ): PackageSource {
   const source = typeof pkg === "string" ? pkg : pkg.source;
-  if (!excluded.has(source)) return pkg;
-  return typeof pkg === "string" ? { source, extensions: [] } : { ...pkg, extensions: [] };
+  if (!excluded.has(source)) {
+    return pkg;
+  }
+  return typeof pkg === "string"
+    ? { source, extensions: [] }
+    : { ...pkg, extensions: [] };
 }

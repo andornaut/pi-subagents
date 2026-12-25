@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+
 import { getAgentConversation } from "#src/session/conversation";
 import { createMockSession, toAgentSession } from "#test/helpers/mock-session";
 
@@ -13,7 +14,9 @@ describe("getAgentConversation", () => {
 
   it("trims whitespace around a non-empty user message", () => {
     const session = createMockSession({
-      messages: [{ role: "user", content: " \n  hello world \t ", timestamp: 1 }],
+      messages: [
+        { role: "user", content: " \n  hello world \t ", timestamp: 1 },
+      ],
     });
     const result = getAgentConversation(toAgentSession(session));
     expect(result).toBe("[User]: hello world");
@@ -134,9 +137,7 @@ describe("getAgentConversation", () => {
       ],
     });
     const result = getAgentConversation(toAgentSession(session));
-    expect(result).toBe(
-      `[Tool Result (read)]: ${"x".repeat(200)}...`,
-    );
+    expect(result).toBe(`[Tool Result (read)]: ${"x".repeat(200)}...`);
   });
 
   it("formats a full conversation with multiple messages", () => {

@@ -1,7 +1,7 @@
 import type { Model } from "@earendil-works/pi-ai";
 import { beforeEach, describe, expect, it, type Mock, vi } from "vitest";
+
 import type { AgentConfigLookup } from "#src/config/agent-types";
-import type { AssemblerContext, AssemblerIO } from "#src/session/session-config";
 import type { AgentConfig } from "#src/types";
 import { makeAgentConfig } from "#test/helpers/make-agent-config";
 import { makeModel } from "#test/helpers/make-model";
@@ -24,7 +24,11 @@ const mockAgentLookup: AgentConfigLookup = {
   getToolNamesForType: mockGetToolNamesForType,
 };
 
-import { assembleSessionConfig } from "#src/session/session-config";
+import {
+  type AssemblerContext,
+  type AssemblerIO,
+  assembleSessionConfig,
+} from "#src/session/session-config";
 
 const mockEnv = { isGitRepo: false, branch: "", platform: "linux" };
 
@@ -62,7 +66,14 @@ beforeEach(() => {
 
 describe("assembleSessionConfig — default agent shape", () => {
   it("returns correct shape for Explore agent with defaults", () => {
-    const result = assembleSessionConfig("Explore", ctx, {}, mockEnv, mockAgentLookup, mockIO);
+    const result = assembleSessionConfig(
+      "Explore",
+      ctx,
+      {},
+      mockEnv,
+      mockAgentLookup,
+      mockIO,
+    );
 
     expect(result.effectiveCwd).toBe("/tmp");
     expect(result.systemPrompt).toBe("assembled system prompt");
@@ -72,23 +83,45 @@ describe("assembleSessionConfig — default agent shape", () => {
   });
 
   it("uses options.cwd as effectiveCwd when provided", () => {
-    const result = assembleSessionConfig("Explore", ctx, { cwd: "/tmp/worktree" }, mockEnv, mockAgentLookup, mockIO);
+    const result = assembleSessionConfig(
+      "Explore",
+      ctx,
+      { cwd: "/tmp/worktree" },
+      mockEnv,
+      mockAgentLookup,
+      mockIO,
+    );
 
     expect(result.effectiveCwd).toBe("/tmp/worktree");
   });
 
   it("falls back to ctx.cwd when options.cwd is not set", () => {
-    const result = assembleSessionConfig("Explore", ctx, {}, mockEnv, mockAgentLookup, mockIO);
+    const result = assembleSessionConfig(
+      "Explore",
+      ctx,
+      {},
+      mockEnv,
+      mockAgentLookup,
+      mockIO,
+    );
 
     expect(result.effectiveCwd).toBe("/tmp");
   });
 
   it("systemPrompt reflects the parentSystemPrompt passed to buildAgentPrompt", () => {
     mockBuildAgentPrompt.mockImplementationOnce(
-      (_config, _cwd, _env, inherited) => `assembled:${inherited?.systemPrompt}`,
+      (_config, _cwd, _env, inherited) =>
+        `assembled:${inherited?.systemPrompt}`,
     );
 
-    const result = assembleSessionConfig("Explore", ctx, {}, mockEnv, mockAgentLookup, mockIO);
+    const result = assembleSessionConfig(
+      "Explore",
+      ctx,
+      {},
+      mockEnv,
+      mockAgentLookup,
+      mockIO,
+    );
 
     expect(result.systemPrompt).toBe("assembled:parent prompt");
   });
@@ -122,18 +155,33 @@ describe("assembleSessionConfig — default agent shape", () => {
 
 describe("assembleSessionConfig — model resolution", () => {
   it("returns undefined model when no option, no config model, no parent", () => {
-    const result = assembleSessionConfig("Explore", ctx, {}, mockEnv, mockAgentLookup, mockIO);
+    const result = assembleSessionConfig(
+      "Explore",
+      ctx,
+      {},
+      mockEnv,
+      mockAgentLookup,
+      mockIO,
+    );
 
     expect(result.model).toBeUndefined();
   });
 
   it("options.model wins over config model and parent model", () => {
-    const explicitModel = makeModel({ provider: "anthropic", id: "claude-opus-4" });
-    mockResolveAgentConfig.mockReturnValueOnce(makeAgentConfig({ model: "anthropic/claude-haiku-4" }));
+    const explicitModel = makeModel({
+      provider: "anthropic",
+      id: "claude-opus-4",
+    });
+    mockResolveAgentConfig.mockReturnValueOnce(
+      makeAgentConfig({ model: "anthropic/claude-haiku-4" }),
+    );
 
     const result = assembleSessionConfig(
       "Explore",
-      { ...ctx, parentModel: makeModel({ provider: "anthropic", id: "claude-haiku-4" }) },
+      {
+        ...ctx,
+        parentModel: makeModel({ provider: "anthropic", id: "claude-haiku-4" }),
+      },
       { model: explicitModel },
       mockEnv,
       mockAgentLookup,
@@ -144,22 +192,42 @@ describe("assembleSessionConfig — model resolution", () => {
   });
 
   it("config model string resolves via registry when available", () => {
-    const resolvedModel = makeModel({ provider: "anthropic", id: "claude-opus-4" });
-    mockResolveAgentConfig.mockReturnValueOnce(makeAgentConfig({ model: "anthropic/claude-opus-4" }));
+    const resolvedModel = makeModel({
+      provider: "anthropic",
+      id: "claude-opus-4",
+    });
+    mockResolveAgentConfig.mockReturnValueOnce(
+      makeAgentConfig({ model: "anthropic/claude-opus-4" }),
+    );
     mockRegistry.find.mockReturnValueOnce(resolvedModel);
     mockRegistry.getAvailable.mockReturnValueOnce([
       makeModel({ provider: "anthropic", id: "claude-opus-4" }),
     ]);
 
-    const result = assembleSessionConfig("Explore", ctx, {}, mockEnv, mockAgentLookup, mockIO);
+    const result = assembleSessionConfig(
+      "Explore",
+      ctx,
+      {},
+      mockEnv,
+      mockAgentLookup,
+      mockIO,
+    );
 
-    expect(mockRegistry.find).toHaveBeenCalledWith("anthropic", "claude-opus-4");
+    expect(mockRegistry.find).toHaveBeenCalledWith(
+      "anthropic",
+      "claude-opus-4",
+    );
     expect(result.model).toBe(resolvedModel);
   });
 
   it("falls back to parentModel when config model string is not in registry", () => {
-    const parentModel = makeModel({ provider: "anthropic", id: "claude-haiku-4" });
-    mockResolveAgentConfig.mockReturnValueOnce(makeAgentConfig({ model: "anthropic/unknown-model" }));
+    const parentModel = makeModel({
+      provider: "anthropic",
+      id: "claude-haiku-4",
+    });
+    mockResolveAgentConfig.mockReturnValueOnce(
+      makeAgentConfig({ model: "anthropic/unknown-model" }),
+    );
     mockRegistry.find.mockReturnValueOnce(undefined);
     mockRegistry.getAvailable.mockReturnValueOnce([]);
 
@@ -176,9 +244,17 @@ describe("assembleSessionConfig — model resolution", () => {
   });
 
   it("falls back to parentModel when config model is not available (not in getAvailable)", () => {
-    const parentModel = makeModel({ provider: "anthropic", id: "claude-haiku-4" });
-    const foundModel = makeModel({ provider: "anthropic", id: "claude-opus-4" });
-    mockResolveAgentConfig.mockReturnValueOnce(makeAgentConfig({ model: "anthropic/claude-opus-4" }));
+    const parentModel = makeModel({
+      provider: "anthropic",
+      id: "claude-haiku-4",
+    });
+    const foundModel = makeModel({
+      provider: "anthropic",
+      id: "claude-opus-4",
+    });
+    mockResolveAgentConfig.mockReturnValueOnce(
+      makeAgentConfig({ model: "anthropic/claude-opus-4" }),
+    );
     // Model exists in registry but NOT in available set
     mockRegistry.find.mockReturnValueOnce(foundModel);
     mockRegistry.getAvailable.mockReturnValueOnce([]);
@@ -196,8 +272,13 @@ describe("assembleSessionConfig — model resolution", () => {
   });
 
   it("falls back to parentModel when config model has no slash", () => {
-    const parentModel = makeModel({ provider: "anthropic", id: "claude-haiku-4" });
-    mockResolveAgentConfig.mockReturnValueOnce(makeAgentConfig({ model: "claude-opus-4" })); // no provider/ prefix
+    const parentModel = makeModel({
+      provider: "anthropic",
+      id: "claude-haiku-4",
+    });
+    mockResolveAgentConfig.mockReturnValueOnce(
+      makeAgentConfig({ model: "claude-opus-4" }),
+    ); // no provider/ prefix
 
     const result = assembleSessionConfig(
       "Explore",
@@ -212,7 +293,10 @@ describe("assembleSessionConfig — model resolution", () => {
   });
 
   it("returns parentModel when no config model and no option model", () => {
-    const parentModel = makeModel({ provider: "anthropic", id: "claude-haiku-4" });
+    const parentModel = makeModel({
+      provider: "anthropic",
+      id: "claude-haiku-4",
+    });
 
     const result = assembleSessionConfig(
       "Explore",
@@ -242,7 +326,14 @@ describe("assembleSessionConfig — unknown type fallback", () => {
       (config: { name: string }) => `resolved:${config.name}`,
     );
 
-    const result = assembleSessionConfig("unknown-custom-agent", ctx, {}, mockEnv, mockAgentLookup, mockIO);
+    const result = assembleSessionConfig(
+      "unknown-custom-agent",
+      ctx,
+      {},
+      mockEnv,
+      mockAgentLookup,
+      mockIO,
+    );
 
     expect(result.systemPrompt).toBe("resolved:general-purpose");
   });
@@ -250,13 +341,22 @@ describe("assembleSessionConfig — unknown type fallback", () => {
 
 describe("assembleSessionConfig — thinking level", () => {
   it("returns undefined thinkingLevel when neither option nor config sets it", () => {
-    const result = assembleSessionConfig("Explore", ctx, {}, mockEnv, mockAgentLookup, mockIO);
+    const result = assembleSessionConfig(
+      "Explore",
+      ctx,
+      {},
+      mockEnv,
+      mockAgentLookup,
+      mockIO,
+    );
 
     expect(result.thinkingLevel).toBeUndefined();
   });
 
   it("options.thinkingLevel wins over agentConfig.thinking", () => {
-    mockResolveAgentConfig.mockReturnValueOnce(makeAgentConfig({ thinking: "low" }));
+    mockResolveAgentConfig.mockReturnValueOnce(
+      makeAgentConfig({ thinking: "low" }),
+    );
 
     const result = assembleSessionConfig(
       "Explore",
@@ -271,9 +371,18 @@ describe("assembleSessionConfig — thinking level", () => {
   });
 
   it("agentConfig.thinking is used when no option is provided", () => {
-    mockResolveAgentConfig.mockReturnValueOnce(makeAgentConfig({ thinking: "medium" }));
+    mockResolveAgentConfig.mockReturnValueOnce(
+      makeAgentConfig({ thinking: "medium" }),
+    );
 
-    const result = assembleSessionConfig("Explore", ctx, {}, mockEnv, mockAgentLookup, mockIO);
+    const result = assembleSessionConfig(
+      "Explore",
+      ctx,
+      {},
+      mockEnv,
+      mockAgentLookup,
+      mockIO,
+    );
 
     expect(result.thinkingLevel).toBe("medium");
   });
@@ -380,9 +489,18 @@ describe("assembleSessionConfig — prompt inheritance", () => {
   it("relays the project-context loader to the prompt builder", () => {
     // The builder decides whether this child needs its own block, so the
     // assembler must hand the loader over rather than calling it.
-    assembleSessionConfig("Explore", ctx, { cwd: "/workspace" }, mockEnv, mockAgentLookup, mockIO);
+    assembleSessionConfig(
+      "Explore",
+      ctx,
+      { cwd: "/workspace" },
+      mockEnv,
+      mockAgentLookup,
+      mockIO,
+    );
 
-    expect(mockBuildAgentPrompt.mock.calls[0]?.[4]).toBe(mockLoadProjectContext);
+    expect(mockBuildAgentPrompt.mock.calls[0]?.[4]).toBe(
+      mockLoadProjectContext,
+    );
     expect(mockLoadProjectContext).not.toHaveBeenCalled();
   });
 });

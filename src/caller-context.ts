@@ -21,7 +21,9 @@ export function deriveServiceCallerContext(
     typeof sessionManager.getSessionId !== "function" ||
     typeof sessionManager.getHeader !== "function"
   ) {
-    throw new Error("Unknown session identity: session manager lineage is unavailable.");
+    throw new Error(
+      "Unknown session identity: session manager lineage is unavailable.",
+    );
   }
   const sessionId = sessionManager.getSessionId();
   const header = sessionManager.getHeader();
@@ -29,19 +31,31 @@ export function deriveServiceCallerContext(
     throw new Error("Unknown session identity: session header is unavailable.");
   }
   const parentSessionId = header.parentSession;
-  if (!isNonEmptyString(sessionId) || (parentSessionId !== undefined && !isNonEmptyString(parentSessionId))) {
-    throw new Error("Unknown session identity: session manager returned an invalid ID.");
+  if (
+    !isNonEmptyString(sessionId) ||
+    (parentSessionId !== undefined && !isNonEmptyString(parentSessionId))
+  ) {
+    throw new Error(
+      "Unknown session identity: session manager returned an invalid ID.",
+    );
   }
-  return parentSessionId === undefined ? { sessionId } : { sessionId, parentSessionId };
+  return parentSessionId === undefined
+    ? { sessionId }
+    : { sessionId, parentSessionId };
 }
 
 /** Runtime guard for callers that bypass the TypeScript contract. */
-export function isServiceCallerContext(value: unknown): value is ServiceCallerContext {
-  if (typeof value !== "object" || value === null) return false;
+export function isServiceCallerContext(
+  value: unknown,
+): value is ServiceCallerContext {
+  if (typeof value !== "object" || value === null) {
+    return false;
+  }
   const caller = value as Record<string, unknown>;
   return (
     isNonEmptyString(caller.sessionId) &&
-    (caller.parentSessionId === undefined || isNonEmptyString(caller.parentSessionId))
+    (caller.parentSessionId === undefined ||
+      isNonEmptyString(caller.parentSessionId))
   );
 }
 
@@ -51,7 +65,8 @@ export function sameServiceCaller(
   right: ServiceCallerContext,
 ): boolean {
   return (
-    left.sessionId === right.sessionId && left.parentSessionId === right.parentSessionId
+    left.sessionId === right.sessionId &&
+    left.parentSessionId === right.parentSessionId
   );
 }
 

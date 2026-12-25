@@ -1,13 +1,22 @@
 /**
- * custom-agents.ts — Load user-defined agents from project (.pi/agents/) and global ($PI_CODING_AGENT_DIR/agents/, default ~/.pi/agent/agents/) locations.
+ * custom-agents.ts — Load user-defined agents from project (.pi/agents/) and global
+ * ($PI_CODING_AGENT_DIR/agents/, default ~/.pi/agent/agents/) locations.
  */
 
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
+
 import { getAgentDir, parseFrontmatter } from "@earendil-works/pi-coding-agent";
+
 import { BUILTIN_TOOL_NAMES } from "#src/config/agent-types";
-import { isLockableField, type LockDeclaration } from "#src/config/invocation-config";
-import { parseThinkingLevel, thinkingLevelError } from "#src/config/thinking-level";
+import {
+  isLockableField,
+  type LockDeclaration,
+} from "#src/config/invocation-config";
+import {
+  parseThinkingLevel,
+  thinkingLevelError,
+} from "#src/config/thinking-level";
 import { debugLog } from "#src/debug";
 import { invalidMaxTurnsError } from "#src/limits";
 import type { AgentConfig } from "#src/types";
@@ -29,17 +38,25 @@ export function loadCustomAgents(
 
   const agents = new Map<string, AgentConfig>();
   loadFromDir(globalDir, agents, "global");
-  if (options.project === true) loadFromDir(projectDir, agents, "project");
+  if (options.project === true) {
+    loadFromDir(projectDir, agents, "project");
+  }
   return agents;
 }
 
 /** Load agent configs from a directory into the map. */
-function loadFromDir(dir: string, agents: Map<string, AgentConfig>, source: "project" | "global"): void {
-  if (!existsSync(dir)) return;
+function loadFromDir(
+  dir: string,
+  agents: Map<string, AgentConfig>,
+  source: "project" | "global",
+): void {
+  if (!existsSync(dir)) {
+    return;
+  }
 
   let files: string[];
   try {
-    files = readdirSync(dir).filter(f => f.endsWith(".md"));
+    files = readdirSync(dir).filter((f) => f.endsWith(".md"));
   } catch (err) {
     debugLog("readdirSync agents dir", err);
     return;
@@ -56,7 +73,7 @@ function loadFromDir(dir: string, agents: Map<string, AgentConfig>, source: "pro
       continue;
     }
 
-    const { frontmatter: fm, body } = parseFrontmatter(content);
+    const { body, frontmatter: fm } = parseFrontmatter(content);
 
     agents.set(name, {
       name,
@@ -68,10 +85,14 @@ function loadFromDir(dir: string, agents: Map<string, AgentConfig>, source: "pro
       maxTurns: nonNegativeInt(fm.max_turns, name),
       systemPrompt: body.trim(),
       promptMode: fm.prompt_mode === "replace" ? "replace" : "append",
-      inheritContext: fm.inherit_context != null ? fm.inherit_context === true : undefined,
-      runInBackground: fm.run_in_background != null ? fm.run_in_background === true : undefined,
+      inheritContext:
+        fm.inherit_context != null ? fm.inherit_context === true : undefined,
+      runInBackground:
+        fm.run_in_background != null
+          ? fm.run_in_background === true
+          : undefined,
       locked: lockDeclaration(fm.locked, name),
-      enabled: fm.enabled !== false,  // default true; explicitly false disables
+      enabled: fm.enabled !== false, // default true; explicitly false disables
       source,
     });
   }
@@ -92,16 +113,26 @@ function str(val: unknown): string | undefined {
  * spellings `tools:` accepts work here too. An entry naming no lockable field is
  * dropped rather than failing the agent's load.
  */
-function lockDeclaration(val: unknown, agentName: string): LockDeclaration | undefined {
-  if (typeof val === "boolean") return val ? true : undefined;
+function lockDeclaration(
+  val: unknown,
+  agentName: string,
+): LockDeclaration | undefined {
+  if (typeof val === "boolean") {
+    return val ? true : undefined;
+  }
 
   const entries = parseListField(val);
-  if (entries === undefined) return undefined;
+  if (entries === undefined) {
+    return undefined;
+  }
 
   const fields = entries.filter(isLockableField);
   const unknownEntries = entries.filter((entry) => !isLockableField(entry));
   if (unknownEntries.length > 0) {
-    debugLog(`agent ${agentName} frontmatter locked`, `unknown fields: ${unknownEntries.join(", ")}`);
+    debugLog(
+      `agent ${agentName} frontmatter locked`,
+      `unknown fields: ${unknownEntries.join(", ")}`,
+    );
   }
   return fields.length > 0 ? fields : undefined;
 }
@@ -113,10 +144,16 @@ function lockDeclaration(val: unknown, agentName: string): LockDeclaration | und
  * its own table down to `off`, silently disabling thinking for an agent whose author
  * asked for more of it. Inheriting the parent's level is the safer miss (Refs #834).
  */
-function thinkingLevel(val: unknown, agentName: string): AgentConfig["thinking"] {
+function thinkingLevel(
+  val: unknown,
+  agentName: string,
+): AgentConfig["thinking"] {
   const level = parseThinkingLevel(val);
   if (val != null && level === undefined) {
-    debugLog(`agent ${agentName} frontmatter thinking`, thinkingLevelError(val));
+    debugLog(
+      `agent ${agentName} frontmatter thinking`,
+      thinkingLevelError(val),
+    );
   }
   return level;
 }
@@ -140,12 +177,20 @@ function nonNegativeInt(val: unknown, agentName: string): number | undefined {
  * on commas.
  */
 function parseListField(val: unknown): string[] | undefined {
-  if (val === undefined || val === null) return undefined;
+  if (val === undefined || val === null) {
+    return undefined;
+  }
   const items = Array.isArray(val)
-    ? val.map(entry => String(entry).trim()).filter(Boolean)
-    // eslint-disable-next-line @typescript-eslint/no-base-to-string -- val is already narrowed past null/undefined; String() is the intended coercion here
-    : String(val).trim().split(",").map(entry => entry.trim()).filter(Boolean);
-  if (items.length === 0) return undefined;
+    ? val.map((entry) => String(entry).trim()).filter(Boolean)
+    : // eslint-disable-next-line @typescript-eslint/no-base-to-string -- null and undefined are already excluded.
+      String(val)
+        .trim()
+        .split(",")
+        .map((entry) => entry.trim())
+        .filter(Boolean);
+  if (items.length === 0) {
+    return undefined;
+  }
   return items.length === 1 && items[0] === "none" ? undefined : items;
 }
 
@@ -154,6 +199,8 @@ function parseListField(val: unknown): string[] | undefined {
  * omitted → defaults; "none"/empty → []; otherwise → listed items.
  */
 function listField(val: unknown, defaults: string[]): string[] {
-  if (val === undefined || val === null) return defaults;
+  if (val === undefined || val === null) {
+    return defaults;
+  }
   return parseListField(val) ?? [];
 }

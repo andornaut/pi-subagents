@@ -6,7 +6,9 @@
  */
 import type { AgentConfig } from "#src/types";
 
-export function makeAgentConfig(overrides: Partial<AgentConfig> = {}): AgentConfig {
+export function makeAgentConfig(
+  overrides: Partial<AgentConfig> = {},
+): AgentConfig {
   return {
     name: "test-agent",
     description: "Test agent",

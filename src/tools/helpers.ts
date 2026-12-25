@@ -1,12 +1,23 @@
 import type { AgentConfigLookup } from "#src/config/agent-types";
 import type { TurnBudget } from "#src/lifecycle/turn-limits";
 import { getLifetimeTotal, type LifetimeUsage } from "#src/lifecycle/usage";
-import { boundModelText, type ModelTextBounds } from "#src/observation/text-bounds";
-import { type AgentDetails, formatTokens, type ModelIdentity, modelLabel } from "#src/ui/display";
+import {
+  boundModelText,
+  type ModelTextBounds,
+} from "#src/observation/text-bounds";
+import {
+  type AgentDetails,
+  formatTokens,
+  type ModelIdentity,
+  modelLabel,
+} from "#src/ui/display";
 
 /** Build AgentDetails from a base + record-specific fields. */
 export function buildDetails(
-  base: Pick<AgentDetails, "displayName" | "description" | "subagentType" | "modelName" | "tags">,
+  base: Pick<
+    AgentDetails,
+    "displayName" | "description" | "subagentType" | "modelName" | "tags"
+  >,
   record: {
     toolUses: number;
     startedAt: number;
@@ -54,13 +65,20 @@ export function textResult<T = AgentDetails>(
   bounds?: ModelTextBounds,
 ) {
   return {
-    content: [{ type: "text" as const, text: boundModelText(msg, transcriptPath, bounds) }],
+    content: [
+      {
+        type: "text" as const,
+        text: boundModelText(msg, transcriptPath, bounds),
+      },
+    ],
     details,
   };
 }
 
 /** Format an agent's lifetime token total, or "" when zero. */
-export function formatLifetimeTokens(o: { lifetimeUsage: LifetimeUsage }): string {
+export function formatLifetimeTokens(o: {
+  lifetimeUsage: LifetimeUsage;
+}): string {
   const t = getLifetimeTotal(o.lifetimeUsage);
   return t > 0 ? formatTokens(t) : "";
 }
@@ -77,13 +95,22 @@ export interface TypeListRegistry extends AgentConfigLookup {
 /**
  * Build the full subagent-type list text for the subagent tool description.
  */
-export function buildTypeListText(registry: TypeListRegistry, agentDir: string): string {
-  const defaultNames = registry.getDefaultAgentNames().filter((name) => isEnabledAgent(registry, name));
-  const userNames = registry.getUserAgentNames().filter((name) => isEnabledAgent(registry, name));
+export function buildTypeListText(
+  registry: TypeListRegistry,
+  agentDir: string,
+): string {
+  const defaultNames = registry
+    .getDefaultAgentNames()
+    .filter((name) => isEnabledAgent(registry, name));
+  const userNames = registry
+    .getUserAgentNames()
+    .filter((name) => isEnabledAgent(registry, name));
 
   const defaultDescs = defaultNames.map((name) => {
     const cfg = registry.resolveAgentConfig(name);
-    const modelSuffix = cfg.model ? ` (${getModelLabelFromConfig(cfg.model)})` : "";
+    const modelSuffix = cfg.model
+      ? ` (${getModelLabelFromConfig(cfg.model)})`
+      : "";
     return `- ${name}: ${cfg.description}${modelSuffix}`;
   });
 
@@ -94,9 +121,15 @@ export function buildTypeListText(registry: TypeListRegistry, agentDir: string):
 
   return [
     ...(defaultDescs.length > 0 ? ["Default subagents:", ...defaultDescs] : []),
-    ...(customDescs.length > 0 ? ["", "Custom subagents:", ...customDescs] : []),
+    ...(customDescs.length > 0
+      ? ["", "Custom subagents:", ...customDescs]
+      : []),
     "",
-    `Custom subagents can be defined in ${agentDir}/agents/<name>.md (global) or .pi/agents/<name>.md (project). Global subagents load automatically. Project subagents require the global allowProjectResources opt-in and Pi project trust; when both are present, project subagents override global ones. Creating a .md file with the same name as a default subagent overrides it.`,
+    `Custom subagents can be defined in ${agentDir}/agents/<name>.md (global) or ` +
+      `.pi/agents/<name>.md (project). Global subagents load automatically. Project subagents require ` +
+      `the global allowProjectResources opt-in and Pi project trust; when both are present, project ` +
+      `subagents override global ones. Creating a .md file with the same name as a default subagent ` +
+      `overrides it.`,
   ].join("\n");
 }
 

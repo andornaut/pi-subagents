@@ -7,6 +7,7 @@
  * directly.
  */
 import { vi } from "vitest";
+
 import type { CreateSubagentSessionParams } from "#src/lifecycle/create-subagent-session";
 import type { SubagentSession } from "#src/lifecycle/subagent-session";
 import {
@@ -25,7 +26,10 @@ import {
  * (e.g., to inspect queued records or test abort behavior).
  */
 export function createBlockingFactory() {
-  return vi.fn((_params: CreateSubagentSessionParams) => new Promise<SubagentSession>(() => {}));
+  return vi.fn(
+    (_params: CreateSubagentSessionParams) =>
+      new Promise<SubagentSession>(() => {}),
+  );
 }
 
 // ── createSessionFactory ─────────────────────────────────────────────────────
@@ -35,8 +39,13 @@ export function createBlockingFactory() {
  * session. Returns the factory plus the stub and session so tests can configure
  * `runTurnLoop` and emit session events.
  */
-export function createSessionFactory(session: MockSession = createMockSession(), outputFile?: string) {
+export function createSessionFactory(
+  session: MockSession = createMockSession(),
+  outputFile?: string,
+) {
   const stub = createSubagentSessionStub(session, outputFile);
-  const factory = vi.fn(async (_params: CreateSubagentSessionParams) => toSubagentSession(stub));
+  const factory = vi.fn(async (_params: CreateSubagentSessionParams) =>
+    toSubagentSession(stub),
+  );
   return { factory, stub, session };
 }

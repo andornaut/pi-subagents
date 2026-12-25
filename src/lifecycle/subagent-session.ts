@@ -9,12 +9,13 @@
  * reaching through `subagentSession.session` from `Subagent` (Law of Demeter).
  */
 
-import type { Model } from "@earendil-works/pi-ai";
-import {
-  type AgentSession,
-  type AgentSessionEvent,
-  type ToolDefinition,
+import type { Api, Model } from "@earendil-works/pi-ai";
+import type {
+  AgentSession,
+  AgentSessionEvent,
+  ToolDefinition,
 } from "@earendil-works/pi-coding-agent";
+
 import type { ChildLifecyclePublisher } from "#src/lifecycle/child-lifecycle";
 import { emitChildSessionShutdown } from "#src/lifecycle/child-shutdown";
 import {
@@ -24,7 +25,10 @@ import {
   type TurnLimits,
   type TurnOutcome,
 } from "#src/lifecycle/turn-limits";
-import { getSessionContextPercent, type SessionStatsLike } from "#src/lifecycle/usage";
+import {
+  getSessionContextPercent,
+  type SessionStatsLike,
+} from "#src/lifecycle/usage";
 import { extractText } from "#src/session/context";
 import { getAgentConversation } from "#src/session/conversation";
 import type { SessionMessage, ThinkingLevel } from "#src/types";
@@ -100,7 +104,7 @@ export class SubagentSession {
   }
 
   /** The model the child is running now — a failover or `/model` switch shows here. */
-  get model(): Model<any> | undefined {
+  get model(): Model<Api> | undefined {
     return this._session.model;
   }
 
@@ -117,11 +121,18 @@ export class SubagentSession {
    * The session's first run prefixes the parent context captured at spawn and
    * emits `completed` once its prompt resolves; a later run does neither.
    */
-  async runTurnLoop(prompt: string, opts: TurnLoopOptions): Promise<TurnLoopResult> {
+  async runTurnLoop(
+    prompt: string,
+    opts: TurnLoopOptions,
+  ): Promise<TurnLoopResult> {
     const firstRun = !this.hasRun;
     this.hasRun = true;
     const tracker = new TurnBudgetTracker(this.meta.turnLimits);
-    const responseText = await this.promptForAnswer(firstRun ? this.withParentContext(prompt) : prompt, tracker, opts);
+    const responseText = await this.promptForAnswer(
+      firstRun ? this.withParentContext(prompt) : prompt,
+      tracker,
+      opts,
+    );
     if (firstRun) {
       this.meta.lifecycle.completed({
         sessionDir: this.meta.sessionDir,
@@ -149,7 +160,9 @@ export class SubagentSession {
     tracker: TurnBudgetTracker,
     opts: TurnLoopOptions,
   ): Promise<string> {
-    if (opts.signal?.aborted) return "";
+    if (opts.signal?.aborted) {
+      return "";
+    }
     const session = this._session;
     const unsubTurns = this.enforceTurnBudget(tracker, opts.onTurnBudget);
     const collector = collectResponseText(session);
@@ -176,7 +189,9 @@ export class SubagentSession {
     tracker: TurnBudgetTracker,
     report: ((budget: TurnBudget) => void) | undefined,
   ): () => void {
-    if (tracker.warnBeforeFirstTurn()) this.sendBudgetWarning(tracker);
+    if (tracker.warnBeforeFirstTurn()) {
+      this.sendBudgetWarning(tracker);
+    }
     report?.(tracker.budget);
     return this._session.subscribe((event: AgentSessionEvent) => {
       if (event.type === "turn_end") {
@@ -185,14 +200,22 @@ export class SubagentSession {
       } else if (event.type === "turn_start") {
         const action = tracker.onTurnStart();
         this.actOnTurnBudget(tracker, action);
-        if (action) report?.(tracker.budget);
+        if (action) {
+          report?.(tracker.budget);
+        }
       }
     });
   }
 
-  private actOnTurnBudget(tracker: TurnBudgetTracker, action: TurnBudgetAction): void {
-    if (action === "warn") this.sendBudgetWarning(tracker);
-    else if (action === "stop") void this._session.abort();
+  private actOnTurnBudget(
+    tracker: TurnBudgetTracker,
+    action: TurnBudgetAction,
+  ): void {
+    if (action === "warn") {
+      this.sendBudgetWarning(tracker);
+    } else if (action === "stop") {
+      void this._session.abort();
+    }
   }
 
   /**
@@ -268,11 +291,13 @@ export class SubagentSession {
    * (a retention sweep racing a manager teardown) emit and dispose exactly once.
    */
   async dispose(): Promise<void> {
-    if (this.disposed) return;
+    if (this.disposed) {
+      return;
+    }
     this.disposed = true;
     this.turnFailure.unsubscribe();
     await emitChildSessionShutdown(this._session);
-    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- dispose may not exist on all session implementations
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- Some sessions have no dispose.
     this._session.dispose?.();
     this.meta.lifecycle.disposed({ sessionId: this.meta.sessionId });
   }
@@ -284,7 +309,8 @@ export class SubagentSession {
  * What a failed turn reports when the provider named no reason. An empty
  * `errorMessage` is as uninformative as an absent one, so both land here.
  */
-const PROVIDER_ERROR_WITHOUT_MESSAGE = "provider reported an error with no message";
+const PROVIDER_ERROR_WITHOUT_MESSAGE =
+  "provider reported an error with no message";
 
 /**
  * Throw when the run's last turn ended in a provider error.
@@ -295,7 +321,9 @@ const PROVIDER_ERROR_WITHOUT_MESSAGE = "provider reported an error with no messa
  * one, and the run reports a successful, empty completion (#889).
  */
 function failIfProviderErrored(failure: string | undefined): void {
-  if (failure) throw new Error(failure);
+  if (failure) {
+    throw new Error(failure);
+  }
 }
 
 /**
@@ -323,10 +351,12 @@ function failIfProviderErrored(failure: string | undefined): void {
 function collectTurnFailure(session: AgentSession) {
   let failure = readLastTurnFailure(session);
   const unsubscribe = session.subscribe((event: AgentSessionEvent) => {
-    if (event.type !== "message_end" || event.message.role !== "assistant") return;
+    if (event.type !== "message_end" || event.message.role !== "assistant") {
+      return;
+    }
     failure =
       event.message.stopReason === "error"
-        ? // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- || intentional: an empty errorMessage is as uninformative as an absent one, and ?? would pass it through
+        ? // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- "" must fall back too.
           event.message.errorMessage || PROVIDER_ERROR_WITHOUT_MESSAGE
         : undefined;
   });
@@ -337,9 +367,13 @@ function collectTurnFailure(session: AgentSession) {
 function readLastTurnFailure(session: AgentSession): string | undefined {
   for (let i = session.messages.length - 1; i >= 0; i--) {
     const msg = session.messages[i];
-    if (msg.role !== "assistant") continue;
-    if (msg.stopReason !== "error") return undefined;
-    // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- || intentional: an empty errorMessage is as uninformative as an absent one, and ?? would pass it through
+    if (msg.role !== "assistant") {
+      continue;
+    }
+    if (msg.stopReason !== "error") {
+      return undefined;
+    }
+    // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- "" must fall back too.
     return msg.errorMessage || PROVIDER_ERROR_WITHOUT_MESSAGE;
   }
   return undefined;
@@ -358,8 +392,11 @@ function budgetWarningText(remaining: number): string {
 }
 
 /** How a `turn_end` bears on the budget: whether it failed, and whether the agent loop continues. */
-function turnOutcome(event: Extract<AgentSessionEvent, { type: "turn_end" }>): TurnOutcome {
-  const stopReason = event.message.role === "assistant" ? event.message.stopReason : undefined;
+function turnOutcome(
+  event: Extract<AgentSessionEvent, { type: "turn_end" }>,
+): TurnOutcome {
+  const stopReason =
+    event.message.role === "assistant" ? event.message.stopReason : undefined;
   return {
     failed: stopReason === "error" || stopReason === "aborted",
     ranTools: event.toolResults.length > 0,
@@ -390,9 +427,13 @@ function collectResponseText(session: AgentSession) {
 function getLastAssistantText(session: AgentSession): string {
   for (let i = session.messages.length - 1; i >= 0; i--) {
     const msg = session.messages[i];
-    if (msg.role !== "assistant") continue;
+    if (msg.role !== "assistant") {
+      continue;
+    }
     const text = extractText(msg.content).trim();
-    if (text) return text;
+    if (text) {
+      return text;
+    }
   }
   return "";
 }
@@ -405,7 +446,9 @@ function forwardAbortSignal(
   session: AgentSession,
   signal?: AbortSignal,
 ): () => void {
-  if (!signal) return () => {};
+  if (!signal) {
+    return () => {};
+  }
   const onAbort = (): void => {
     void session.abort();
   };

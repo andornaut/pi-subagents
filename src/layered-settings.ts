@@ -102,7 +102,9 @@ export function loadLayeredSettings<T>(
  *
  * @public
  */
-export function loadGlobalSettings<T>(source: LayeredSettingsSource<T>): Partial<T> {
+export function loadGlobalSettings<T>(
+  source: LayeredSettingsSource<T>,
+): Partial<T> {
   const { agentDir, filename, sanitize, warnLabel } = source;
   return readLayer(join(agentDir, filename), sanitize, warnLabel);
 }
@@ -117,7 +119,9 @@ export function loadProjectSettings<T>(
   source: LayeredSettingsSource<T>,
   projectAuthorized = false,
 ): Partial<T> {
-  if (!projectAuthorized) return {};
+  if (!projectAuthorized) {
+    return {};
+  }
   const { cwd, filename, sanitize, warnLabel } = source;
   return readLayer(join(cwd, ".pi", filename), sanitize, warnLabel);
 }
@@ -127,13 +131,21 @@ export function loadProjectSettings<T>(
 /**
  * Read one settings file. Missing → `{}` (silent). Malformed → `{}` + warn.
  */
-function readLayer<T>(path: string, sanitize: (raw: unknown) => Partial<T>, warnLabel: string): Partial<T> {
-  if (!existsSync(path)) return {};
+function readLayer<T>(
+  path: string,
+  sanitize: (raw: unknown) => Partial<T>,
+  warnLabel: string,
+): Partial<T> {
+  if (!existsSync(path)) {
+    return {};
+  }
   try {
     return sanitize(JSON.parse(readFileSync(path, "utf-8")));
   } catch (err) {
     const reason = err instanceof Error ? err.message : String(err);
-    console.warn(`[${warnLabel}] Ignoring malformed settings at ${path}: ${reason}`);
+    console.warn(
+      `[${warnLabel}] Ignoring malformed settings at ${path}: ${reason}`,
+    );
     return {};
   }
 }

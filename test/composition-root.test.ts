@@ -6,9 +6,18 @@
  * `test/session/provider-inheritance.test.ts`, but those tests pass whether or
  * not the root calls it — only this file fails if the wiring is removed.
  */
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const sdk = vi.hoisted(() => {
@@ -21,28 +30,38 @@ const sdk = vi.hoisted(() => {
   return {
     childRegistrations,
     childRuntime,
-    createRuntime: vi.fn(async (_paths: { authPath: string; modelsPath: string }): Promise<unknown> => childRuntime),
+    createRuntime: vi.fn(
+      async (_paths: {
+        authPath: string;
+        modelsPath: string;
+      }): Promise<unknown> => childRuntime,
+    ),
     createAgentSession: vi.fn(
       async (_options: Record<string, unknown>): Promise<unknown> => ({
         session: { marker: "session" },
       }),
     ),
     // Stands in for `new ModelRegistry(runtime)`; records what the root replays.
-    ModelRegistry: vi.fn(function (this: Record<string, unknown>, runtime: unknown) {
+    ModelRegistry: vi.fn(function (
+      this: Record<string, unknown>,
+      runtime: unknown,
+    ) {
       this.runtimeGivenToRegistry = runtime;
       this.registerProvider = (a: unknown, b?: unknown) => {
-        if (b === undefined) childRegistrations.native.push(a);
-        else childRegistrations.configured.push([a as string, b]);
+        if (b === undefined) {
+          childRegistrations.native.push(a);
+        } else {
+          childRegistrations.configured.push([a as string, b]);
+        }
       };
     }),
   };
 });
 
 vi.mock("@earendil-works/pi-coding-agent", async () => {
-  const actual =
-    await vi.importActual<typeof import("@earendil-works/pi-coding-agent")>(
-      "@earendil-works/pi-coding-agent",
-    );
+  const actual = await vi.importActual<
+    typeof import("@earendil-works/pi-coding-agent")
+  >("@earendil-works/pi-coding-agent");
   return {
     ...actual,
     createAgentSession: sdk.createAgentSession,
@@ -52,13 +71,17 @@ vi.mock("@earendil-works/pi-coding-agent", async () => {
 });
 
 vi.mock("#src/lifecycle/create-subagent-session", async () => {
-  const actual = await vi.importActual<typeof import("#src/lifecycle/create-subagent-session")>(
-    "#src/lifecycle/create-subagent-session",
-  );
+  const actual = await vi.importActual<
+    typeof import("#src/lifecycle/create-subagent-session")
+  >("#src/lifecycle/create-subagent-session");
   return { ...actual, createSubagentSession: vi.fn() };
 });
 
-import { DefaultResourceLoader, SessionManager } from "@earendil-works/pi-coding-agent";
+import {
+  DefaultResourceLoader,
+  SessionManager,
+} from "@earendil-works/pi-coding-agent";
+
 import subagentsExtension from "#src/index";
 import { ConcurrencyLimiter } from "#src/lifecycle/concurrency-limiter";
 import { createSubagentSession } from "#src/lifecycle/create-subagent-session";
@@ -68,8 +91,16 @@ import {
   getSubagentsService,
   type ServiceCallerContext,
 } from "#src/service/service";
-import { createSettingsDirs, type SettingsDirs } from "#test/helpers/tmp-settings-dirs";
-import { createMockSession, createSubagentSessionStub, toSubagentSession } from "./helpers/mock-session";
+import {
+  createSettingsDirs,
+  type SettingsDirs,
+} from "#test/helpers/tmp-settings-dirs";
+
+import {
+  createMockSession,
+  createSubagentSessionStub,
+  toSubagentSession,
+} from "./helpers/mock-session";
 
 const SERVICE_KEY = Symbol.for("@andornaut/pi-subagents:service");
 
@@ -88,26 +119,39 @@ function makePi() {
   const handlers = new Map<string, any[]>();
   const busHandlers = new Map<string, Array<(data: unknown) => void>>();
   const emit = vi.fn((channel: string, data: unknown) => {
-    for (const handler of [...(busHandlers.get(channel) ?? [])]) handler(data);
+    for (const handler of [...(busHandlers.get(channel) ?? [])]) {
+      handler(data);
+    }
   });
   const on = vi.fn((channel: string, handler: (data: unknown) => void) => {
     const registered = busHandlers.get(channel);
-    if (registered) registered.push(handler);
-    else busHandlers.set(channel, [handler]);
+    if (registered) {
+      registered.push(handler);
+    } else {
+      busHandlers.set(channel, [handler]);
+    }
     return () => {
       const current = busHandlers.get(channel) ?? [];
-      busHandlers.set(channel, current.filter((candidate) => candidate !== handler));
+      busHandlers.set(
+        channel,
+        current.filter((candidate) => candidate !== handler),
+      );
     };
   });
   return {
     pi: {
       registerMessageRenderer: vi.fn(),
       registerTool: vi.fn((tool: any) => tools.set(tool.name, tool)),
-      registerCommand: vi.fn((name: string, command: any) => commands.set(name, { name, ...command })),
+      registerCommand: vi.fn((name: string, command: any) =>
+        commands.set(name, { name, ...command }),
+      ),
       on: vi.fn((event: string, handler: any) => {
         const registered = handlers.get(event);
-        if (registered) registered.push(handler);
-        else handlers.set(event, [handler]);
+        if (registered) {
+          registered.push(handler);
+        } else {
+          handlers.set(event, [handler]);
+        }
       }),
       events: { emit, on },
       appendEntry: vi.fn(),
@@ -128,6 +172,7 @@ function makePi() {
      */
     fire: async (event: string, ...args: any[]) => {
       for (const handler of handlers.get(event) ?? []) {
+        // eslint-disable-next-line no-await-in-loop -- Pi runs handlers one after another.
         await handler(...args);
       }
     },
@@ -145,8 +190,12 @@ function makeParentRegistry() {
       find: vi.fn(),
       getAvailable: vi.fn(() => []),
       getRegisteredProviderIds: vi.fn(() => ["claude-bridge", "native-bridge"]),
-      getRegisteredNativeProvider: vi.fn((id: string) => (id === "native-bridge" ? native : undefined)),
-      getRegisteredProviderConfig: vi.fn((id: string) => (id === "claude-bridge" ? config : undefined)),
+      getRegisteredNativeProvider: vi.fn((id: string) =>
+        id === "native-bridge" ? native : undefined,
+      ),
+      getRegisteredProviderConfig: vi.fn((id: string) =>
+        id === "claude-bridge" ? config : undefined,
+      ),
     } as any,
   };
 }
@@ -182,11 +231,17 @@ function makeSessionStartCtx(
 /** Run the extension far enough to capture the deps bag the root assembled. */
 async function captureSessionFactoryIO(parentRegistry: unknown) {
   vi.mocked(createSubagentSession).mockResolvedValue(
-    toSubagentSession(createSubagentSessionStub(createMockSession(), "/sessions/child.jsonl")),
+    toSubagentSession(
+      createSubagentSessionStub(createMockSession(), "/sessions/child.jsonl"),
+    ),
   );
-  const { pi, tools, fire } = makePi();
+  const { fire, pi, tools } = makePi();
   subagentsExtension(pi);
-  await fire("session_start", {}, makeSessionStartCtx(parentRegistry, makeRecordingUI()));
+  await fire(
+    "session_start",
+    {},
+    makeSessionStartCtx(parentRegistry, makeRecordingUI()),
+  );
 
   await tools.get("subagent").execute(
     "tool-call-1",
@@ -210,7 +265,7 @@ describe("composition root: io.createSession", () => {
     sdk.childRegistrations.native.length = 0;
     sdk.childRegistrations.configured.length = 0;
     sdk.createAgentSession.mockClear();
-    const { registry, native, config } = makeParentRegistry();
+    const { config, native, registry } = makeParentRegistry();
 
     const io = (await captureSessionFactoryIO(registry)).io;
     await io.createSession({
@@ -231,7 +286,9 @@ describe("composition root: io.createSession", () => {
 
     // Both registration forms are replayed onto the child's own registry.
     expect(sdk.childRegistrations.native).toEqual([native]);
-    expect(sdk.childRegistrations.configured).toEqual([["claude-bridge", config]]);
+    expect(sdk.childRegistrations.configured).toEqual([
+      ["claude-bridge", config],
+    ]);
   });
 
   it("derives the child runtime's auth and models paths from the session's agent dir", async () => {
@@ -286,17 +343,25 @@ describe("composition root: widget activation", () => {
 
   it("renders the widget for an agent spawned with no model tool call", async () => {
     vi.mocked(createSubagentSession).mockResolvedValue(
-      toSubagentSession(createSubagentSessionStub(createMockSession(), "/sessions/child.jsonl")),
+      toSubagentSession(
+        createSubagentSessionStub(createMockSession(), "/sessions/child.jsonl"),
+      ),
     );
-    const { pi, fire } = makePi();
+    const { fire, pi } = makePi();
     subagentsExtension(pi);
 
     const ui = makeRecordingUI();
-    await fire("session_start", {}, makeSessionStartCtx(makeParentRegistry().registry, ui, true));
+    await fire(
+      "session_start",
+      {},
+      makeSessionStartCtx(makeParentRegistry().registry, ui, true),
+    );
 
     // The reported path: a command handler spawning through the published
     // service, so nothing in the parent loop ever emits a tool call.
-    getSubagentsService()!.spawn(makeCaller(), "general-purpose", "hi", { description: "child" });
+    getSubagentsService()!.spawn(makeCaller(), "general-purpose", "hi", {
+      description: "child",
+    });
 
     expect(ui.setWidget).toHaveBeenCalled();
 
@@ -305,19 +370,31 @@ describe("composition root: widget activation", () => {
 
   it("ages a finished agent out of the widget on the parent's next turn", async () => {
     vi.mocked(createSubagentSession).mockResolvedValue(
-      toSubagentSession(createSubagentSessionStub(createMockSession(), "/sessions/child.jsonl")),
+      toSubagentSession(
+        createSubagentSessionStub(createMockSession(), "/sessions/child.jsonl"),
+      ),
     );
-    const { pi, fire } = makePi();
+    const { fire, pi } = makePi();
     subagentsExtension(pi);
 
     const ui = makeRecordingUI();
-    await fire("session_start", {}, makeSessionStartCtx(makeParentRegistry().registry, ui, true));
+    await fire(
+      "session_start",
+      {},
+      makeSessionStartCtx(makeParentRegistry().registry, ui, true),
+    );
 
-    getSubagentsService()!.spawn(makeCaller(), "general-purpose", "hi", { description: "child" });
+    getSubagentsService()!.spawn(makeCaller(), "general-purpose", "hi", {
+      description: "child",
+    });
     await vi.advanceTimersByTimeAsync(300);
 
     // The run finished within this turn, so the row is seeded at age 0 and still shown.
-    expect(ui.setWidget).toHaveBeenLastCalledWith("agents", expect.any(Function), expect.anything());
+    expect(ui.setWidget).toHaveBeenLastCalledWith(
+      "agents",
+      expect.any(Function),
+      expect.anything(),
+    );
 
     await fire("turn_start", {}, { signal: undefined });
 
@@ -327,7 +404,7 @@ describe("composition root: widget activation", () => {
   });
 
   it("no longer subscribes to tool_execution_start", () => {
-    const { pi, handlers } = makePi();
+    const { handlers, pi } = makePi();
 
     subagentsExtension(pi);
 
@@ -358,18 +435,30 @@ describe("composition root: widget teardown", () => {
    */
   async function completeAgentIntoWidget() {
     vi.mocked(createSubagentSession).mockResolvedValue(
-      toSubagentSession(createSubagentSessionStub(createMockSession(), "/sessions/child.jsonl")),
+      toSubagentSession(
+        createSubagentSessionStub(createMockSession(), "/sessions/child.jsonl"),
+      ),
     );
-    const { pi, fire } = makePi();
+    const { fire, pi } = makePi();
     subagentsExtension(pi);
 
     const ui = makeRecordingUI();
-    await fire("session_start", {}, makeSessionStartCtx(makeParentRegistry().registry, ui, true));
-    getSubagentsService()!.spawn(makeCaller(), "general-purpose", "hi", { description: "child" });
+    await fire(
+      "session_start",
+      {},
+      makeSessionStartCtx(makeParentRegistry().registry, ui, true),
+    );
+    getSubagentsService()!.spawn(makeCaller(), "general-purpose", "hi", {
+      description: "child",
+    });
     await vi.advanceTimersByTimeAsync(300);
 
     // The run finished within this turn, so the row lingers and the widget stays up.
-    expect(ui.setWidget).toHaveBeenLastCalledWith("agents", expect.any(Function), expect.anything());
+    expect(ui.setWidget).toHaveBeenLastCalledWith(
+      "agents",
+      expect.any(Function),
+      expect.anything(),
+    );
     return { ui, fire };
   }
 
@@ -383,7 +472,7 @@ describe("composition root: widget teardown", () => {
   });
 
   it("unregisters the widget and status entry on session_shutdown", async () => {
-    const { ui, fire } = await completeAgentIntoWidget();
+    const { fire, ui } = await completeAgentIntoWidget();
 
     await fire("session_shutdown", {}, {});
 
@@ -406,11 +495,17 @@ describe("composition root: prompt-inheritance wiring", () => {
     // before reading back the one this spawn makes.
     vi.mocked(createSubagentSession).mockClear();
     vi.mocked(createSubagentSession).mockResolvedValue(
-      toSubagentSession(createSubagentSessionStub(createMockSession(), "/sessions/child.jsonl")),
+      toSubagentSession(
+        createSubagentSessionStub(createMockSession(), "/sessions/child.jsonl"),
+      ),
     );
-    const { pi, tools, fire } = makePi();
+    const { fire, pi, tools } = makePi();
     subagentsExtension(pi);
-    await fire("session_start", {}, makeSessionStartCtx(makeParentRegistry().registry, makeRecordingUI()));
+    await fire(
+      "session_start",
+      {},
+      makeSessionStartCtx(makeParentRegistry().registry, makeRecordingUI()),
+    );
     if (systemPromptOptions !== undefined) {
       await fire("before_agent_start", { systemPromptOptions });
     }
@@ -471,8 +566,11 @@ describe("composition root: prompt-inheritance wiring", () => {
 
     afterEach(() => {
       vi.mocked(process.cwd).mockRestore();
-      if (originalAgentDir === undefined) delete process.env.PI_CODING_AGENT_DIR;
-      else process.env.PI_CODING_AGENT_DIR = originalAgentDir;
+      if (originalAgentDir === undefined) {
+        delete process.env.PI_CODING_AGENT_DIR;
+      } else {
+        process.env.PI_CODING_AGENT_DIR = originalAgentDir;
+      }
       rmSync(projectDir, { recursive: true, force: true });
       rmSync(globalDir, { recursive: true, force: true });
     });
@@ -516,23 +614,40 @@ describe("composition root: parent tool list", () => {
   it("reads the parent's registered tools when a child asks, not when the extension loads", async () => {
     vi.mocked(createSubagentSession).mockClear();
     vi.mocked(createSubagentSession).mockResolvedValue(
-      toSubagentSession(createSubagentSessionStub(createMockSession(), "/sessions/child.jsonl")),
+      toSubagentSession(
+        createSubagentSessionStub(createMockSession(), "/sessions/child.jsonl"),
+      ),
     );
-    const { pi, tools, fire } = makePi();
+    const { fire, pi, tools } = makePi();
     subagentsExtension(pi);
-    await fire("session_start", {}, makeSessionStartCtx(makeParentRegistry().registry, makeRecordingUI()));
+    await fire(
+      "session_start",
+      {},
+      makeSessionStartCtx(makeParentRegistry().registry, makeRecordingUI()),
+    );
     await tools.get("subagent").execute(
       "tool-call-1",
-      { prompt: "hi", description: "child", subagent_type: "general-purpose", run_in_background: true },
+      {
+        prompt: "hi",
+        description: "child",
+        subagent_type: "general-purpose",
+        run_in_background: true,
+      },
       undefined,
       undefined,
     );
     const [, deps] = vi.mocked(createSubagentSession).mock.calls[0];
 
     // An MCP server connects in the background, so its tools register after load.
-    vi.mocked(pi.getAllTools).mockReturnValue([{ name: "read" }, { name: "mcp__github__get_issue" }]);
+    vi.mocked(pi.getAllTools).mockReturnValue([
+      { name: "read" },
+      { name: "mcp__github__get_issue" },
+    ]);
 
-    expect(deps.listParentToolNames()).toEqual(["read", "mcp__github__get_issue"]);
+    expect(deps.listParentToolNames()).toEqual([
+      "read",
+      "mcp__github__get_issue",
+    ]);
   });
 });
 
@@ -544,17 +659,27 @@ describe("composition root: child project trust", () => {
   async function spawnUnderParentTrust(trusted: boolean) {
     vi.mocked(createSubagentSession).mockClear();
     vi.mocked(createSubagentSession).mockResolvedValue(
-      toSubagentSession(createSubagentSessionStub(createMockSession(), "/sessions/child.jsonl")),
+      toSubagentSession(
+        createSubagentSessionStub(createMockSession(), "/sessions/child.jsonl"),
+      ),
     );
-    const { pi, tools, fire } = makePi();
+    const { fire, pi, tools } = makePi();
     subagentsExtension(pi);
-    const ctx = makeSessionStartCtx(makeParentRegistry().registry, makeRecordingUI());
+    const ctx = makeSessionStartCtx(
+      makeParentRegistry().registry,
+      makeRecordingUI(),
+    );
     ctx.isProjectTrusted = vi.fn(() => trusted);
     await fire("session_start", {}, ctx);
 
     await tools.get("subagent").execute(
       "tool-call-1",
-      { prompt: "hi", description: "child", subagent_type: "general-purpose", run_in_background: true },
+      {
+        prompt: "hi",
+        description: "child",
+        subagent_type: "general-purpose",
+        run_in_background: true,
+      },
       undefined,
       undefined,
     );
@@ -566,7 +691,9 @@ describe("composition root: child project trust", () => {
     await spawnUnderParentTrust(false);
 
     expect(createSubagentSession).toHaveBeenCalledWith(
-      expect.objectContaining({ snapshot: expect.objectContaining({ projectTrusted: false }) }),
+      expect.objectContaining({
+        snapshot: expect.objectContaining({ projectTrusted: false }),
+      }),
       expect.anything(),
     );
   });
@@ -579,13 +706,18 @@ describe("composition root: child project trust", () => {
       dirs.writeGlobal({ theme: "solarized" });
       writeSkill(join(dirs.globalDir, "skills"), "global-skill");
       dirs.writeProject({ theme: "dark" });
-      mkdirSync(join(dirs.projectDir, ".pi", "extensions"), { recursive: true });
+      mkdirSync(join(dirs.projectDir, ".pi", "extensions"), {
+        recursive: true,
+      });
       writeFileSync(
         join(dirs.projectDir, ".pi", "extensions", "project-ext.ts"),
         "export default function () {}\n",
       );
       writeSkill(join(dirs.projectDir, ".pi", "skills"), "project-pi-skill");
-      writeSkill(join(dirs.projectDir, ".agents", "skills"), "project-agents-skill");
+      writeSkill(
+        join(dirs.projectDir, ".agents", "skills"),
+        "project-agents-skill",
+      );
     });
 
     afterEach(() => {
@@ -598,19 +730,27 @@ describe("composition root: child project trust", () => {
      */
     async function loadChild(projectTrusted: boolean) {
       const [, deps] = await spawnUnderParentTrust(projectTrusted);
-      const settings = deps.io.createSettingsManager(dirs.projectDir, dirs.globalDir, { projectTrusted });
+      const settings = deps.io.createSettingsManager(
+        dirs.projectDir,
+        dirs.globalDir,
+        { projectTrusted },
+      );
       const loader = deps.io.createResourceLoader({
         cwd: dirs.projectDir,
         agentDir: dirs.globalDir,
         settingsManager: deps.io.createLoaderSettingsManager(settings),
       });
-      if (!(loader instanceof DefaultResourceLoader)) throw new Error("expected Pi's DefaultResourceLoader");
+      if (!(loader instanceof DefaultResourceLoader)) {
+        throw new Error("expected Pi's DefaultResourceLoader");
+      }
       await loader.reload();
       return {
         settings,
         loadsProjectExtension: loader
           .getExtensions()
-          .extensions.some((extension) => extension.path.endsWith("project-ext.ts")),
+          .extensions.some((extension) =>
+            extension.path.endsWith("project-ext.ts"),
+          ),
         skillNames: loader.getSkills().skills.map((skill) => skill.name),
       };
     }
@@ -661,14 +801,19 @@ describe("composition root: child project trust", () => {
 
     afterEach(() => {
       vi.mocked(process.cwd).mockRestore();
-      if (originalAgentDir === undefined) delete process.env.PI_CODING_AGENT_DIR;
-      else process.env.PI_CODING_AGENT_DIR = originalAgentDir;
+      if (originalAgentDir === undefined) {
+        delete process.env.PI_CODING_AGENT_DIR;
+      } else {
+        process.env.PI_CODING_AGENT_DIR = originalAgentDir;
+      }
       rmSync(settingsDir, { recursive: true, force: true });
     });
 
     it("keeps the session's untrusted decision in the loader's filtered view", async () => {
       const [, deps] = await spawnUnderParentTrust(false);
-      const settings = deps.io.createSettingsManager(settingsDir, settingsDir, { projectTrusted: false });
+      const settings = deps.io.createSettingsManager(settingsDir, settingsDir, {
+        projectTrusted: false,
+      });
 
       const loaderSettings = deps.io.createLoaderSettingsManager(settings);
 
@@ -679,21 +824,25 @@ describe("composition root: child project trust", () => {
 });
 
 describe("composition root: session manager", () => {
-  it.skipIf(process.platform === "win32")("makes child transcript directories private", async () => {
-    const io = (await captureSessionFactoryIO(makeParentRegistry().registry)).io;
-    const root = mkdtempSync(join(tmpdir(), "pi-root-session-mode-"));
-    const tasks = join(root, "tasks");
-    try {
-      mkdirSync(tasks, { recursive: true });
-      chmodSync(tasks, 0o755);
+  it.skipIf(process.platform === "win32")(
+    "makes child transcript directories private",
+    async () => {
+      const io = (await captureSessionFactoryIO(makeParentRegistry().registry))
+        .io;
+      const root = mkdtempSync(join(tmpdir(), "pi-root-session-mode-"));
+      const tasks = join(root, "tasks");
+      try {
+        mkdirSync(tasks, { recursive: true });
+        chmodSync(tasks, 0o755);
 
-      io.createSessionManager(root, tasks);
+        io.createSessionManager(root, tasks);
 
-      expect(statSync(tasks).mode & 0o777).toBe(0o700);
-    } finally {
-      rmSync(root, { recursive: true, force: true });
-    }
-  });
+        expect(statSync(tasks).mode & 0o777).toBe(0o700);
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+    },
+  );
 });
 
 describe("composition root: service caller identity", () => {
@@ -715,37 +864,61 @@ describe("composition root: service caller identity", () => {
 
   afterEach(() => {
     vi.mocked(process.cwd).mockRestore();
-    if (originalAgentDir === undefined) delete process.env.PI_CODING_AGENT_DIR;
-    else process.env.PI_CODING_AGENT_DIR = originalAgentDir;
+    if (originalAgentDir === undefined) {
+      delete process.env.PI_CODING_AGENT_DIR;
+    } else {
+      process.env.PI_CODING_AGENT_DIR = originalAgentDir;
+    }
     rmSync(root, { recursive: true, force: true });
   });
 
   it("keeps a child from replacing, calling, or unpublishing its parent's service", async () => {
     vi.mocked(createSubagentSession).mockClear();
     vi.mocked(createSubagentSession).mockResolvedValue(
-      toSubagentSession(createSubagentSessionStub(createMockSession(), "/sessions/parent-child.jsonl")),
+      toSubagentSession(
+        createSubagentSessionStub(
+          createMockSession(),
+          "/sessions/parent-child.jsonl",
+        ),
+      ),
     );
     const spawn = vi.spyOn(SubagentManager.prototype, "spawn");
-    const resume = vi.spyOn(SubagentManager.prototype, "resume").mockResolvedValue({
-      kind: "refused",
-      reason: "no-session",
-    });
+    const resume = vi
+      .spyOn(SubagentManager.prototype, "resume")
+      .mockResolvedValue({
+        kind: "refused",
+        reason: "no-session",
+      });
     const parent = makePi();
     const child = makePi();
     let childStopped = false;
     let parentStopped = false;
 
     try {
-      const parentManager = SessionManager.create(projectDir, join(root, "parent-sessions"), {
-        id: "parent-session",
-      });
-      const childManager = SessionManager.create(projectDir, join(root, "child-sessions"), {
-        id: "child-session",
-        parentSession: parentManager.getSessionId(),
-      });
-      const parentCtx = makeSessionStartCtx(makeParentRegistry().registry, makeRecordingUI());
+      const parentManager = SessionManager.create(
+        projectDir,
+        join(root, "parent-sessions"),
+        {
+          id: "parent-session",
+        },
+      );
+      const childManager = SessionManager.create(
+        projectDir,
+        join(root, "child-sessions"),
+        {
+          id: "child-session",
+          parentSession: parentManager.getSessionId(),
+        },
+      );
+      const parentCtx = makeSessionStartCtx(
+        makeParentRegistry().registry,
+        makeRecordingUI(),
+      );
       parentCtx.sessionManager = parentManager;
-      const childCtx = makeSessionStartCtx(makeParentRegistry().registry, makeRecordingUI());
+      const childCtx = makeSessionStartCtx(
+        makeParentRegistry().registry,
+        makeRecordingUI(),
+      );
       childCtx.sessionManager = childManager;
 
       subagentsExtension(parent.pi);
@@ -764,16 +937,18 @@ describe("composition root: service caller identity", () => {
         sessionId: "child-session",
         parentSessionId: "parent-session",
       });
-      expect(() => parentService.spawn(childCaller, "general-purpose", "child spawn")).toThrow(
-        /child sessions/i,
-      );
-      await expect(parentService.resume(childCaller, "missing", "child resume")).rejects.toThrow(
-        /child sessions/i,
-      );
+      expect(() =>
+        parentService.spawn(childCaller, "general-purpose", "child spawn"),
+      ).toThrow(/child sessions/i);
+      await expect(
+        parentService.resume(childCaller, "missing", "child resume"),
+      ).rejects.toThrow(/child sessions/i);
       expect(spawn).not.toHaveBeenCalled();
       expect(resume).not.toHaveBeenCalled();
 
-      await expect(parentService.resume(parentCaller, "missing", "parent resume")).resolves.toEqual({
+      await expect(
+        parentService.resume(parentCaller, "missing", "parent resume"),
+      ).resolves.toEqual({
         kind: "refused",
         reason: "no-session",
       });
@@ -783,7 +958,11 @@ describe("composition root: service caller identity", () => {
       childStopped = true;
       expect(getSubagentsService()).toBe(parentService);
 
-      const id = parentService.spawn(parentCaller, "general-purpose", "parent spawn");
+      const id = parentService.spawn(
+        parentCaller,
+        "general-purpose",
+        "parent spawn",
+      );
       expect(spawn).toHaveBeenCalledOnce();
       expect(parentService.getRecord(id)?.description).toBe("parent spawn");
 
@@ -791,8 +970,12 @@ describe("composition root: service caller identity", () => {
       parentStopped = true;
       expect(getSubagentsService()).toBeUndefined();
     } finally {
-      if (!childStopped) await child.fire("session_shutdown", {}, {});
-      if (!parentStopped) await parent.fire("session_shutdown", {}, {});
+      if (!childStopped) {
+        await child.fire("session_shutdown", {}, {});
+      }
+      if (!parentStopped) {
+        await parent.fire("session_shutdown", {}, {});
+      }
       spawn.mockRestore();
       resume.mockRestore();
     }
@@ -819,20 +1002,29 @@ describe("composition root: project resource policy", () => {
 
   afterEach(() => {
     vi.mocked(process.cwd).mockRestore();
-    if (originalAgentDir === undefined) delete process.env.PI_CODING_AGENT_DIR;
-    else process.env.PI_CODING_AGENT_DIR = originalAgentDir;
+    if (originalAgentDir === undefined) {
+      delete process.env.PI_CODING_AGENT_DIR;
+    } else {
+      process.env.PI_CODING_AGENT_DIR = originalAgentDir;
+    }
     rmSync(projectDir, { recursive: true, force: true });
     rmSync(globalDir, { recursive: true, force: true });
   });
 
   function optInGlobally(): void {
-    writeFileSync(join(globalDir, "subagents.json"), JSON.stringify({ allowProjectResources: true }));
+    writeFileSync(
+      join(globalDir, "subagents.json"),
+      JSON.stringify({ allowProjectResources: true }),
+    );
   }
 
   async function registeredDescription(trusted: boolean): Promise<string> {
-    const { pi, tools, fire } = makePi();
+    const { fire, pi, tools } = makePi();
     subagentsExtension(pi);
-    const ctx = makeSessionStartCtx(makeParentRegistry().registry, makeRecordingUI());
+    const ctx = makeSessionStartCtx(
+      makeParentRegistry().registry,
+      makeRecordingUI(),
+    );
     ctx.cwd = projectDir;
     ctx.isProjectTrusted = vi.fn(() => trusted);
     await fire("session_start", {}, ctx);
@@ -887,9 +1079,18 @@ describe("composition root: session directory policy", () => {
         `---\ndescription: ${marker}\n---\n\nProject prompt.`,
       );
     }
-    writeFileSync(join(processDir, ".pi", "subagents.json"), "not valid JSON {");
-    writeFileSync(join(sessionDir, ".pi", "subagents.json"), JSON.stringify({ maxConcurrent: 2 }));
-    writeFileSync(join(globalDir, "subagents.json"), JSON.stringify({ allowProjectResources: true }));
+    writeFileSync(
+      join(processDir, ".pi", "subagents.json"),
+      "not valid JSON {",
+    );
+    writeFileSync(
+      join(sessionDir, ".pi", "subagents.json"),
+      JSON.stringify({ maxConcurrent: 2 }),
+    );
+    writeFileSync(
+      join(globalDir, "subagents.json"),
+      JSON.stringify({ allowProjectResources: true }),
+    );
     originalAgentDir = process.env.PI_CODING_AGENT_DIR;
     process.env.PI_CODING_AGENT_DIR = globalDir;
     vi.spyOn(process, "cwd").mockReturnValue(processDir);
@@ -897,8 +1098,11 @@ describe("composition root: session directory policy", () => {
 
   afterEach(() => {
     vi.mocked(process.cwd).mockRestore();
-    if (originalAgentDir === undefined) delete process.env.PI_CODING_AGENT_DIR;
-    else process.env.PI_CODING_AGENT_DIR = originalAgentDir;
+    if (originalAgentDir === undefined) {
+      delete process.env.PI_CODING_AGENT_DIR;
+    } else {
+      process.env.PI_CODING_AGENT_DIR = originalAgentDir;
+    }
     rmSync(processDir, { recursive: true, force: true });
     rmSync(sessionDir, { recursive: true, force: true });
     rmSync(globalDir, { recursive: true, force: true });
@@ -911,14 +1115,18 @@ describe("composition root: session directory policy", () => {
       warnings.push(args.map(String).join(" "));
     };
     try {
-      const { pi, tools, commands, fire } = makePi();
+      const { commands, fire, pi, tools } = makePi();
       subagentsExtension(pi);
-      const ctx = makeSessionStartCtx(makeParentRegistry().registry, makeRecordingUI());
+      const ctx = makeSessionStartCtx(
+        makeParentRegistry().registry,
+        makeRecordingUI(),
+      );
       ctx.cwd = sessionDir;
       ctx.isProjectTrusted = vi.fn(() => true);
       await fire("session_start", {}, ctx);
       return { pi, tools, commands, fire, warnings };
     } finally {
+      // eslint-disable-next-line require-atomic-updates -- This restores the saved function.
       console.warn = originalWarn;
     }
   }
@@ -929,7 +1137,9 @@ describe("composition root: session directory policy", () => {
 
     expect(description).toContain("SESSION-MARKER");
     expect(description).not.toContain("PROCESS-MARKER");
-    expect(warnings.filter((warning) => warning.includes("[pi-subagents]"))).toEqual([]);
+    expect(
+      warnings.filter((warning) => warning.includes("[pi-subagents]")),
+    ).toEqual([]);
   });
 
   it("writes settings only into the trusted session directory", async () => {
@@ -942,17 +1152,24 @@ describe("composition root: session directory policy", () => {
 
     await commands.get("subagents:settings").handler("", { ui });
 
-    expect(JSON.parse(readFileSync(join(sessionDir, ".pi", "subagents.json"), "utf-8"))).toEqual(
-      expect.objectContaining({ maxConcurrent: 9 }),
-    );
-    expect(readFileSync(join(processDir, ".pi", "subagents.json"), "utf-8")).toBe("not valid JSON {");
-    expect(warnings.filter((warning) => warning.includes("[pi-subagents]"))).toEqual([]);
+    expect(
+      JSON.parse(
+        readFileSync(join(sessionDir, ".pi", "subagents.json"), "utf-8"),
+      ),
+    ).toEqual(expect.objectContaining({ maxConcurrent: 9 }));
+    expect(
+      readFileSync(join(processDir, ".pi", "subagents.json"), "utf-8"),
+    ).toBe("not valid JSON {");
+    expect(
+      warnings.filter((warning) => warning.includes("[pi-subagents]")),
+    ).toEqual([]);
   });
 
   it("refreshes the advertised default max turns after a settings change", async () => {
-    const { tools, commands } = await startSession();
+    const { commands, tools } = await startSession();
     const maxTurnsDescription = () =>
-      tools.get("subagent").parameters.properties.max_turns.description as string;
+      tools.get("subagent").parameters.properties.max_turns
+        .description as string;
     expect(maxTurnsDescription()).toContain("operator-configured default (30)");
 
     const ui = {
@@ -963,32 +1180,45 @@ describe("composition root: session directory policy", () => {
     await commands.get("subagents:settings").handler("", { ui });
 
     expect(maxTurnsDescription()).toContain("operator-configured default (12)");
-    expect(maxTurnsDescription()).not.toContain("operator-configured default (30)");
+    expect(maxTurnsDescription()).not.toContain(
+      "operator-configured default (30)",
+    );
   });
 
   it("finishes the directory and trust transition before teardown can yield", async () => {
-    const { pi, tools, fire } = makePi();
-    const observed: { description?: string; type?: string; baseCwd?: string } = {};
-    const clearCompleted = vi.spyOn(SubagentManager.prototype, "clearCompleted").mockImplementation(async () => {
-      observed.description = tools.get("subagent").description;
-      const service = getSubagentsService()!;
-      service.registerWorkspaceProvider({
-        prepare: async (ctx) => {
-          observed.baseCwd = ctx.baseCwd;
-          return undefined;
-        },
+    const { fire, pi, tools } = makePi();
+    const observed: { description?: string; type?: string; baseCwd?: string } =
+      {};
+    const clearCompleted = vi
+      .spyOn(SubagentManager.prototype, "clearCompleted")
+      .mockImplementation(async () => {
+        observed.description = tools.get("subagent").description;
+        const service = getSubagentsService()!;
+        service.registerWorkspaceProvider({
+          prepare: async (ctx) => {
+            observed.baseCwd = ctx.baseCwd;
+            return undefined;
+          },
+        });
+        const id = service.spawn(makeCaller(), "session-only", "reentrant");
+        observed.type = service.getRecord(id)?.type;
       });
-      const id = service.spawn(makeCaller(), "session-only", "reentrant");
-      observed.type = service.getRecord(id)?.type;
-    });
 
     try {
       vi.mocked(createSubagentSession).mockResolvedValue(
-        toSubagentSession(createSubagentSessionStub(createMockSession(), "/sessions/reentrant.jsonl")),
+        toSubagentSession(
+          createSubagentSessionStub(
+            createMockSession(),
+            "/sessions/reentrant.jsonl",
+          ),
+        ),
       );
       subagentsExtension(pi);
       expect(getSubagentsService()).toBeUndefined();
-      const ctx = makeSessionStartCtx(makeParentRegistry().registry, makeRecordingUI());
+      const ctx = makeSessionStartCtx(
+        makeParentRegistry().registry,
+        makeRecordingUI(),
+      );
       ctx.cwd = sessionDir;
       ctx.isProjectTrusted = vi.fn(() => true);
 
@@ -1004,28 +1234,51 @@ describe("composition root: session directory policy", () => {
   });
 
   it("batches settings callbacks until directory, registry, runtime, and tool state agree", async () => {
-    const { pi, tools, commands, fire } = makePi();
-    const observed: { events: string[]; description?: string; type?: string; rechecksAtNotification?: number } = { events: [] };
-    const gate = Promise.withResolvers<void>(); // eslint-disable-line @typescript-eslint/no-invalid-void-type -- Promise.withResolvers<void> is valid; rule does not allow void in generic fn call type args
+    const { commands, fire, pi, tools } = makePi();
+    const observed: {
+      events: string[];
+      description?: string;
+      type?: string;
+      rechecksAtNotification?: number;
+    } = { events: [] };
+    // eslint-disable-next-line @typescript-eslint/no-invalid-void-type -- The rule rejects void here.
+    const gate = Promise.withResolvers<void>();
     vi.mocked(createSubagentSession).mockClear();
     vi.mocked(createSubagentSession).mockResolvedValue(
-      toSubagentSession(createSubagentSessionStub(createMockSession(), "/sessions/from-settings.jsonl")),
+      toSubagentSession(
+        createSubagentSessionStub(
+          createMockSession(),
+          "/sessions/from-settings.jsonl",
+        ),
+      ),
     );
     subagentsExtension(pi);
-    const clearCompleted = vi.spyOn(SubagentManager.prototype, "clearCompleted").mockReturnValue(gate.promise);
+    const clearCompleted = vi
+      .spyOn(SubagentManager.prototype, "clearCompleted")
+      .mockReturnValue(gate.promise);
     const recheck = vi.spyOn(ConcurrencyLimiter.prototype, "recheck");
     pi.events.on("subagents:settings_loaded", () => {
       observed.events.push("settings_loaded");
       observed.rechecksAtNotification = recheck.mock.calls.length;
       observed.description = tools.get("subagent").description;
       const service = getSubagentsService()!;
-      const id = service.spawn(makeCaller("session-settings"), "session-only", "from settings", { foreground: true });
+      const id = service.spawn(
+        makeCaller("session-settings"),
+        "session-only",
+        "from settings",
+        { foreground: true },
+      );
       observed.type = service.getRecord(id)?.type;
     });
-    pi.events.on("subagents:settings_changed", () => observed.events.push("settings_changed"));
+    pi.events.on("subagents:settings_changed", () =>
+      observed.events.push("settings_changed"),
+    );
 
     try {
-      const ctx = makeSessionStartCtx(makeParentRegistry().registry, makeRecordingUI());
+      const ctx = makeSessionStartCtx(
+        makeParentRegistry().registry,
+        makeRecordingUI(),
+      );
       ctx.cwd = sessionDir;
       ctx.isProjectTrusted = vi.fn(() => true);
       ctx.sessionManager.getSessionId = vi.fn(() => "session-settings");
@@ -1036,7 +1289,9 @@ describe("composition root: session directory policy", () => {
       gate.resolve();
       await starting;
 
-      expect(observed.rechecksAtNotification).toBeGreaterThan(callsBeforeRelease);
+      expect(observed.rechecksAtNotification).toBeGreaterThan(
+        callsBeforeRelease,
+      );
       expect(observed.events).toEqual(["settings_loaded"]);
       expect(observed.description).toContain("SESSION-MARKER");
       expect(observed.type).toBe("session-only");
@@ -1061,9 +1316,12 @@ describe("composition root: session directory policy", () => {
   });
 
   it("refreshes fail-closed state and advances the runtime when agent reload fails", async () => {
-    const { pi, tools, fire } = makePi();
+    const { fire, pi, tools } = makePi();
     subagentsExtension(pi);
-    const initial = makeSessionStartCtx(makeParentRegistry().registry, makeRecordingUI());
+    const initial = makeSessionStartCtx(
+      makeParentRegistry().registry,
+      makeRecordingUI(),
+    );
     initial.cwd = sessionDir;
     initial.isProjectTrusted = vi.fn(() => true);
     await fire("session_start", {}, initial);
@@ -1074,12 +1332,20 @@ describe("composition root: session directory policy", () => {
     });
 
     mkdirSync(join(globalDir, "agents"), { recursive: true });
-    writeFileSync(join(globalDir, "agents", "bad.md"), "---\nlocked: [unclosed\n---\n");
-    const next = makeSessionStartCtx(makeParentRegistry().registry, makeRecordingUI());
+    writeFileSync(
+      join(globalDir, "agents", "bad.md"),
+      "---\nlocked: [unclosed\n---\n",
+    );
+    const next = makeSessionStartCtx(
+      makeParentRegistry().registry,
+      makeRecordingUI(),
+    );
     next.cwd = processDir;
     next.isProjectTrusted = vi.fn(() => false);
     next.sessionManager.getSessionId = vi.fn(() => "session-1");
-    next.sessionManager.getSessionFile = vi.fn(() => "/sessions/parent-2.jsonl");
+    next.sessionManager.getSessionFile = vi.fn(
+      () => "/sessions/parent-2.jsonl",
+    );
 
     try {
       await expect(fire("session_start", {}, next)).rejects.toThrow();
@@ -1091,9 +1357,18 @@ describe("composition root: session directory policy", () => {
       expect(loadedDescriptions[0]).not.toContain("PROCESS-MARKER");
       vi.mocked(createSubagentSession).mockClear();
       vi.mocked(createSubagentSession).mockResolvedValue(
-        toSubagentSession(createSubagentSessionStub(createMockSession(), "/sessions/after-reload.jsonl")),
+        toSubagentSession(
+          createSubagentSessionStub(
+            createMockSession(),
+            "/sessions/after-reload.jsonl",
+          ),
+        ),
       );
-      getSubagentsService()!.spawn(makeCaller(), "general-purpose", "after reload");
+      getSubagentsService()!.spawn(
+        makeCaller(),
+        "general-purpose",
+        "after reload",
+      );
       await vi.waitFor(() => expect(createSubagentSession).toHaveBeenCalled());
       const [params] = vi.mocked(createSubagentSession).mock.calls[0];
       expect(params.parentSession?.parentSessionId).toBe("session-1");
@@ -1103,16 +1378,21 @@ describe("composition root: session directory policy", () => {
   });
 
   it("applies message-cap changes to tool results and subsequent child tools", async () => {
-    const stub = createSubagentSessionStub(createMockSession(), "/sessions/child.jsonl");
+    const stub = createSubagentSessionStub(
+      createMockSession(),
+      "/sessions/child.jsonl",
+    );
     stub.runTurnLoop.mockResolvedValue({
       responseText: "x".repeat(5000),
       turnBudget: { maxTurns: 30, used: 1, phase: "within" },
     });
     vi.mocked(createSubagentSession).mockClear();
     vi.mocked(createSubagentSession).mockResolvedValue(toSubagentSession(stub));
-    const { tools, commands, fire } = await startSession();
+    const { commands, fire, tools } = await startSession();
     const service = getSubagentsService()!;
-    const id = service.spawn(makeCaller(), "general-purpose", "hi", { description: "child" });
+    const id = service.spawn(makeCaller(), "general-purpose", "hi", {
+      description: "child",
+    });
     await vi.waitFor(() => {
       expect(service.getRecord(id)?.status).toBe("completed");
     });
@@ -1133,15 +1413,19 @@ describe("composition root: session directory policy", () => {
       },
     });
 
-    const result = await tools.get("get_subagent_result").execute(
-      "tool-call-2",
-      { agent_id: id },
-      new AbortController().signal,
-      undefined,
-      {},
-    );
+    const result = await tools
+      .get("get_subagent_result")
+      .execute(
+        "tool-call-2",
+        { agent_id: id },
+        new AbortController().signal,
+        undefined,
+        {},
+      );
     expect(result.content[0].text).toHaveLength(1024);
-    expect(result.content[0].text).toContain("Output truncated at 1024 characters");
+    expect(result.content[0].text).toContain(
+      "Output truncated at 1024 characters",
+    );
     expect(deps.getMaxUpdateMessageChars()).toBe(3000);
 
     await fire("session_shutdown", {}, {});
@@ -1159,21 +1443,34 @@ function writeSkill(skillsDir: string, name: string): void {
 
 describe("composition root: shutdown notice", () => {
   it("tells the parent session which running agents a reload stopped", async () => {
-    const stub = createSubagentSessionStub(createMockSession(), "/sessions/child.jsonl");
+    const stub = createSubagentSessionStub(
+      createMockSession(),
+      "/sessions/child.jsonl",
+    );
     // The child's turn loop never settles, so it is still running at shutdown.
     stub.runTurnLoop.mockReturnValue(new Promise(() => {}));
     vi.mocked(createSubagentSession).mockResolvedValue(toSubagentSession(stub));
-    const { pi, fire } = makePi();
+    const { fire, pi } = makePi();
     subagentsExtension(pi);
-    await fire("session_start", {}, makeSessionStartCtx(makeParentRegistry().registry, makeRecordingUI()));
+    await fire(
+      "session_start",
+      {},
+      makeSessionStartCtx(makeParentRegistry().registry, makeRecordingUI()),
+    );
 
     const service = getSubagentsService()!;
-    const id = service.spawn(makeCaller(), "general-purpose", "hi", { description: "child" });
+    const id = service.spawn(makeCaller(), "general-purpose", "hi", {
+      description: "child",
+    });
     await vi.waitFor(() => {
       expect(service.getRecord(id)?.outputFile).toBe("/sessions/child.jsonl");
     });
 
-    await fire("session_shutdown", { type: "session_shutdown", reason: "reload" }, {});
+    await fire(
+      "session_shutdown",
+      { type: "session_shutdown", reason: "reload" },
+      {},
+    );
 
     expect(pi.sendMessage).toHaveBeenCalledWith(
       {

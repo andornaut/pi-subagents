@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
-import type { EventDrivenWidget } from "#src/handlers/widget-events";
-import { WidgetEventsHandler } from "#src/handlers/widget-events";
+
+import {
+  type EventDrivenWidget,
+  WidgetEventsHandler,
+} from "#src/handlers/widget-events";
 
 function makeWidget() {
   return {

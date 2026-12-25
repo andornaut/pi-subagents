@@ -41,15 +41,21 @@ export class InterruptHandler {
 
   handleTurnStart(ctx: InterruptCtx): void {
     const signal = ctx.signal;
-    if (signal === this.latched) return;
+    if (signal === this.latched) {
+      return;
+    }
 
     this.detach?.();
     this.detach = undefined;
     this.latched = signal;
-    if (!signal) return;
+    if (!signal) {
+      return;
+    }
 
     const onAbort = (): void => {
-      if (!this.shouldAbortAll()) return;
+      if (!this.shouldAbortAll()) {
+        return;
+      }
       this.manager.abortAll();
     };
     signal.addEventListener("abort", onAbort, { once: true });

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
 import {
   CHILD_SHUTDOWN_TIMEOUT_MS,
   emitChildSessionShutdown,
@@ -9,8 +10,9 @@ import {
 function createShutdownCapableSession(
   overrides: Partial<ShutdownCapableSession> = {},
 ) {
-  const emit = vi.fn((_event: { type: "session_shutdown"; reason: "quit" }): Promise<unknown> =>
-    Promise.resolve(undefined),
+  const emit = vi.fn(
+    (_event: { type: "session_shutdown"; reason: "quit" }): Promise<unknown> =>
+      Promise.resolve(undefined),
   );
   const session: ShutdownCapableSession = {
     hasExtensionHandlers: vi.fn((_eventType: string): boolean => true),
@@ -22,12 +24,15 @@ function createShutdownCapableSession(
 
 describe("emitChildSessionShutdown — emission", () => {
   it("emits one session_shutdown with reason quit when the child has handlers", async () => {
-    const { session, emit } = createShutdownCapableSession();
+    const { emit, session } = createShutdownCapableSession();
 
     await emitChildSessionShutdown(session);
 
     expect(emit).toHaveBeenCalledTimes(1);
-    expect(emit).toHaveBeenCalledWith({ type: "session_shutdown", reason: "quit" });
+    expect(emit).toHaveBeenCalledWith({
+      type: "session_shutdown",
+      reason: "quit",
+    });
   });
 
   it("asks only about the session_shutdown handler set", async () => {
@@ -35,11 +40,13 @@ describe("emitChildSessionShutdown — emission", () => {
 
     await emitChildSessionShutdown(session);
 
-    expect(session.hasExtensionHandlers).toHaveBeenCalledWith("session_shutdown");
+    expect(session.hasExtensionHandlers).toHaveBeenCalledWith(
+      "session_shutdown",
+    );
   });
 
   it("emits nothing when the child registered no shutdown handlers", async () => {
-    const { session, emit } = createShutdownCapableSession({
+    const { emit, session } = createShutdownCapableSession({
       hasExtensionHandlers: vi.fn((_eventType: string): boolean => false),
     });
 
@@ -49,7 +56,7 @@ describe("emitChildSessionShutdown — emission", () => {
   });
 
   it("emits when the session cannot report its handler set", async () => {
-    const { session, emit } = createShutdownCapableSession({
+    const { emit, session } = createShutdownCapableSession({
       hasExtensionHandlers: undefined,
     });
 
@@ -61,7 +68,9 @@ describe("emitChildSessionShutdown — emission", () => {
 
 describe("emitChildSessionShutdown — failure tolerance", () => {
   it("resolves when the session exposes no extension runner", async () => {
-    const { session } = createShutdownCapableSession({ extensionRunner: undefined });
+    const { session } = createShutdownCapableSession({
+      extensionRunner: undefined,
+    });
 
     await expect(emitChildSessionShutdown(session)).resolves.toBeUndefined();
   });
@@ -98,7 +107,9 @@ describe("emitChildSessionShutdown — timeout bound", () => {
 
   function createHangingSession() {
     return createShutdownCapableSession({
-      extensionRunner: { emit: vi.fn((): Promise<unknown> => new Promise(() => {})) },
+      extensionRunner: {
+        emit: vi.fn((): Promise<unknown> => new Promise(() => {})),
+      },
     });
   }
 

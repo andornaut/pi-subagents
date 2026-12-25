@@ -35,7 +35,9 @@ export const THINKING_LEVELS = [
 export type SubagentThinkingLevel = (typeof THINKING_LEVELS)[number];
 
 /** Narrow an unvalidated value to a thinking level, or undefined when it is not one. */
-export function parseThinkingLevel(value: unknown): SubagentThinkingLevel | undefined {
+export function parseThinkingLevel(
+  value: unknown,
+): SubagentThinkingLevel | undefined {
   return THINKING_LEVELS.find((level): boolean => level === value);
 }
 
@@ -51,8 +53,14 @@ export function thinkingLevelError(value: unknown): string {
  * any shape at all — anything past a primitive is named by type rather than serialized.
  */
 function describeRejected(value: unknown): string {
-  if (typeof value === "string") return `"${value}"`;
-  if (value === null) return "null";
-  if (typeof value === "number" || typeof value === "boolean") return String(value);
+  if (typeof value === "string") {
+    return `"${value}"`;
+  }
+  if (value === null) {
+    return "null";
+  }
+  if (typeof value === "number" || typeof value === "boolean") {
+    return String(value);
+  }
   return `of type ${typeof value}`;
 }

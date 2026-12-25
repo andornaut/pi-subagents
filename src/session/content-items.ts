@@ -24,7 +24,9 @@ export interface AssistantContentParts {
  * The Pi SDK's ToolCall.name is always present — no fallback chain needed.
  */
 export function getToolCallName(c: { type: string }): string {
-  if (c.type !== "toolCall") return "unknown";
+  if (c.type !== "toolCall") {
+    return "unknown";
+  }
   return (c as ToolCall).name;
 }
 
@@ -44,7 +46,9 @@ export function extractAssistantContent(
   for (const c of content) {
     if (c.type === "text") {
       const text = (c as TextContent).text;
-      if (text) textParts.push(text);
+      if (text) {
+        textParts.push(text);
+      }
     } else if (c.type === "toolCall") {
       toolNames.push(getToolCallName(c));
     }

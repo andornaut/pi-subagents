@@ -93,12 +93,12 @@ Explicit `0` is not an accepted `subagent` tool value.
 It remains available in authorized agent or operator configuration and as the explicit `maxTurns: 0` exception for a trusted top-level `SubagentsService.spawn` caller.
 A resumed agent gets a fresh budget with its original ceiling.
 
-| Status      | Meaning                                   | Icon       |
-| ----------- | ----------------------------------------- | ---------- |
-| `completed` | Finished naturally                        | `✓` green  |
-| `completed` | Finished after the turn-budget warning    | `✓` yellow |
-| `aborted`   | Still working at the ceiling; stopped     | `✗` red    |
-| `stopped`   | User-initiated abort                      | `■` dim    |
+| Status      | Meaning                                | Icon       |
+| ----------- | -------------------------------------- | ---------- |
+| `completed` | Finished naturally                     | `✓` green  |
+| `completed` | Finished after the turn-budget warning | `✓` yellow |
+| `aborted`   | Still working at the ceiling; stopped  | `✗` red    |
+| `stopped`   | User-initiated abort                   | `■` dim    |
 
 The budget itself is the `turnBudget` field (`{ used, maxTurns, phase }`) on the subagent record, tool-result details, notifications, and the terminal events.
 It is live while the agent runs: `used` counts the run's successful turns, `maxTurns` is absent for an unlimited run, and `phase` is `within`, then `warned` once the warning was sent, then `exhausted` when the harness stopped the run (always paired with `aborted`).
@@ -210,17 +210,17 @@ The LLM receives structured `<task-notification>` XML for parsing, while the use
 
 Launch a subagent.
 
-| Parameter           | Type         | Required | Description                                                      |
-| ------------------- | ------------ | -------- | ---------------------------------------------------------------- |
-| `prompt`            | string       | yes      | The task for the subagent                                        |
-| `description`       | string       | yes      | Short 3-5 word summary (shown in UI)                             |
-| `subagent_type`     | string       | yes      | Subagent type (built-in or custom)                               |
-| `model`             | string       | no       | Model — `provider/modelId` or fuzzy name (`"haiku"`, `"sonnet"`) |
-| `thinking`          | string       | no       | Thinking level: off, minimal, low, medium, high, xhigh, max      |
-| `max_turns`         | number       | no       | Finite integer >= 1; 1 runs with 2. Omit for the agent limit     |
-| `run_in_background` | boolean      | no       | Run without blocking                                             |
-| `resume`            | string       | no       | Subagent ID to resume a previous session                         |
-| `inherit_context`   | boolean      | no       | Fork parent conversation into subagent                           |
+| Parameter           | Type    | Required | Description                                                      |
+| ------------------- | ------- | -------- | ---------------------------------------------------------------- |
+| `prompt`            | string  | yes      | The task for the subagent                                        |
+| `description`       | string  | yes      | Short 3-5 word summary (shown in UI)                             |
+| `subagent_type`     | string  | yes      | Subagent type (built-in or custom)                               |
+| `model`             | string  | no       | Model — `provider/modelId` or fuzzy name (`"haiku"`, `"sonnet"`) |
+| `thinking`          | string  | no       | Thinking level: off, minimal, low, medium, high, xhigh, max      |
+| `max_turns`         | number  | no       | Finite integer >= 1; 1 runs with 2. Omit for the agent limit     |
+| `run_in_background` | boolean | no       | Run without blocking                                             |
+| `resume`            | string  | no       | Subagent ID to resume a previous session                         |
+| `inherit_context`   | boolean | no       | Fork parent conversation into subagent                           |
 
 These five parameters win over the agent file's own values, which fill whichever the call leaves unset.
 An agent file can withhold one with [`locked`](./docs/configuration.md#locking-fields-against-callers); the result then names the agent and the parameters it ignored.
@@ -254,10 +254,10 @@ The complete report, including the conversation `verbose` requests, always reach
 Send a steering message to a running subagent.
 The message interrupts after the current tool execution.
 
-| Parameter  | Type   | Required | Description                               |
-| ---------- | ------ | -------- | ----------------------------------------- |
-| `agent_id` | string | yes      | Subagent ID to steer                      |
-| `message`  | string | yes      | Message for the subagent conversation     |
+| Parameter  | Type   | Required | Description                           |
+| ---------- | ------ | -------- | ------------------------------------- |
+| `agent_id` | string | yes      | Subagent ID to steer                  |
+| `message`  | string | yes      | Message for the subagent conversation |
 
 ### Commands
 
@@ -357,7 +357,8 @@ This package exposes two public subpath exports for companion extensions to impo
 Access the subagent service from a top-level session handler after `session_start`:
 
 ```typescript
-const { deriveServiceCallerContext, getSubagentsService } = await import("@andornaut/pi-subagents");
+const { deriveServiceCallerContext, getSubagentsService } =
+  await import("@andornaut/pi-subagents");
 const caller = deriveServiceCallerContext(ctx.sessionManager);
 const svc = getSubagentsService();
 if (svc) {
@@ -435,14 +436,14 @@ Like a background spawn, it waits for a slot when the [concurrency limit](#concu
 Caller identity failures reject before the manager is called.
 A resume that the record state refuses resolves to `{ kind: "refused", reason }` instead, promptly; those checks are synchronous and no turn loop runs:
 
-| `reason`             | Meaning                                                         |
-| -------------------- | --------------------------------------------------------------- |
-| `unknown-agent`      | No record answers to that id (records are cleared per session)  |
-| `still-running`      | The agent has not settled; wait, or `steer` it while it runs    |
-| `resume-queued`      | A resume is waiting for a concurrency slot; wait for its run    |
-| `no-session`         | The agent never had a session to continue                       |
-| `session-released`   | Its session was released after the retention window             |
-| `workspace-disposed` | Its isolated workspace is gone, so a resume cannot re-enter it  |
+| `reason`             | Meaning                                                        |
+| -------------------- | -------------------------------------------------------------- |
+| `unknown-agent`      | No record answers to that id (records are cleared per session) |
+| `still-running`      | The agent has not settled; wait, or `steer` it while it runs   |
+| `resume-queued`      | A resume is waiting for a concurrency slot; wait for its run   |
+| `no-session`         | The agent never had a session to continue                      |
+| `session-released`   | Its session was released after the retention window            |
+| `workspace-disposed` | Its isolated workspace is gone, so a resume cannot re-enter it |
 
 Every record's `resumeRefusal` field predicts this record-state answer before the call, minus `unknown-agent`, which no record can carry.
 
@@ -472,7 +473,10 @@ import {
   type LayeredSettingsSource,
 } from "@andornaut/pi-subagents/settings";
 
-interface MyConfig { enabled?: boolean; limit?: number }
+interface MyConfig {
+  enabled?: boolean;
+  limit?: number;
+}
 
 function sanitize(raw: unknown): Partial<MyConfig> {
   if (!raw || typeof raw !== "object") return {};
@@ -484,8 +488,8 @@ function sanitize(raw: unknown): Partial<MyConfig> {
 }
 
 const source: LayeredSettingsSource<MyConfig> = {
-  agentDir,          // Pi runtime agent home directory
-  cwd,               // directory whose trust policy you evaluated
+  agentDir, // Pi runtime agent home directory
+  cwd, // directory whose trust policy you evaluated
   filename: "my-extension.json",
   sanitize,
   warnLabel: "my-extension",

@@ -1,8 +1,13 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DefaultResourceLoader, SettingsManager } from "@earendil-works/pi-coding-agent";
+
+import {
+  DefaultResourceLoader,
+  SettingsManager,
+} from "@earendil-works/pi-coding-agent";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+
 import { builtinExtensionsFor } from "#src/session/builtin-extensions";
 
 /** The names of the built-ins selected for `toolNames`, in selection order. */
@@ -29,15 +34,24 @@ describe("builtinExtensionsFor", () => {
     });
 
     async function loadedPaths(extensionsSetting: string[]): Promise<string[]> {
-      writeFileSync(join(agentDir, "settings.json"), JSON.stringify({ extensions: extensionsSetting }));
+      writeFileSync(
+        join(agentDir, "settings.json"),
+        JSON.stringify({ extensions: extensionsSetting }),
+      );
       const loader = new DefaultResourceLoader({
         cwd,
         agentDir,
         settingsManager: SettingsManager.create(cwd, agentDir),
-        extensionFactories: builtinExtensionsFor(["codemode", "tool_search", "mcp__x__y"]),
+        extensionFactories: builtinExtensionsFor([
+          "codemode",
+          "tool_search",
+          "mcp__x__y",
+        ]),
       });
       await loader.reload();
-      return loader.getExtensions().extensions.map((extension) => extension.path);
+      return loader
+        .getExtensions()
+        .extensions.map((extension) => extension.path);
     }
 
     it("loads each selected built-in under its builtin: path", async () => {
@@ -69,12 +83,13 @@ describe("builtinExtensionsFor", () => {
       expect(namesFor(["read", "mcp__github__get_issue"])).toEqual(["mcp"]);
     });
 
-    it.each(["list_mcp_resources", "list_mcp_resource_templates", "read_mcp_resource"])(
-      "selects mcp for the MCP resource tool %s",
-      (tool) => {
-        expect(namesFor([tool])).toEqual(["mcp"]);
-      },
-    );
+    it.each([
+      "list_mcp_resources",
+      "list_mcp_resource_templates",
+      "read_mcp_resource",
+    ])("selects mcp for the MCP resource tool %s", (tool) => {
+      expect(namesFor([tool])).toEqual(["mcp"]);
+    });
 
     it("selects nothing for tools no built-in supplies", () => {
       expect(builtinExtensionsFor(["read", "grep"])).toEqual([]);
@@ -89,7 +104,11 @@ describe("builtinExtensionsFor", () => {
       ]);
 
       expect(
-        selected.map(({ name, builtin, replaceable }) => ({ name, builtin, replaceable })),
+        selected.map(({ builtin, name, replaceable }) => ({
+          name,
+          builtin,
+          replaceable,
+        })),
       ).toEqual([
         { name: "codemode", builtin: true, replaceable: true },
         { name: "tool-search", builtin: true, replaceable: true },

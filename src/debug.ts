@@ -11,10 +11,14 @@ export function isDebug(): boolean {
 }
 
 export function debugLog(context: string, err: unknown): void {
-  if (isDebug()) console.warn(`[pi-subagents:debug] ${context}:`, err);
+  if (isDebug()) {
+    console.warn(`[pi-subagents:debug] ${context}:`, err);
+  }
 }
 
 /** Report an outcome that is silent by design and has no error to attach. */
 export function debugNote(message: string): void {
-  if (isDebug()) console.warn(`[pi-subagents:debug] ${message}`);
+  if (isDebug()) {
+    console.warn(`[pi-subagents:debug] ${message}`);
+  }
 }

@@ -62,21 +62,30 @@ export class TurnBudgetTracker {
   constructor(limits: TurnLimits) {
     assertValidMaxTurns(limits.maxTurns);
     this.maxTurns = limits.maxTurns;
-    this.warnAt = limits.maxTurns == null ? undefined : Math.max(0, limits.maxTurns - limits.wrapUpTurns);
+    this.warnAt =
+      limits.maxTurns == null
+        ? undefined
+        : Math.max(0, limits.maxTurns - limits.wrapUpTurns);
   }
 
   /** Whether the budget must be stated before the first turn; records the warning when it must. */
   warnBeforeFirstTurn(): boolean {
-    if (this.warnAt !== 0 || this.phase !== "within") return false;
+    if (this.warnAt !== 0 || this.phase !== "within") {
+      return false;
+    }
     this.phase = "warned";
     return true;
   }
 
   /** Account for a turn that just ended. */
   onTurnEnd(turn: TurnOutcome): TurnBudgetAction {
-    if (turn.failed) return undefined;
+    if (turn.failed) {
+      return undefined;
+    }
     this.used++;
-    if (this.maxTurns == null || this.warnAt == null || !turn.ranTools) return undefined;
+    if (this.maxTurns == null || this.warnAt == null || !turn.ranTools) {
+      return undefined;
+    }
     if (this.used >= this.maxTurns) {
       this.phase = "exhausted";
       return "stop";
@@ -90,7 +99,13 @@ export class TurnBudgetTracker {
 
   /** Account for a turn about to start. */
   onTurnStart(): TurnBudgetAction {
-    if (this.maxTurns == null || this.phase === "exhausted" || this.used < this.maxTurns) return undefined;
+    if (
+      this.maxTurns == null ||
+      this.phase === "exhausted" ||
+      this.used < this.maxTurns
+    ) {
+      return undefined;
+    }
     this.phase = "exhausted";
     return "stop";
   }
@@ -113,8 +128,13 @@ export class TurnBudgetTracker {
  * limit: the one outcome every presentation qualifies with a turn-limit caveat.
  * Takes the two fields it reads, so any outcome-shaped object satisfies it.
  */
-export function wrappedUpAtTurnLimit(outcome: { status: string; turnBudget?: TurnBudget }): boolean {
-  return outcome.status === "completed" && outcome.turnBudget?.phase === "warned";
+export function wrappedUpAtTurnLimit(outcome: {
+  status: string;
+  turnBudget?: TurnBudget;
+}): boolean {
+  return (
+    outcome.status === "completed" && outcome.turnBudget?.phase === "warned"
+  );
 }
 
 /**
@@ -129,7 +149,9 @@ export const DEFAULT_MAX_TURNS = 30;
 /** Validate and normalize max turns. undefined or 0 = unlimited, otherwise at least MIN_MAX_TURNS. */
 export function normalizeMaxTurns(n: number | undefined): number | undefined {
   assertValidMaxTurns(n);
-  if (n == null || n === 0) return undefined;
+  if (n == null || n === 0) {
+    return undefined;
+  }
   return Math.max(MIN_MAX_TURNS, n);
 }
 
@@ -164,7 +186,9 @@ export function resolveTurnLimits(
   assertValidMaxTurns(agentMaxTurns);
   assertValidMaxTurns(request?.defaultMaxTurns);
   return {
-    maxTurns: normalizeMaxTurns(request?.maxTurns ?? agentMaxTurns ?? request?.defaultMaxTurns),
+    maxTurns: normalizeMaxTurns(
+      request?.maxTurns ?? agentMaxTurns ?? request?.defaultMaxTurns,
+    ),
     wrapUpTurns: request?.wrapUpTurns ?? DEFAULT_WRAP_UP_TURNS,
   };
 }

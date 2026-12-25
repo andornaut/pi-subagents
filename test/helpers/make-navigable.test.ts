@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+
 import { makeNavigable } from "./make-navigable";
 
 describe("makeNavigable", () => {

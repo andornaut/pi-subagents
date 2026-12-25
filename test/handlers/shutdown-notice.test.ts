@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { buildShutdownNotice, type StoppedAgent } from "#src/handlers/shutdown-notice";
+
+import {
+  buildShutdownNotice,
+  type StoppedAgent,
+} from "#src/handlers/shutdown-notice";
 
 const running: StoppedAgent = {
   id: "a1b2c3",
@@ -40,27 +44,38 @@ describe("buildShutdownNotice", () => {
       ["resume", "Switching sessions"],
       ["fork", "Forking the session"],
     ])("names %s as %s", (reason, cause) => {
-      const [header] = buildShutdownNotice(reason, [queued]).content.split("\n");
-      expect(header).toBe(`${cause} stopped these subagents before they finished, so their results will not arrive:`);
+      const [header] = buildShutdownNotice(reason, [queued]).content.split(
+        "\n",
+      );
+      expect(header).toBe(
+        `${cause} stopped these subagents before they finished, so their results will not arrive:`,
+      );
     });
 
     it.each([
       ["a missing reason", undefined],
       ["an unknown reason", "detach"],
     ])("falls back to a generic cause for %s", (_label, reason) => {
-      const [header] = buildShutdownNotice(reason, [queued]).content.split("\n");
-      expect(header).toBe("Ending the session stopped these subagents before they finished, so their results will not arrive:");
+      const [header] = buildShutdownNotice(reason, [queued]).content.split(
+        "\n",
+      );
+      expect(header).toBe(
+        "Ending the session stopped these subagents before they finished, so their results will not arrive:",
+      );
     });
   });
 
   describe("one line per stopped agent", () => {
     function agentLines(agents: readonly StoppedAgent[]): string[] {
-      return buildShutdownNotice("reload", agents).content.split("\n").slice(1, -1);
+      return buildShutdownNotice("reload", agents)
+        .content.split("\n")
+        .slice(1, -1);
     }
 
     it("states a running agent and its transcript", () => {
       expect(agentLines([running])).toEqual([
-        '- `a1b2c3` (general-purpose) "Refactor auth module": was running. Transcript: `/sessions/parent/tasks/a1b2c3.jsonl`',
+        '- `a1b2c3` (general-purpose) "Refactor auth module": was running. Transcript: ' +
+          "`/sessions/parent/tasks/a1b2c3.jsonl`",
       ]);
     });
 
@@ -71,17 +86,25 @@ describe("buildShutdownNotice", () => {
     });
 
     it("states a queued agent with no transcript", () => {
-      expect(agentLines([queued])).toEqual(['- `d4e5f6` (Explore) "Find callers": was queued.']);
+      expect(agentLines([queued])).toEqual([
+        '- `d4e5f6` (Explore) "Find callers": was queued.',
+      ]);
     });
 
     it("states a queued resume with its earlier transcript", () => {
-      expect(agentLines([{ ...queued, outputFile: "/sessions/parent/tasks/d4e5f6.jsonl" }])).toEqual([
+      expect(
+        agentLines([
+          { ...queued, outputFile: "/sessions/parent/tasks/d4e5f6.jsonl" },
+        ]),
+      ).toEqual([
         '- `d4e5f6` (Explore) "Find callers": was queued. Transcript: `/sessions/parent/tasks/d4e5f6.jsonl`',
       ]);
     });
 
     it("keeps the order the agents were stopped in", () => {
-      expect(agentLines([queued, running]).map((line) => line.slice(0, 10))).toEqual(["- `d4e5f6`", "- `a1b2c3`"]);
+      expect(
+        agentLines([queued, running]).map((line) => line.slice(0, 10)),
+      ).toEqual(["- `d4e5f6`", "- `a1b2c3`"]);
     });
   });
 });

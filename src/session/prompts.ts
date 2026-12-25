@@ -64,7 +64,7 @@ export function buildAgentPrompt(
 
   const identity = inherited ? adoptedIdentity(inherited, cwd) : genericBase;
   const projectContext = ownProjectContext(inherited, cwd, loadProjectContext);
-  const prefix = identity + projectContext + "\n\n" + header;
+  const prefix = `${identity + projectContext}\n\n${header}`;
 
   if (config.promptMode === "append") {
     const customSection = config.systemPrompt.trim()
@@ -78,7 +78,7 @@ export function buildAgentPrompt(
 
   // "replace" mode adds the custom prompt after the same identity, project
   // context, and header prefix, without an agent_instructions wrapper.
-  return prefix + "\n\n" + config.systemPrompt;
+  return `${prefix}\n\n${config.systemPrompt}`;
 }
 
 /**
@@ -100,10 +100,14 @@ function ownProjectContext(
   cwd: string,
   loadProjectContext: ProjectContextLoader | undefined,
 ): string {
-  if (!inherited || !loadProjectContext) return "";
+  if (!inherited || !loadProjectContext) {
+    return "";
+  }
   const adoptedDescribesOwnDirectory =
     inherited.strategy !== "portable" && cwd === inherited.cwd;
-  if (adoptedDescribesOwnDirectory) return "";
+  if (adoptedDescribesOwnDirectory) {
+    return "";
+  }
   const block = loadProjectContext(cwd);
   return block ? `\n\n${block}` : "";
 }
@@ -128,7 +132,7 @@ function adoptedIdentity(inherited: InheritedPrompt, cwd: string): string {
       cwd !== inherited.cwd,
     );
   }
-  // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- || intentional: a whitespace-only capture must fall back too, which ?? would not do
+  // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- "" must fall back too.
   return inherited.portablePrompt?.trim() || genericBase;
 }
 
@@ -138,7 +142,11 @@ function adoptedIdentity(inherited: InheritedPrompt, cwd: string): string {
  * context. Both modes need the header, so it has one home rather than being
  * composed at each `return`.
  */
-function buildPromptHeader(agentName: string, cwd: string, env: EnvInfo): string {
+function buildPromptHeader(
+  agentName: string,
+  cwd: string,
+  env: EnvInfo,
+): string {
   const activeAgentTag = `<active_agent name="${agentName}"/>\n\n`;
 
   const envBlock = `# Environment
@@ -238,7 +246,9 @@ function inheritedIdentity(
 ): string {
   const lines = prompt.split("\n");
   const tail = sessionResolvedTailStart(lines, parentCwd, cutProjectContext);
-  if (tail.at === -1) return prompt;
+  if (tail.at === -1) {
+    return prompt;
+  }
   const head = lines.slice(0, tail.at);
   const kept = tail.shape === "section" ? withoutToolSurface(head) : head;
   return kept.join("\n").trimEnd();
@@ -262,16 +272,23 @@ function inheritedIdentity(
 function withoutToolSurface(head: readonly string[]): readonly string[] {
   const bound = laterSectionStart(head);
   const toolsAt = head.indexOf(TOOLS_SECTION_OPEN);
-  if (toolsAt === -1 || toolsAt >= bound) return head;
+  if (toolsAt === -1 || toolsAt >= bound) {
+    return head;
+  }
   const toolsCloseAt = head.indexOf(TOOLS_SECTION_CLOSE, toolsAt);
-  if (toolsCloseAt === -1 || toolsCloseAt >= bound) return head;
+  if (toolsCloseAt === -1 || toolsCloseAt >= bound) {
+    return head;
+  }
   const rulesAt = toolsCloseAt + 2;
   if (head[toolsCloseAt + 1] !== "" || head[rulesAt] !== RULES_SECTION_OPEN) {
     return head;
   }
   const rulesCloseAt = head.indexOf(RULES_SECTION_CLOSE, rulesAt);
-  if (rulesCloseAt === -1 || rulesCloseAt >= bound) return head;
-  const spanEnd = head[rulesCloseAt + 1] === "" ? rulesCloseAt + 2 : rulesCloseAt + 1;
+  if (rulesCloseAt === -1 || rulesCloseAt >= bound) {
+    return head;
+  }
+  const spanEnd =
+    head[rulesCloseAt + 1] === "" ? rulesCloseAt + 2 : rulesCloseAt + 1;
   return [...head.slice(0, toolsAt), ...head.slice(spanEnd)];
 }
 
@@ -309,7 +326,9 @@ function sessionResolvedTailStart(
   cutProjectContext: boolean,
 ): AnchoredTail {
   const tail = cwdAnchoredTailStart(lines, parentCwd);
-  if (!cutProjectContext || tail.at === -1) return tail;
+  if (!cutProjectContext || tail.at === -1) {
+    return tail;
+  }
   const projectContextAt = projectContextStart(lines, tail.at);
   return projectContextAt === -1 ? tail : { ...tail, at: projectContextAt };
 }
@@ -382,10 +401,16 @@ function skillsSectionWrapperStart(
   cwdAt: number,
 ): number {
   let closeAt = cwdAt - 1;
-  while (closeAt >= 0 && lines[closeAt] === "") closeAt--;
-  if (closeAt < 0 || lines[closeAt] !== SKILLS_SECTION_CLOSE) return cwdAt;
+  while (closeAt >= 0 && lines[closeAt] === "") {
+    closeAt--;
+  }
+  if (closeAt < 0 || lines[closeAt] !== SKILLS_SECTION_CLOSE) {
+    return cwdAt;
+  }
   const openAt = lines.lastIndexOf(SKILLS_SECTION_OPEN, closeAt);
-  if (openAt === -1 || lines[openAt + 1] !== SKILLS_SECTION_HEADING) return cwdAt;
+  if (openAt === -1 || lines[openAt + 1] !== SKILLS_SECTION_HEADING) {
+    return cwdAt;
+  }
   return openAt;
 }
 
@@ -402,14 +427,20 @@ function skillsSectionWrapperStart(
  */
 function projectContextStart(lines: readonly string[], tailAt: number): number {
   let closeAt = tailAt - 1;
-  while (closeAt >= 0 && lines[closeAt] === "") closeAt--;
-  if (closeAt < 0 || lines[closeAt] !== PROJECT_CONTEXT_CLOSE) return -1;
+  while (closeAt >= 0 && lines[closeAt] === "") {
+    closeAt--;
+  }
+  if (closeAt < 0 || lines[closeAt] !== PROJECT_CONTEXT_CLOSE) {
+    return -1;
+  }
   for (
     let openAt = lines.lastIndexOf(PROJECT_CONTEXT_OPEN, closeAt);
     openAt !== -1;
     openAt = lines.lastIndexOf(PROJECT_CONTEXT_OPEN, openAt - 1)
   ) {
-    if (lines[openAt + 1] === PROJECT_CONTEXT_LEAD_IN) return openAt;
+    if (lines[openAt + 1] === PROJECT_CONTEXT_LEAD_IN) {
+      return openAt;
+    }
   }
   return -1;
 }
@@ -428,10 +459,16 @@ function projectContextStart(lines: readonly string[], tailAt: number): number {
  */
 function unanchoredCatalogueStart(lines: readonly string[]): number {
   const catalogueEnd = lines.lastIndexOf(SKILLS_CATALOGUE_CLOSE);
-  if (catalogueEnd === -1) return -1;
+  if (catalogueEnd === -1) {
+    return -1;
+  }
   const headingAt = lines.lastIndexOf(SKILLS_SECTION_HEADING, catalogueEnd);
-  if (headingAt === -1) return -1;
-  return lines[headingAt - 1] === SKILLS_SECTION_OPEN ? headingAt - 1 : headingAt;
+  if (headingAt === -1) {
+    return -1;
+  }
+  return lines[headingAt - 1] === SKILLS_SECTION_OPEN
+    ? headingAt - 1
+    : headingAt;
 }
 
 /** Render a path the way `buildSystemPrompt` writes it into a prompt. */

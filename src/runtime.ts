@@ -75,8 +75,11 @@ export class SubagentRuntime {
    * Only valid during an active session (currentCtx is defined).
    */
   buildSnapshot(inheritContext: boolean): ParentSnapshot {
-
-    return buildParentSnapshot(this.currentCtx!, inheritContext, this.lastPromptOptions);
+    return buildParentSnapshot(
+      this.currentCtx!,
+      inheritContext,
+      this.lastPromptOptions,
+    );
   }
 
   /** Extract model info from the current session context. */

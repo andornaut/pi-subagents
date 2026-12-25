@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+
 import { deriveSubagentSessionDir } from "#src/session/session-dir";
 
 describe("deriveSubagentSessionDir", () => {
@@ -13,18 +14,12 @@ describe("deriveSubagentSessionDir", () => {
   });
 
   it("strips the .jsonl extension from the parent session basename", () => {
-    const result = deriveSubagentSessionDir(
-      "/sessions/abc123.jsonl",
-      "/tmp",
-    );
+    const result = deriveSubagentSessionDir("/sessions/abc123.jsonl", "/tmp");
     expect(result).toBe("/sessions/abc123/tasks");
   });
 
   it("handles parent session files without a .jsonl extension", () => {
-    const result = deriveSubagentSessionDir(
-      "/sessions/abc123",
-      "/tmp",
-    );
+    const result = deriveSubagentSessionDir("/sessions/abc123", "/tmp");
     // basename is "abc123" (no extension to strip)
     expect(result).toBe("/sessions/abc123/tasks");
   });

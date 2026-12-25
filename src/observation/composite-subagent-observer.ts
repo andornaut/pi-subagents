@@ -23,7 +23,10 @@ export class CompositeSubagentObserver implements SubagentManagerObserver {
   }
 
   onSubagentRunStarted(record: Subagent, kind: RunKind): void {
-    this.dispatch((o) => o.onSubagentRunStarted(record, kind), "onSubagentRunStarted");
+    this.dispatch(
+      (o) => o.onSubagentRunStarted(record, kind),
+      "onSubagentRunStarted",
+    );
   }
 
   onSubagentCreated(record: Subagent): void {
@@ -31,11 +34,17 @@ export class CompositeSubagentObserver implements SubagentManagerObserver {
   }
 
   onSubagentRunFinished(record: Subagent, run: RunOutcome): void {
-    this.dispatch((o) => o.onSubagentRunFinished(record, run), "onSubagentRunFinished");
+    this.dispatch(
+      (o) => o.onSubagentRunFinished(record, run),
+      "onSubagentRunFinished",
+    );
   }
 
   onSubagentUpdate(record: Subagent, run: RunOutcome, message: string): void {
-    this.dispatch((o) => o.onSubagentUpdate?.(record, run, message), "onSubagentUpdate");
+    this.dispatch(
+      (o) => o.onSubagentUpdate?.(record, run, message),
+      "onSubagentUpdate",
+    );
   }
 
   /**
@@ -52,10 +61,16 @@ export class CompositeSubagentObserver implements SubagentManagerObserver {
   }
 
   onSubagentCompacted(record: Subagent, info: CompactionInfo): void {
-    this.dispatch((o) => o.onSubagentCompacted(record, info), "onSubagentCompacted");
+    this.dispatch(
+      (o) => o.onSubagentCompacted(record, info),
+      "onSubagentCompacted",
+    );
   }
 
-  private dispatch(call: (o: SubagentManagerObserver) => void, label: string): void {
+  private dispatch(
+    call: (o: SubagentManagerObserver) => void,
+    label: string,
+  ): void {
     for (const o of this.delegates) {
       try {
         call(o);

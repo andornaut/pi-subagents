@@ -7,16 +7,26 @@
  */
 
 import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
+
 import { formatLifetimeTokens } from "#src/tools/helpers";
 import type { SpawnPresentation } from "#src/tools/spawn-config";
 import type { Subagent } from "#src/types";
-import { type AgentDetails, describeActivity, modelLabel } from "#src/ui/display";
+import {
+  type AgentDetails,
+  describeActivity,
+  modelLabel,
+} from "#src/ui/display";
 import { SPINNER } from "#src/ui/glyphs";
 
 /** The record fields one update renders. */
 export type StreamedRecord = Pick<
   Subagent,
-  "toolUses" | "model" | "lifetimeUsage" | "turnBudget" | "activeTools" | "responseText"
+  | "toolUses"
+  | "model"
+  | "lifetimeUsage"
+  | "turnBudget"
+  | "activeTools"
+  | "responseText"
 >;
 
 export interface ProgressStreamParams {
@@ -35,7 +45,7 @@ const SPINNER_INTERVAL_MS = 80;
  * called. Stopping is idempotent, so a caller can stop from a `finally`.
  */
 export function startProgressStream(params: ProgressStreamParams): () => void {
-  const { detailBase, onUpdate, getRecord } = params;
+  const { detailBase, getRecord, onUpdate } = params;
   const startedAt = Date.now();
   let spinnerFrame = 0;
 
@@ -50,7 +60,10 @@ export function startProgressStream(params: ProgressStreamParams): () => void {
       turnBudget: record?.turnBudget,
       durationMs: Date.now() - startedAt,
       status: "running",
-      activity: describeActivity(record?.activeTools ?? new Map(), record?.responseText ?? ""),
+      activity: describeActivity(
+        record?.activeTools ?? new Map(),
+        record?.responseText ?? "",
+      ),
       spinnerFrame: spinnerFrame % SPINNER.length,
     };
     onUpdate?.({

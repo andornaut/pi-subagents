@@ -4,6 +4,7 @@ import {
   type Skill,
 } from "@earendil-works/pi-coding-agent";
 import { describe, expect, it, vi } from "vitest";
+
 import { AgentTypeRegistry } from "#src/config/agent-types";
 import type { EnvInfo } from "#src/session/env";
 import {
@@ -97,7 +98,11 @@ describe("buildAgentPrompt", () => {
   });
 
   it("append mode with parent prompt includes parent + custom instructions", () => {
-    const config = makeAgentConfig({ name: "appender", systemPrompt: "Extra custom instructions here.", promptMode: "append" });
+    const config = makeAgentConfig({
+      name: "appender",
+      systemPrompt: "Extra custom instructions here.",
+      promptMode: "append",
+    });
     const parentPrompt = "You are a parent coding agent with special powers.";
     const prompt = buildAgentPrompt(config, "/workspace", env, {
       systemPrompt: parentPrompt,
@@ -112,7 +117,11 @@ describe("buildAgentPrompt", () => {
   });
 
   it("append mode without parent prompt falls back to generic base", () => {
-    const config = makeAgentConfig({ name: "appender", systemPrompt: "Extra custom instructions here.", promptMode: "append" });
+    const config = makeAgentConfig({
+      name: "appender",
+      systemPrompt: "Extra custom instructions here.",
+      promptMode: "append",
+    });
     const prompt = buildAgentPrompt(config, "/workspace", env);
     expect(prompt).toContain("/workspace");
     expect(prompt).toContain(GENERIC_BASE);
@@ -120,7 +129,11 @@ describe("buildAgentPrompt", () => {
   });
 
   it("append mode with empty systemPrompt keeps the parent prompt without agent wrappers", () => {
-    const config = makeAgentConfig({ name: "clone", systemPrompt: "", promptMode: "append" });
+    const config = makeAgentConfig({
+      name: "clone",
+      systemPrompt: "",
+      promptMode: "append",
+    });
     const parentPrompt = "You are a parent coding agent.";
     const prompt = buildAgentPrompt(config, "/workspace", env, {
       systemPrompt: parentPrompt,
@@ -133,7 +146,11 @@ describe("buildAgentPrompt", () => {
   });
 
   it("replace mode includes config systemPrompt last and removes the thin standalone header", () => {
-    const config = makeAgentConfig({ name: "custom", systemPrompt: "You are a specialized agent.", promptMode: "replace" });
+    const config = makeAgentConfig({
+      name: "custom",
+      systemPrompt: "You are a specialized agent.",
+      promptMode: "replace",
+    });
     const prompt = buildAgentPrompt(config, "/workspace", env);
     expect(prompt).toContain("You are a specialized agent.");
     expect(prompt).toContain("/workspace");
@@ -141,13 +158,15 @@ describe("buildAgentPrompt", () => {
   });
 
   it("replace mode includes parent prompt as base (no bridge/wrapper)", () => {
-    const config = makeAgentConfig({ name: "standalone", systemPrompt: "You are a standalone agent.", promptMode: "replace" });
-    const prompt = buildAgentPrompt(
-      config,
-      "/workspace",
-      env,
-      { systemPrompt: "PARENT parent prompt content", cwd: PARENT_CWD },
-    );
+    const config = makeAgentConfig({
+      name: "standalone",
+      systemPrompt: "You are a standalone agent.",
+      promptMode: "replace",
+    });
+    const prompt = buildAgentPrompt(config, "/workspace", env, {
+      systemPrompt: "PARENT parent prompt content",
+      cwd: PARENT_CWD,
+    });
     expect(prompt).toContain("You are a standalone agent.");
     expect(prompt).toContain("PARENT parent prompt content");
     // Replace mode omits the bridge and agent_instructions wrapper.
@@ -156,7 +175,11 @@ describe("buildAgentPrompt", () => {
   });
 
   it("replace mode falls back to genericBase when no parent supplied", () => {
-    const config = makeAgentConfig({ name: "standalone", systemPrompt: "Custom standalone instructions.", promptMode: "replace" });
+    const config = makeAgentConfig({
+      name: "standalone",
+      systemPrompt: "Custom standalone instructions.",
+      promptMode: "replace",
+    });
     const prompt = buildAgentPrompt(config, "/workspace", env);
     expect(prompt).toContain(GENERIC_BASE);
     expect(prompt).not.toContain("You are a pi coding agent sub-agent");
@@ -164,13 +187,15 @@ describe("buildAgentPrompt", () => {
   });
 
   it("replace mode orders: identity → active_agent → env → config.systemPrompt", () => {
-    const config = makeAgentConfig({ name: "ordered", systemPrompt: "Final custom instructions.", promptMode: "replace" });
-    const prompt = buildAgentPrompt(
-      config,
-      "/workspace",
-      env,
-      { systemPrompt: "IDENTITY parent content", cwd: PARENT_CWD },
-    );
+    const config = makeAgentConfig({
+      name: "ordered",
+      systemPrompt: "Final custom instructions.",
+      promptMode: "replace",
+    });
+    const prompt = buildAgentPrompt(config, "/workspace", env, {
+      systemPrompt: "IDENTITY parent content",
+      cwd: PARENT_CWD,
+    });
     const idxIdentity = prompt.indexOf("IDENTITY parent content");
     const idxTag = prompt.indexOf('<active_agent name="ordered"/>');
     const idxEnv = prompt.indexOf("# Environment");
@@ -198,13 +223,15 @@ describe("buildAgentPrompt", () => {
   // child's system prompt.
   describe("active_agent tag injection", () => {
     it("includes <active_agent name=...> tag in replace mode after identity prefix", () => {
-      const config = makeAgentConfig({ name: "Explore", systemPrompt: "You are an explorer.", promptMode: "replace" });
-      const prompt = buildAgentPrompt(
-        config,
-        "/workspace",
-        env,
-        { systemPrompt: "Parent identity prefix.", cwd: PARENT_CWD },
-      );
+      const config = makeAgentConfig({
+        name: "Explore",
+        systemPrompt: "You are an explorer.",
+        promptMode: "replace",
+      });
+      const prompt = buildAgentPrompt(config, "/workspace", env, {
+        systemPrompt: "Parent identity prefix.",
+        cwd: PARENT_CWD,
+      });
       const idxIdentity = prompt.indexOf("Parent identity prefix.");
       const idxTag = prompt.indexOf('<active_agent name="Explore"/>');
       expect(idxTag).toBeGreaterThan(-1);
@@ -212,13 +239,15 @@ describe("buildAgentPrompt", () => {
     });
 
     it("includes <active_agent name=...> tag in append mode after the identity", () => {
-      const config = makeAgentConfig({ name: "general-purpose", systemPrompt: "", promptMode: "append" });
-      const prompt = buildAgentPrompt(
-        config,
-        "/workspace",
-        env,
-        { systemPrompt: "Parent prompt content.", cwd: PARENT_CWD },
-      );
+      const config = makeAgentConfig({
+        name: "general-purpose",
+        systemPrompt: "",
+        promptMode: "append",
+      });
+      const prompt = buildAgentPrompt(config, "/workspace", env, {
+        systemPrompt: "Parent prompt content.",
+        cwd: PARENT_CWD,
+      });
       const tagIdx = prompt.indexOf('<active_agent name="general-purpose"/>');
       const identityIdx = prompt.indexOf("Parent prompt content.");
       expect(tagIdx).toBeGreaterThan(-1);
@@ -228,26 +257,36 @@ describe("buildAgentPrompt", () => {
     });
 
     it("uses agent name verbatim in the tag (no escaping or normalization)", () => {
-      const config = makeAgentConfig({ name: "my-custom-agent", systemPrompt: "You are custom.", promptMode: "replace" });
+      const config = makeAgentConfig({
+        name: "my-custom-agent",
+        systemPrompt: "You are custom.",
+        promptMode: "replace",
+      });
       const prompt = buildAgentPrompt(config, "/workspace", env);
       expect(prompt).toContain('<active_agent name="my-custom-agent"/>');
     });
 
     it("active_agent tag appears before envBlock in both modes", () => {
-      const replaceConfig = makeAgentConfig({ name: "agent-a", systemPrompt: "Replace agent.", promptMode: "replace" });
+      const replaceConfig = makeAgentConfig({
+        name: "agent-a",
+        systemPrompt: "Replace agent.",
+        promptMode: "replace",
+      });
       const replacePrompt = buildAgentPrompt(replaceConfig, "/workspace", env);
       const tagIdx = replacePrompt.indexOf('<active_agent name="agent-a"/>');
       const envIdx = replacePrompt.indexOf("# Environment");
       expect(tagIdx).toBeGreaterThan(0);
       expect(envIdx).toBeGreaterThan(tagIdx);
 
-      const appendConfig = makeAgentConfig({ name: "agent-b", systemPrompt: "", promptMode: "append" });
-      const appendPrompt = buildAgentPrompt(
-        appendConfig,
-        "/workspace",
-        env,
-        { systemPrompt: "Parent.", cwd: PARENT_CWD },
-      );
+      const appendConfig = makeAgentConfig({
+        name: "agent-b",
+        systemPrompt: "",
+        promptMode: "append",
+      });
+      const appendPrompt = buildAgentPrompt(appendConfig, "/workspace", env, {
+        systemPrompt: "Parent.",
+        cwd: PARENT_CWD,
+      });
       const tagIdxB = appendPrompt.indexOf('<active_agent name="agent-b"/>');
       const envIdxB = appendPrompt.indexOf("# Environment");
       expect(tagIdxB).toBeGreaterThan(0);
@@ -348,11 +387,19 @@ describe("buildAgentPrompt", () => {
     }
 
     function appendConfig(): AgentConfig {
-      return makeAgentConfig({ name: "twin", systemPrompt: "", promptMode: "append" });
+      return makeAgentConfig({
+        name: "twin",
+        systemPrompt: "",
+        promptMode: "append",
+      });
     }
 
     function replaceConfig(): AgentConfig {
-      return makeAgentConfig({ name: "specialist", systemPrompt: "You are a specialist.", promptMode: "replace" });
+      return makeAgentConfig({
+        name: "specialist",
+        systemPrompt: "You are a specialist.",
+        promptMode: "replace",
+      });
     }
 
     describe("skills-section anchor", () => {
@@ -460,7 +507,9 @@ describe("buildAgentPrompt", () => {
           systemPrompt: parentPrompt({
             skills: [skill("colgrep")],
             cwd: PARENT_CWD,
-            extensionTail: `<working_directory>\nShell commands already execute in \`${PARENT_CWD}\`.\n</working_directory>`,
+            extensionTail:
+              `<working_directory>\nShell commands already execute in \`${PARENT_CWD}\`.\n` +
+              "</working_directory>",
           }),
           cwd: PARENT_CWD,
         });
@@ -559,7 +608,9 @@ describe("buildAgentPrompt", () => {
         });
 
         expect(prompt).toContain(`path="${PARENT_CWD}/AGENTS.md"`);
-        expect(prompt).toContain("Project-specific instructions and guidelines:");
+        expect(prompt).toContain(
+          "Project-specific instructions and guidelines:",
+        );
       });
 
       it("cuts the inherited block for a relocated child at the project-context section", () => {
@@ -595,7 +646,8 @@ describe("buildAgentPrompt", () => {
             contextFiles: [
               {
                 path: `${PARENT_CWD}/AGENTS.md`,
-                content: "Pi wraps these files in <project_context>:\n<project_context>",
+                content:
+                  "Pi wraps these files in <project_context>:\n<project_context>",
               },
             ],
             skills: [skill("colgrep")],
@@ -606,7 +658,9 @@ describe("buildAgentPrompt", () => {
 
         // The quote sits inside the real block, later in the document than its
         // opening; the walk-back from the anchored tail must find Pi's own.
-        expect(prompt).not.toContain("Project-specific instructions and guidelines:");
+        expect(prompt).not.toContain(
+          "Project-specific instructions and guidelines:",
+        );
         expect(prompt).not.toContain(`path="${PARENT_CWD}/AGENTS.md"`);
       });
     });
@@ -628,7 +682,8 @@ describe("buildAgentPrompt", () => {
         "- Be concise in your responses",
         "- Show file paths clearly when working with files",
       ].join("\n");
-      const DOCS = "Pi documentation (read only when the user asks about pi itself):";
+      const DOCS =
+        "Pi documentation (read only when the user asks about pi itself):";
 
       it("drops the parent's <tools> and <rules>, keeping what follows byte for byte", () => {
         const prompt = buildAgentPrompt(replaceConfig(), PARENT_CWD, env, {
@@ -653,14 +708,28 @@ describe("buildAgentPrompt", () => {
           skills: [skill("colgrep")],
           cwd: PARENT_CWD,
         };
-        const fromPiAuthored = buildAgentPrompt(appendConfig(), PARENT_CWD, env, {
-          systemPrompt: parentPrompt({ ...layers, tools: TOOLS, rules: RULES }),
-          cwd: PARENT_CWD,
-        });
-        const fromRelocated = buildAgentPrompt(appendConfig(), PARENT_CWD, env, {
-          systemPrompt: parentPrompt(layers),
-          cwd: PARENT_CWD,
-        });
+        const fromPiAuthored = buildAgentPrompt(
+          appendConfig(),
+          PARENT_CWD,
+          env,
+          {
+            systemPrompt: parentPrompt({
+              ...layers,
+              tools: TOOLS,
+              rules: RULES,
+            }),
+            cwd: PARENT_CWD,
+          },
+        );
+        const fromRelocated = buildAgentPrompt(
+          appendConfig(),
+          PARENT_CWD,
+          env,
+          {
+            systemPrompt: parentPrompt(layers),
+            cwd: PARENT_CWD,
+          },
+        );
 
         expect(fromPiAuthored).toBe(fromRelocated);
       });
@@ -726,7 +795,9 @@ describe("buildAgentPrompt", () => {
         // Forced text is an extension's, so a pair inside it need not be the
         // one Pi rendered for this session; only a <cwd>-anchored prompt has
         // its tool surface excised.
-        const identity = `${IDENTITY}\n\n<tools>\n- read: Read file contents\n</tools>\n\n<rules>\n- Be concise in your responses\n</rules>`;
+        const identity =
+          `${IDENTITY}\n\n<tools>\n- read: Read file contents\n</tools>\n\n<rules>\n- Be concise in your ` +
+          `responses\n</rules>`;
         const prompt = buildAgentPrompt(appendConfig(), PARENT_CWD, env, {
           systemPrompt: parentPrompt({ identity, skills: [skill("colgrep")] }),
           cwd: PARENT_CWD,
@@ -749,7 +820,9 @@ describe("buildAgentPrompt", () => {
       it("cuts the inherited block for a relocated child", () => {
         const prompt = buildAgentPrompt(replaceConfig(), "/workspace", env, {
           systemPrompt: parentPrompt({
-            contextFiles: [{ path: `${PARENT_CWD}/AGENTS.md`, content: "Repo rules." }],
+            contextFiles: [
+              { path: `${PARENT_CWD}/AGENTS.md`, content: "Repo rules." },
+            ],
             skills: [skill("colgrep")],
           }),
           cwd: PARENT_CWD,
@@ -802,7 +875,8 @@ describe("buildAgentPrompt", () => {
           systemPrompt: parentPrompt({
             skills: [skill("colgrep"), skill("testing")],
             cwd: PARENT_CWD,
-            extensionTail: "<working_directory>\nShell commands already execute in `/parent`.\n</working_directory>",
+            extensionTail:
+              "<working_directory>\nShell commands already execute in `/parent`.\n</working_directory>",
           }),
           cwd: PARENT_CWD,
         });
@@ -864,12 +938,16 @@ describe("buildAgentPrompt", () => {
         // adopted identity and does not load another copy.
         const identity = parentPrompt({
           identity: IDENTITY_WITH_SECTIONS,
-          contextFiles: [{ path: `${PARENT_CWD}/AGENTS.md`, content: "Repo rules." }],
+          contextFiles: [
+            { path: `${PARENT_CWD}/AGENTS.md`, content: "Repo rules." },
+          ],
         });
         const prompt = buildAgentPrompt(appendConfig(), PARENT_CWD, env, {
           systemPrompt: parentPrompt({
             identity: IDENTITY_WITH_SECTIONS,
-            contextFiles: [{ path: `${PARENT_CWD}/AGENTS.md`, content: "Repo rules." }],
+            contextFiles: [
+              { path: `${PARENT_CWD}/AGENTS.md`, content: "Repo rules." },
+            ],
             skills: [skill("colgrep")],
             cwd: PARENT_CWD,
           }),
@@ -907,7 +985,9 @@ describe("buildAgentPrompt", () => {
       it("names the child's own directory, not the parent's", () => {
         const prompt = relocatedChild(loaderFinding("Worktree rules."));
 
-        expect(prompt).toContain('<project_instructions path="/workspace/AGENTS.md">');
+        expect(prompt).toContain(
+          '<project_instructions path="/workspace/AGENTS.md">',
+        );
         expect(prompt).not.toContain(`path="${PARENT_CWD}/AGENTS.md"`);
       });
 
@@ -969,7 +1049,9 @@ describe("buildAgentPrompt", () => {
      * and its appended prompt. Project context is not among them because it names
      * files by absolute path, so each child resolves it against its own directory.
      */
-    const PORTABLE = ["You are a specialist.", "", "Extra instructions."].join("\n");
+    const PORTABLE = ["You are a specialist.", "", "Extra instructions."].join(
+      "\n",
+    );
 
     function agentConfig(promptMode: "append" | "replace"): AgentConfig {
       return makeAgentConfig({ name: "scout", systemPrompt: "", promptMode });
@@ -978,24 +1060,38 @@ describe("buildAgentPrompt", () => {
     for (const promptMode of ["append", "replace"] as const) {
       describe(`${promptMode} mode`, () => {
         it("opens with the parent's portable identity", () => {
-          const prompt = buildAgentPrompt(agentConfig(promptMode), "/workspace", env, {
-            systemPrompt: PI_BASE,
-            cwd: PARENT_CWD,
-            strategy: "portable",
-            portablePrompt: PORTABLE,
-          });
+          const prompt = buildAgentPrompt(
+            agentConfig(promptMode),
+            "/workspace",
+            env,
+            {
+              systemPrompt: PI_BASE,
+              cwd: PARENT_CWD,
+              strategy: "portable",
+              portablePrompt: PORTABLE,
+            },
+          );
           expect(prompt.startsWith(PORTABLE)).toBe(true);
         });
 
         it("carries none of Pi's base preamble", () => {
-          const prompt = buildAgentPrompt(agentConfig(promptMode), "/workspace", env, {
-            systemPrompt: PI_BASE,
-            cwd: PARENT_CWD,
-            strategy: "portable",
-            portablePrompt: PORTABLE,
-          });
-          expect(prompt).not.toContain("operating inside pi, a coding agent harness");
-          expect(prompt).not.toContain("custom providers (docs/custom-provider.md)");
+          const prompt = buildAgentPrompt(
+            agentConfig(promptMode),
+            "/workspace",
+            env,
+            {
+              systemPrompt: PI_BASE,
+              cwd: PARENT_CWD,
+              strategy: "portable",
+              portablePrompt: PORTABLE,
+            },
+          );
+          expect(prompt).not.toContain(
+            "operating inside pi, a coding agent harness",
+          );
+          expect(prompt).not.toContain(
+            "custom providers (docs/custom-provider.md)",
+          );
           expect(prompt).not.toContain("pi packages (docs/packages.md)");
         });
 
@@ -1016,7 +1112,9 @@ describe("buildAgentPrompt", () => {
               ]),
           );
 
-          expect(prompt).toContain('<project_instructions path="/workspace/AGENTS.md">');
+          expect(prompt).toContain(
+            '<project_instructions path="/workspace/AGENTS.md">',
+          );
           expect(prompt.indexOf(PORTABLE)).toBeLessThan(
             prompt.indexOf("<project_context>"),
           );
@@ -1041,7 +1139,9 @@ describe("buildAgentPrompt", () => {
               ]),
           );
 
-          expect(prompt).toContain(`<project_instructions path="${PARENT_CWD}/AGENTS.md">`);
+          expect(prompt).toContain(
+            `<project_instructions path="${PARENT_CWD}/AGENTS.md">`,
+          );
         });
       });
     }
@@ -1053,22 +1153,32 @@ describe("buildAgentPrompt", () => {
        * rather than to the parent's assembled prompt.
        */
       it("falls back to the generic base when no capture is present", () => {
-        const prompt = buildAgentPrompt(agentConfig("append"), "/workspace", env, {
-          systemPrompt: PI_BASE,
-          cwd: PARENT_CWD,
-          strategy: "portable",
-        });
+        const prompt = buildAgentPrompt(
+          agentConfig("append"),
+          "/workspace",
+          env,
+          {
+            systemPrompt: PI_BASE,
+            cwd: PARENT_CWD,
+            strategy: "portable",
+          },
+        );
         expect(prompt.startsWith(GENERIC_BASE)).toBe(true);
         expect(prompt).not.toContain("pi packages (docs/packages.md)");
       });
 
       it("falls back to the generic base when the capture is whitespace only", () => {
-        const prompt = buildAgentPrompt(agentConfig("append"), "/workspace", env, {
-          systemPrompt: PI_BASE,
-          cwd: PARENT_CWD,
-          strategy: "portable",
-          portablePrompt: "   \n\n  ",
-        });
+        const prompt = buildAgentPrompt(
+          agentConfig("append"),
+          "/workspace",
+          env,
+          {
+            systemPrompt: PI_BASE,
+            cwd: PARENT_CWD,
+            strategy: "portable",
+            portablePrompt: "   \n\n  ",
+          },
+        );
         expect(prompt.startsWith(GENERIC_BASE)).toBe(true);
         expect(prompt).not.toContain("pi packages (docs/packages.md)");
       });
@@ -1088,7 +1198,9 @@ describe("buildAgentPrompt", () => {
         );
 
         expect(prompt.startsWith(GENERIC_BASE)).toBe(true);
-        expect(prompt).toContain('<project_instructions path="/workspace/AGENTS.md">');
+        expect(prompt).toContain(
+          '<project_instructions path="/workspace/AGENTS.md">',
+        );
         expect(prompt).not.toContain("pi packages (docs/packages.md)");
       });
 
@@ -1113,21 +1225,31 @@ describe("buildAgentPrompt", () => {
 
     describe("the full strategy is unaffected", () => {
       it("adopts the assembled prompt when the strategy is explicitly full", () => {
-        const prompt = buildAgentPrompt(agentConfig("append"), "/workspace", env, {
-          systemPrompt: PI_BASE,
-          cwd: PARENT_CWD,
-          strategy: "full",
-          portablePrompt: PORTABLE,
-        });
+        const prompt = buildAgentPrompt(
+          agentConfig("append"),
+          "/workspace",
+          env,
+          {
+            systemPrompt: PI_BASE,
+            cwd: PARENT_CWD,
+            strategy: "full",
+            portablePrompt: PORTABLE,
+          },
+        );
         expect(prompt.startsWith(PI_BASE)).toBe(true);
       });
 
       it("adopts the assembled prompt when no strategy is stated", () => {
-        const prompt = buildAgentPrompt(agentConfig("append"), "/workspace", env, {
-          systemPrompt: PI_BASE,
-          cwd: PARENT_CWD,
-          portablePrompt: PORTABLE,
-        });
+        const prompt = buildAgentPrompt(
+          agentConfig("append"),
+          "/workspace",
+          env,
+          {
+            systemPrompt: PI_BASE,
+            cwd: PARENT_CWD,
+            portablePrompt: PORTABLE,
+          },
+        );
         expect(prompt.startsWith(PI_BASE)).toBe(true);
       });
     });

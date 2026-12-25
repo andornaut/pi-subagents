@@ -30,13 +30,17 @@ export type BuiltinExtension = Exclude<InlineExtension, ExtensionFactory>;
  * The built-ins a child whose allowlist is `toolNames` loads, in Pi's own
  * order, each at most once.
  */
-export function builtinExtensionsFor(toolNames: readonly string[]): BuiltinExtension[] {
-  return BUILTINS.filter((builtin) => toolNames.some(builtin.supplies)).map(({ name, factory }) => ({
-    name,
-    factory,
-    builtin: true,
-    replaceable: true,
-  }));
+export function builtinExtensionsFor(
+  toolNames: readonly string[],
+): BuiltinExtension[] {
+  return BUILTINS.filter((builtin) => toolNames.some(builtin.supplies)).map(
+    ({ factory, name }) => ({
+      name,
+      factory,
+      builtin: true,
+      replaceable: true,
+    }),
+  );
 }
 
 /** MCP's resource tools, which MCP registers alongside the server tools. */
@@ -55,11 +59,20 @@ const BUILTINS: readonly {
   factory: ExtensionFactory;
   supplies: (toolName: string) => boolean;
 }[] = [
-  { name: "codemode", factory: createCodemodeExtension(), supplies: (tool) => tool === "codemode" },
-  { name: "tool-search", factory: createToolSearchExtension(), supplies: (tool) => tool === "tool_search" },
+  {
+    name: "codemode",
+    factory: createCodemodeExtension(),
+    supplies: (tool) => tool === "codemode",
+  },
+  {
+    name: "tool-search",
+    factory: createToolSearchExtension(),
+    supplies: (tool) => tool === "tool_search",
+  },
   {
     name: "mcp",
     factory: createMcpExtension(),
-    supplies: (tool) => tool.startsWith("mcp__") || MCP_RESOURCE_TOOLS.has(tool),
+    supplies: (tool) =>
+      tool.startsWith("mcp__") || MCP_RESOURCE_TOOLS.has(tool),
   },
 ];

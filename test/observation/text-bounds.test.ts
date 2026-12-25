@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { boundModelText, DEFAULT_MAX_MODEL_TEXT_CHARS, PRESERVED_TAIL_CHARS } from "#src/observation/text-bounds";
+
+import {
+  boundModelText,
+  DEFAULT_MAX_MODEL_TEXT_CHARS,
+  PRESERVED_TAIL_CHARS,
+} from "#src/observation/text-bounds";
 
 describe("boundModelText", () => {
   it("leaves short text unchanged", () => {
@@ -17,14 +22,20 @@ describe("boundModelText", () => {
 
     expect(bounded).toHaveLength(DEFAULT_MAX_MODEL_TEXT_CHARS);
     expect(bounded.startsWith("x".repeat(1000))).toBe(true);
-    expect(bounded).toContain(`[Output truncated at ${DEFAULT_MAX_MODEL_TEXT_CHARS} characters.`);
+    expect(bounded).toContain(
+      `[Output truncated at ${DEFAULT_MAX_MODEL_TEXT_CHARS} characters.`,
+    );
     expect(bounded).toContain("Full transcript: /tasks/agent.jsonl");
     expect(bounded.endsWith("x".repeat(PRESERVED_TAIL_CHARS))).toBe(true);
   });
 
   it("preserves actionable addenda at the end of a truncated result", () => {
-    const addenda = '\n\nAnswer by calling subagent with resume: "agent-1" and your answer as the prompt.';
-    const bounded = boundModelText(`${"x".repeat(DEFAULT_MAX_MODEL_TEXT_CHARS)}${addenda}`, "/tasks/agent.jsonl");
+    const addenda =
+      '\n\nAnswer by calling subagent with resume: "agent-1" and your answer as the prompt.';
+    const bounded = boundModelText(
+      `${"x".repeat(DEFAULT_MAX_MODEL_TEXT_CHARS)}${addenda}`,
+      "/tasks/agent.jsonl",
+    );
 
     expect(bounded).toHaveLength(DEFAULT_MAX_MODEL_TEXT_CHARS);
     expect(bounded).toContain("[Output truncated");
@@ -32,10 +43,14 @@ describe("boundModelText", () => {
   });
 
   it("points to the session viewer when no transcript path is available", () => {
-    const bounded = boundModelText("x".repeat(DEFAULT_MAX_MODEL_TEXT_CHARS + 1));
+    const bounded = boundModelText(
+      "x".repeat(DEFAULT_MAX_MODEL_TEXT_CHARS + 1),
+    );
 
     expect(bounded).toHaveLength(DEFAULT_MAX_MODEL_TEXT_CHARS);
-    expect(bounded).toContain("Use /subagents:sessions to read the full transcript.");
+    expect(bounded).toContain(
+      "Use /subagents:sessions to read the full transcript.",
+    );
   });
 
   it("uses the session-viewer fallback instead of truncating an overlong transcript path", () => {
@@ -45,7 +60,9 @@ describe("boundModelText", () => {
     );
 
     expect(bounded).toHaveLength(DEFAULT_MAX_MODEL_TEXT_CHARS);
-    expect(bounded).toContain("Use /subagents:sessions to read the full transcript.");
+    expect(bounded).toContain(
+      "Use /subagents:sessions to read the full transcript.",
+    );
     expect(bounded).not.toContain("Full transcript: /tasks/");
   });
 

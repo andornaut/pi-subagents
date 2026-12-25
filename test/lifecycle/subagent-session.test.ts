@@ -1,8 +1,15 @@
 import type { AgentSession } from "@earendil-works/pi-coding-agent";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+
 import { SubagentSession } from "#src/lifecycle/subagent-session";
-import { resolveTurnLimits, type TurnLimitRequest } from "#src/lifecycle/turn-limits";
-import { createChildLifecycleMock, createFactorySession } from "#test/helpers/subagent-session-io";
+import {
+  resolveTurnLimits,
+  type TurnLimitRequest,
+} from "#src/lifecycle/turn-limits";
+import {
+  createChildLifecycleMock,
+  createFactorySession,
+} from "#test/helpers/subagent-session-io";
 import { childCompletedEvent } from "#test/helpers/turn-loop-result";
 
 // ── Session mock factory ───────────────────────────────────────────────────────
@@ -21,7 +28,12 @@ function createSession(finalText: string) {
     prompt: vi.fn(async (): Promise<void> => {
       base.messages.push(assistantMessage(finalText));
     }),
-    sendCustomMessage: vi.fn((_message: unknown, _options?: { triggerTurn?: boolean }): Promise<void> => Promise.resolve()),
+    sendCustomMessage: vi.fn(
+      (
+        _message: unknown,
+        _options?: { triggerTurn?: boolean },
+      ): Promise<void> => Promise.resolve(),
+    ),
     getSessionStats: vi.fn(() => ({
       tokens: { input: 100, output: 50, cacheWrite: 10 },
       contextUsage: { percent: 42 },
@@ -46,11 +58,16 @@ function emitTurnStart(session: TestSession) {
   session.emit({ type: "turn_start" });
 }
 
-function emitTurnEnd(session: TestSession, { stopReason = "toolUse", toolResults = 1 }: TurnSpec = {}) {
+function emitTurnEnd(
+  session: TestSession,
+  { stopReason = "toolUse", toolResults = 1 }: TurnSpec = {},
+) {
   session.emit({
     type: "turn_end",
     message: { role: "assistant", stopReason },
-    toolResults: Array.from({ length: toolResults }, () => ({ role: "toolResult" })),
+    toolResults: Array.from({ length: toolResults }, () => ({
+      role: "toolResult",
+    })),
   });
 }
 
@@ -67,10 +84,15 @@ function programTurns(
   turns: number | TurnSpec[],
   finalText = "done",
 ) {
-  const specs = typeof turns === "number" ? Array.from({ length: turns }, (): TurnSpec => ({})) : turns;
+  const specs =
+    typeof turns === "number"
+      ? Array.from({ length: turns }, (): TurnSpec => ({}))
+      : turns;
   session.prompt = vi.fn(async () => {
     for (const spec of specs) {
-      if (session.abort.mock.calls.length > 0) break;
+      if (session.abort.mock.calls.length > 0) {
+        break;
+      }
       emitTurnStart(session);
       emitTurnEnd(session, spec);
     }
@@ -128,7 +150,10 @@ function programMessages(
   session.prompt = vi.fn(async () => {
     for (const message of messages) {
       session.messages.push(message);
-      session.emit({ type: "message_end", message: { usage: EMPTY_USAGE, ...message } });
+      session.emit({
+        type: "message_end",
+        message: { usage: EMPTY_USAGE, ...message },
+      });
     }
   });
 }
@@ -142,10 +167,7 @@ function programMessages(
  * before attempting compaction, and restores nothing when that attempt fails.
  * The event is emitted before any of that runs.
  */
-function programStrippedFailure(
-  session: TestSession,
-  errorMessage: string,
-) {
+function programStrippedFailure(session: TestSession, errorMessage: string) {
   session.prompt = vi.fn(async () => {
     session.emit({
       type: "message_end",
@@ -170,7 +192,9 @@ function makeSubagentSession(
   const lifecycle = metaOverrides?.lifecycle ?? createChildLifecycleMock();
   const hasOutputFile = metaOverrides != null && "outputFile" in metaOverrides;
   const sub = new SubagentSession(session as unknown as AgentSession, {
-    outputFile: hasOutputFile ? metaOverrides.outputFile : "/sessions/child.jsonl",
+    outputFile: hasOutputFile
+      ? metaOverrides.outputFile
+      : "/sessions/child.jsonl",
     sessionId: metaOverrides?.sessionId ?? "child-session-default",
     sessionDir: metaOverrides?.sessionDir ?? "/sessions/dir",
     agentName: metaOverrides?.agentName ?? "Explore",
@@ -240,8 +264,14 @@ describe("SubagentSession — runTurnLoop response capture", () => {
     const { session } = createSession("FALLBACK");
     session.prompt = vi.fn(async () => {
       session.emit({ type: "message_start" });
-      session.emit({ type: "message_update", assistantMessageEvent: { type: "text_delta", delta: "hello " } });
-      session.emit({ type: "message_update", assistantMessageEvent: { type: "text_delta", delta: "world" } });
+      session.emit({
+        type: "message_update",
+        assistantMessageEvent: { type: "text_delta", delta: "hello " },
+      });
+      session.emit({
+        type: "message_update",
+        assistantMessageEvent: { type: "text_delta", delta: "world" },
+      });
     });
     const { sub } = makeSubagentSession(session);
     const result = await sub.runTurnLoop("go", {});
@@ -261,19 +291,31 @@ describe("SubagentSession — runTurnLoop turn budget", () => {
     it("stops the run after the ceiling turn when that turn ran tools", async () => {
       const { session } = createSession("done");
       programTurns(session, 5);
-      const { sub } = makeSubagentSession(session, { turnLimits: { maxTurns: 3, wrapUpTurns: 1 } });
+      const { sub } = makeSubagentSession(session, {
+        turnLimits: { maxTurns: 3, wrapUpTurns: 1 },
+      });
       const result = await sub.runTurnLoop("go", {});
       expect(session.abort).toHaveBeenCalledOnce();
-      expect(result.turnBudget).toEqual({ maxTurns: 3, used: 3, phase: "exhausted" });
+      expect(result.turnBudget).toEqual({
+        maxTurns: 3,
+        used: 3,
+        phase: "exhausted",
+      });
     });
 
     it("lets a final answer on the ceiling turn end the run without a stop", async () => {
       const { session } = createSession("done");
       programTurns(session, [{}, {}, { stopReason: "stop", toolResults: 0 }]);
-      const { sub } = makeSubagentSession(session, { turnLimits: { maxTurns: 3, wrapUpTurns: 1 } });
+      const { sub } = makeSubagentSession(session, {
+        turnLimits: { maxTurns: 3, wrapUpTurns: 1 },
+      });
       const result = await sub.runTurnLoop("go", {});
       expect(session.abort).not.toHaveBeenCalled();
-      expect(result.turnBudget).toEqual({ maxTurns: 3, used: 3, phase: "warned" });
+      expect(result.turnBudget).toEqual({
+        maxTurns: 3,
+        used: 3,
+        phase: "warned",
+      });
     });
 
     it("stops a turn that starts past the ceiling", async () => {
@@ -286,39 +328,67 @@ describe("SubagentSession — runTurnLoop turn budget", () => {
         emitTurnEnd(session, { stopReason: "stop", toolResults: 0 });
         emitTurnStart(session);
       });
-      const { sub } = makeSubagentSession(session, { turnLimits: { maxTurns: 2, wrapUpTurns: 1 } });
+      const { sub } = makeSubagentSession(session, {
+        turnLimits: { maxTurns: 2, wrapUpTurns: 1 },
+      });
       const result = await sub.runTurnLoop("go", {});
       expect(session.abort).toHaveBeenCalledOnce();
-      expect(result.turnBudget).toEqual({ maxTurns: 2, used: 2, phase: "exhausted" });
+      expect(result.turnBudget).toEqual({
+        maxTurns: 2,
+        used: 2,
+        phase: "exhausted",
+      });
     });
 
     it("does not count a turn whose response errored", async () => {
       const { session } = createSession("done");
-      programTurns(session, [{}, { stopReason: "error", toolResults: 0 }, { stopReason: "stop", toolResults: 0 }]);
-      const { sub } = makeSubagentSession(session, { turnLimits: { maxTurns: 5, wrapUpTurns: 1 } });
+      programTurns(session, [
+        {},
+        { stopReason: "error", toolResults: 0 },
+        { stopReason: "stop", toolResults: 0 },
+      ]);
+      const { sub } = makeSubagentSession(session, {
+        turnLimits: { maxTurns: 5, wrapUpTurns: 1 },
+      });
       const result = await sub.runTurnLoop("go", {});
-      expect(result.turnBudget).toEqual({ maxTurns: 5, used: 2, phase: "within" });
+      expect(result.turnBudget).toEqual({
+        maxTurns: 5,
+        used: 2,
+        phase: "within",
+      });
     });
   });
 
   describe("warning", () => {
     it("warns with a context-only message once wrapUpTurns turns remain, never through a steer", async () => {
       const { session } = createSession("done");
-      programTurns(session, [{}, {}, {}, { stopReason: "stop", toolResults: 0 }]);
-      const { sub } = makeSubagentSession(session, { turnLimits: { maxTurns: 5, wrapUpTurns: 2 } });
+      programTurns(session, [
+        {},
+        {},
+        {},
+        { stopReason: "stop", toolResults: 0 },
+      ]);
+      const { sub } = makeSubagentSession(session, {
+        turnLimits: { maxTurns: 5, wrapUpTurns: 2 },
+      });
       const result = await sub.runTurnLoop("go", {});
       expect(session.sendCustomMessage).toHaveBeenCalledOnce();
       expect(session.sendCustomMessage).toHaveBeenCalledWith(
         {
           customType: "subagents:turn-budget-warning",
           content:
-            "Turn budget: you have 2 turns left, including this one. The harness stops you after that. Finish your work and give your final answer within that budget.",
+            "Turn budget: you have 2 turns left, including this one. The harness stops you after that. " +
+            "Finish your work and give your final answer within that budget.",
           display: true,
         },
         { triggerTurn: false },
       );
       expect(session.steer).not.toHaveBeenCalled();
-      expect(result.turnBudget).toEqual({ maxTurns: 5, used: 4, phase: "warned" });
+      expect(result.turnBudget).toEqual({
+        maxTurns: 5,
+        used: 4,
+        phase: "warned",
+      });
     });
 
     it("states the budget before the first turn when every turn is a wrap-up turn", async () => {
@@ -329,13 +399,21 @@ describe("SubagentSession — runTurnLoop turn budget", () => {
         emitTurnStart(session);
         emitTurnEnd(session, { stopReason: "stop", toolResults: 0 });
       });
-      const { sub } = makeSubagentSession(session, { turnLimits: { maxTurns: 2, wrapUpTurns: 2 } });
+      const { sub } = makeSubagentSession(session, {
+        turnLimits: { maxTurns: 2, wrapUpTurns: 2 },
+      });
       const result = await sub.runTurnLoop("go", {});
       expect(session.sendCustomMessage).toHaveBeenCalledWith(
-        expect.objectContaining({ content: expect.stringContaining("you have 2 turns left") }),
+        expect.objectContaining({
+          content: expect.stringContaining("you have 2 turns left"),
+        }),
         { triggerTurn: false },
       );
-      expect(result.turnBudget).toEqual({ maxTurns: 2, used: 1, phase: "warned" });
+      expect(result.turnBudget).toEqual({
+        maxTurns: 2,
+        used: 1,
+        phase: "warned",
+      });
     });
   });
 
@@ -343,9 +421,13 @@ describe("SubagentSession — runTurnLoop turn budget", () => {
     it("reports the budget before the first turn and after each turn", async () => {
       const { session } = createSession("done");
       programTurns(session, 2);
-      const { sub } = makeSubagentSession(session, { turnLimits: { maxTurns: 4, wrapUpTurns: 2 } });
+      const { sub } = makeSubagentSession(session, {
+        turnLimits: { maxTurns: 4, wrapUpTurns: 2 },
+      });
       const reports: unknown[] = [];
-      await sub.runTurnLoop("go", { onTurnBudget: (budget) => reports.push(budget) });
+      await sub.runTurnLoop("go", {
+        onTurnBudget: (budget) => reports.push(budget),
+      });
       expect(reports).toEqual([
         { maxTurns: 4, used: 0, phase: "within" },
         { maxTurns: 4, used: 1, phase: "within" },
@@ -373,7 +455,9 @@ describe("SubagentSession — runTurnLoop parent abort signal", () => {
     session.prompt = vi.fn(
       () =>
         new Promise<void>((resolve) => {
-          controller.signal.addEventListener("abort", () => resolve(), { once: true });
+          controller.signal.addEventListener("abort", () => resolve(), {
+            once: true,
+          });
         }),
     );
     const { sub } = makeSubagentSession(session);
@@ -395,18 +479,31 @@ describe("SubagentSession — runTurnLoop parent abort signal", () => {
 describe("SubagentSession — runTurnLoop lifecycle events", () => {
   it("emits completed with the run outcome on the success path", async () => {
     const { session } = createSession("OK");
-    const { sub } = makeSubagentSession(session, { sessionDir: "/d", agentName: "Explore", lifecycle });
+    const { sub } = makeSubagentSession(session, {
+      sessionDir: "/d",
+      agentName: "Explore",
+      lifecycle,
+    });
     await sub.runTurnLoop("go", {});
     expect(lifecycle.completed).toHaveBeenCalledOnce();
     expect(lifecycle.completed).toHaveBeenCalledWith(
-      childCompletedEvent({ sessionDir: "/d", agentName: "Explore", turnBudget: { used: 0, phase: "within" } }),
+      childCompletedEvent({
+        sessionDir: "/d",
+        agentName: "Explore",
+        turnBudget: { used: 0, phase: "within" },
+      }),
     );
   });
 
   it("emits completed with the run's turn budget and no turn-limit flags", async () => {
     const { session } = createSession("done");
     programTurns(session, 3);
-    const { sub } = makeSubagentSession(session, { sessionDir: "/d", agentName: "Explore", lifecycle, turnLimits: { maxTurns: 5, wrapUpTurns: 2 } });
+    const { sub } = makeSubagentSession(session, {
+      sessionDir: "/d",
+      agentName: "Explore",
+      lifecycle,
+      turnLimits: { maxTurns: 5, wrapUpTurns: 2 },
+    });
     await sub.runTurnLoop("go", {});
     expect(lifecycle.completed).toHaveBeenCalledWith({
       sessionDir: "/d",
@@ -445,7 +542,9 @@ describe("SubagentSession — runTurnLoop provider failures", () => {
     const { session } = createSession("unused");
     programMessages(session, [providerErrorMessage("429 rate limit exceeded")]);
     const { sub } = makeSubagentSession(session);
-    await expect(sub.runTurnLoop("go", {})).rejects.toThrow("429 rate limit exceeded");
+    await expect(sub.runTurnLoop("go", {})).rejects.toThrow(
+      "429 rate limit exceeded",
+    );
   });
 
   it("rejects with a fallback when the errored turn carries no message", async () => {
@@ -467,9 +566,7 @@ describe("SubagentSession — runTurnLoop provider failures", () => {
 
   it("resolves normally when the last turn was aborted rather than errored", async () => {
     const { session } = createSession("unused");
-    programMessages(session, [
-      assistantMessage("partial", "aborted"),
-    ]);
+    programMessages(session, [assistantMessage("partial", "aborted")]);
     const { sub } = makeSubagentSession(session, { lifecycle });
     const result = await sub.runTurnLoop("go", {});
     expect(result.responseText).toBe("partial");
@@ -506,10 +603,17 @@ describe("SubagentSession — runTurnLoop provider failures", () => {
   // instead of reporting an earlier turn's work as the answer.
   it("rejects when overflow recovery stripped the errored turn before the run settled", async () => {
     const { session } = createSession("unused");
-    session.messages.push(assistantMessage("work from an earlier turn", "stop"));
-    programStrippedFailure(session, "prompt is too long: 210000 tokens > 200000 maximum");
+    session.messages.push(
+      assistantMessage("work from an earlier turn", "stop"),
+    );
+    programStrippedFailure(
+      session,
+      "prompt is too long: 210000 tokens > 200000 maximum",
+    );
     const { sub } = makeSubagentSession(session, { lifecycle });
-    await expect(sub.runTurnLoop("go", {})).rejects.toThrow("prompt is too long");
+    await expect(sub.runTurnLoop("go", {})).rejects.toThrow(
+      "prompt is too long",
+    );
     expect(lifecycle.completed).not.toHaveBeenCalled();
   });
 
@@ -521,10 +625,16 @@ describe("SubagentSession — runTurnLoop provider failures", () => {
     session.prompt = vi.fn(async () => {
       session.emit({
         type: "message_end",
-        message: { usage: EMPTY_USAGE, ...providerErrorMessage("context overflow") },
+        message: {
+          usage: EMPTY_USAGE,
+          ...providerErrorMessage("context overflow"),
+        },
       });
       session.messages.push(recovered);
-      session.emit({ type: "message_end", message: { usage: EMPTY_USAGE, ...recovered } });
+      session.emit({
+        type: "message_end",
+        message: { usage: EMPTY_USAGE, ...recovered },
+      });
     });
     const { sub } = makeSubagentSession(session, { lifecycle });
     const result = await sub.runTurnLoop("go", {});
@@ -540,7 +650,10 @@ describe("SubagentSession — a later run", () => {
     await sub.runTurnLoop("go", {});
     const result = await sub.runTurnLoop("Continue", {});
     expect(session.prompt).toHaveBeenLastCalledWith("Continue");
-    expect(result).toEqual({ responseText: "RESUMED", turnBudget: { used: 0, phase: "within" } });
+    expect(result).toEqual({
+      responseText: "RESUMED",
+      turnBudget: { used: 0, phase: "within" },
+    });
   });
 
   it("takes no parent-context prefix, which the first run already delivered", async () => {
@@ -556,7 +669,10 @@ describe("SubagentSession — a later run", () => {
   // later run neither delivers the parent context again nor announces completion.
   it("stays a later run when the first run threw", async () => {
     const { session } = createSession("RESUMED");
-    const { sub } = makeSubagentSession(session, { parentContext: "CTX\n", lifecycle });
+    const { sub } = makeSubagentSession(session, {
+      parentContext: "CTX\n",
+      lifecycle,
+    });
     session.prompt.mockRejectedValueOnce(new Error("prompt failed"));
     await expect(sub.runTurnLoop("go", {})).rejects.toThrow("prompt failed");
 
@@ -583,25 +699,35 @@ describe("SubagentSession — a later run", () => {
     const { sub } = makeSubagentSession(session);
     await sub.runTurnLoop("go", {});
     programMessages(session, [providerErrorMessage("401 invalid api key")]);
-    await expect(sub.runTurnLoop("Continue", {})).rejects.toThrow("401 invalid api key");
+    await expect(sub.runTurnLoop("Continue", {})).rejects.toThrow(
+      "401 invalid api key",
+    );
   });
 
   it("does not report an earlier turn's text as the resumed answer", async () => {
     const { session } = createSession("unused");
-    session.messages.push(assistantMessage("work from the turn before the failure", "stop"));
+    session.messages.push(
+      assistantMessage("work from the turn before the failure", "stop"),
+    );
     const { sub } = makeSubagentSession(session);
     await sub.runTurnLoop("go", {});
     programMessages(session, [providerErrorMessage("stream disconnected")]);
-    await expect(sub.runTurnLoop("Continue", {})).rejects.toThrow("stream disconnected");
+    await expect(sub.runTurnLoop("Continue", {})).rejects.toThrow(
+      "stream disconnected",
+    );
   });
 
   it("rejects when overflow recovery stripped the resumed turn's error", async () => {
     const { session } = createSession("unused");
-    session.messages.push(assistantMessage("work from the turn before the failure", "stop"));
+    session.messages.push(
+      assistantMessage("work from the turn before the failure", "stop"),
+    );
     const { sub } = makeSubagentSession(session);
     await sub.runTurnLoop("go", {});
     programStrippedFailure(session, "503 upstream unavailable");
-    await expect(sub.runTurnLoop("Continue", {})).rejects.toThrow("503 upstream unavailable");
+    await expect(sub.runTurnLoop("Continue", {})).rejects.toThrow(
+      "503 upstream unavailable",
+    );
   });
 
   // `AgentSession.prompt()` resolves without running a turn when an extension
@@ -625,30 +751,43 @@ describe("SubagentSession — a later run", () => {
   // session's lifetime rather than re-derived per call.
   it("rejects when a stripped earlier failure is followed by a resume that runs no turn", async () => {
     const { session } = createSession("unused");
-    session.messages.push(assistantMessage("work from an earlier turn", "stop"));
-    programStrippedFailure(session, "prompt is too long: 210000 tokens > 200000 maximum");
+    session.messages.push(
+      assistantMessage("work from an earlier turn", "stop"),
+    );
+    programStrippedFailure(
+      session,
+      "prompt is too long: 210000 tokens > 200000 maximum",
+    );
     const { sub } = makeSubagentSession(session);
-    await expect(sub.runTurnLoop("go", {})).rejects.toThrow("prompt is too long");
+    await expect(sub.runTurnLoop("go", {})).rejects.toThrow(
+      "prompt is too long",
+    );
 
     session.prompt = vi.fn(async () => {});
-    await expect(sub.runTurnLoop("/skill:audit go", {})).rejects.toThrow("prompt is too long");
+    await expect(sub.runTurnLoop("/skill:audit go", {})).rejects.toThrow(
+      "prompt is too long",
+    );
   });
 
   it("resolves when the resume's own turn succeeded after an earlier failure", async () => {
     const { session } = createSession("unused");
     session.messages.push(providerErrorMessage("429 rate limit exceeded"));
-    programMessages(session, [
-      assistantMessage("the second answer", "stop"),
-    ]);
+    programMessages(session, [assistantMessage("the second answer", "stop")]);
     const { sub } = makeSubagentSession(session);
-    await expect(sub.runTurnLoop("Continue", {})).resolves.toEqual({ responseText: "the second answer", turnBudget: { used: 0, phase: "within" } });
+    await expect(sub.runTurnLoop("Continue", {})).resolves.toEqual({
+      responseText: "the second answer",
+      turnBudget: { used: 0, phase: "within" },
+    });
   });
 
   it("resolves normally when the resumed turn did not error", async () => {
     const { session } = createSession("RESUMED");
     const { sub } = makeSubagentSession(session);
     await sub.runTurnLoop("go", {});
-    await expect(sub.runTurnLoop("Continue", {})).resolves.toEqual({ responseText: "RESUMED", turnBudget: { used: 0, phase: "within" } });
+    await expect(sub.runTurnLoop("Continue", {})).resolves.toEqual({
+      responseText: "RESUMED",
+      turnBudget: { used: 0, phase: "within" },
+    });
   });
 });
 
@@ -656,29 +795,43 @@ describe("SubagentSession — a later run's turn budget", () => {
   it("gives a resume a fresh budget with the original run's ceiling", async () => {
     const { session } = createSession("done");
     programTurns(session, 5);
-    const { sub } = makeSubagentSession(session, { turnLimits: { maxTurns: 3, wrapUpTurns: 1 } });
+    const { sub } = makeSubagentSession(session, {
+      turnLimits: { maxTurns: 3, wrapUpTurns: 1 },
+    });
     const first = await sub.runTurnLoop("go", {});
     expect(first.turnBudget.phase).toBe("exhausted");
 
     session.abort.mockClear();
     programTurns(session, [{}, { stopReason: "stop", toolResults: 0 }]);
     const reports: unknown[] = [];
-    const resumed = await sub.runTurnLoop("Continue", { onTurnBudget: (budget) => reports.push(budget) });
+    const resumed = await sub.runTurnLoop("Continue", {
+      onTurnBudget: (budget) => reports.push(budget),
+    });
     expect(reports[0]).toEqual({ maxTurns: 3, used: 0, phase: "within" });
-    expect(resumed.turnBudget).toEqual({ maxTurns: 3, used: 2, phase: "within" });
+    expect(resumed.turnBudget).toEqual({
+      maxTurns: 3,
+      used: 2,
+      phase: "within",
+    });
     expect(session.abort).not.toHaveBeenCalled();
   });
 
   it("stops a resume at the original run's ceiling", async () => {
     const { session } = createSession("done");
     programTurns(session, 1);
-    const { sub } = makeSubagentSession(session, { turnLimits: { maxTurns: 2, wrapUpTurns: 1 } });
+    const { sub } = makeSubagentSession(session, {
+      turnLimits: { maxTurns: 2, wrapUpTurns: 1 },
+    });
     await sub.runTurnLoop("go", {});
 
     programTurns(session, 4);
     const resumed = await sub.runTurnLoop("Continue", {});
     expect(session.abort).toHaveBeenCalledOnce();
-    expect(resumed.turnBudget).toEqual({ maxTurns: 2, used: 2, phase: "exhausted" });
+    expect(resumed.turnBudget).toEqual({
+      maxTurns: 2,
+      used: 2,
+      phase: "exhausted",
+    });
   });
 });
 
@@ -697,21 +850,34 @@ describe("SubagentSession — a turn loop whose signal already fired", () => {
       const { sub } = makeSubagentSession(session);
       const result = await sub.runTurnLoop("go", { signal: firedSignal() });
       expect(session.prompt).not.toHaveBeenCalled();
-      expect(result).toEqual({ responseText: "", turnBudget: { used: 0, phase: "within" } });
+      expect(result).toEqual({
+        responseText: "",
+        turnBudget: { used: 0, phase: "within" },
+      });
     });
 
     it("still emits completed, as a run aborted mid-prompt does", async () => {
       const { session } = createSession("full answer");
-      const { sub } = makeSubagentSession(session, { sessionDir: "/d", agentName: "Explore", lifecycle });
+      const { sub } = makeSubagentSession(session, {
+        sessionDir: "/d",
+        agentName: "Explore",
+        lifecycle,
+      });
       await sub.runTurnLoop("go", { signal: firedSignal() });
       expect(lifecycle.completed).toHaveBeenCalledExactlyOnceWith(
-        childCompletedEvent({ sessionDir: "/d", agentName: "Explore", turnBudget: { used: 0, phase: "within" } }),
+        childCompletedEvent({
+          sessionDir: "/d",
+          agentName: "Explore",
+          turnBudget: { used: 0, phase: "within" },
+        }),
       );
     });
 
     it("sends no budget warning when every turn is a wrap-up turn", async () => {
       const { session } = createSession("full answer");
-      const { sub } = makeSubagentSession(session, { turnLimits: { maxTurns: 2, wrapUpTurns: 2 } });
+      const { sub } = makeSubagentSession(session, {
+        turnLimits: { maxTurns: 2, wrapUpTurns: 2 },
+      });
       await sub.runTurnLoop("go", { signal: firedSignal() });
       expect(session.sendCustomMessage).not.toHaveBeenCalled();
     });
@@ -722,17 +888,24 @@ describe("SubagentSession — a turn loop whose signal already fired", () => {
       const { session } = createSession("full answer");
       const { sub } = makeSubagentSession(session);
       await sub.runTurnLoop("go", {});
-      const result = await sub.runTurnLoop("Continue", { signal: firedSignal() });
+      const result = await sub.runTurnLoop("Continue", {
+        signal: firedSignal(),
+      });
       // Prompted once, for the first run's answer; the resume took no turn.
       expect(session.prompt).toHaveBeenCalledOnce();
-      expect(result).toEqual({ responseText: "", turnBudget: { used: 0, phase: "within" } });
+      expect(result).toEqual({
+        responseText: "",
+        turnBudget: { used: 0, phase: "within" },
+      });
     });
 
     it("resolves even when the previous run's last turn failed", async () => {
       const { session } = createSession("full answer");
       session.messages.push(providerErrorMessage("401 invalid api key"));
       const { sub } = makeSubagentSession(session);
-      await expect(sub.runTurnLoop("Continue", { signal: firedSignal() })).resolves.toEqual({
+      await expect(
+        sub.runTurnLoop("Continue", { signal: firedSignal() }),
+      ).resolves.toEqual({
         responseText: "",
         turnBudget: { used: 0, phase: "within" },
       });
@@ -769,7 +942,9 @@ describe("SubagentSession — delegate methods", () => {
 
   it("getContextPercent returns null when getSessionStats is unavailable", () => {
     const { session } = createSession("X");
-    session.getSessionStats = vi.fn(() => { throw new Error("no stats"); });
+    session.getSessionStats = vi.fn(() => {
+      throw new Error("no stats");
+    });
     const { sub } = makeSubagentSession(session);
     expect(sub.getContextPercent()).toBeNull();
   });
@@ -818,11 +993,16 @@ describe("SubagentSession — delegate methods", () => {
 describe("SubagentSession — dispose", () => {
   it("disposes the session and emits disposed with the child session id", async () => {
     const { session } = createSession("X");
-    const { sub } = makeSubagentSession(session, { sessionId: "child-session-abc", lifecycle });
+    const { sub } = makeSubagentSession(session, {
+      sessionId: "child-session-abc",
+      lifecycle,
+    });
     await sub.dispose();
     expect(session.dispose).toHaveBeenCalledOnce();
     expect(lifecycle.disposed).toHaveBeenCalledOnce();
-    expect(lifecycle.disposed).toHaveBeenCalledWith({ sessionId: "child-session-abc" });
+    expect(lifecycle.disposed).toHaveBeenCalledWith({
+      sessionId: "child-session-abc",
+    });
   });
 
   it("emits session_shutdown to the child's extensions before disposing the session", async () => {
@@ -841,17 +1021,21 @@ describe("SubagentSession — dispose", () => {
   it("unregisters the child only after its shutdown handlers have run", async () => {
     const { session } = createSession("X");
     const { sub } = makeSubagentSession(session, { lifecycle });
-    session.extensionRunner.emit = vi.fn((_event: unknown): Promise<unknown> => {
-      expect(lifecycle.disposed).not.toHaveBeenCalled();
-      return Promise.resolve(undefined);
-    });
+    session.extensionRunner.emit = vi.fn(
+      (_event: unknown): Promise<unknown> => {
+        expect(lifecycle.disposed).not.toHaveBeenCalled();
+        return Promise.resolve(undefined);
+      },
+    );
     await sub.dispose();
     expect(lifecycle.disposed).toHaveBeenCalledOnce();
   });
 
   it("disposes a child whose extensions registered no shutdown handler", async () => {
     const { session } = createSession("X");
-    session.hasExtensionHandlers = vi.fn((_eventType: string): boolean => false);
+    session.hasExtensionHandlers = vi.fn(
+      (_eventType: string): boolean => false,
+    );
     const { sub } = makeSubagentSession(session, { lifecycle });
     await sub.dispose();
     expect(session.extensionRunner.emit).not.toHaveBeenCalled();

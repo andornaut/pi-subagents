@@ -1,5 +1,6 @@
 import type { TUI, TuiMode } from "@earendil-works/pi-tui";
 import { vi } from "vitest";
+
 import type { SessionMessage } from "#src/types";
 import type { TranscriptSource } from "#src/ui/session-navigation";
 
@@ -8,8 +9,16 @@ import type { TranscriptSource } from "#src/ui/session-navigation";
  * mode, and a `requestRender` spy. Pi's per-entry components read nothing else
  * from it.
  */
-export function mockTui(rows = 40, columns = 80, mode: TuiMode = "regular"): TUI {
-  return { terminal: { rows, columns }, mode, requestRender: vi.fn() } as unknown as TUI;
+export function mockTui(
+  rows = 40,
+  columns = 80,
+  mode: TuiMode = "regular",
+): TUI {
+  return {
+    terminal: { rows, columns },
+    mode,
+    requestRender: vi.fn(),
+  } as unknown as TUI;
 }
 
 /**
@@ -17,9 +26,12 @@ export function mockTui(rows = 40, columns = 80, mode: TuiMode = "regular"): TUI
  * Shared by the session-navigator and transcript-content suites, which both
  * consume the source seam rather than a live record.
  */
-export function fakeSource(overrides: Partial<TranscriptSource> = {}): TranscriptSource {
+export function fakeSource(
+  overrides: Partial<TranscriptSource> = {},
+): TranscriptSource {
   return {
-    getMessages: () => [{ role: "user", content: "Hello world" }] as unknown as SessionMessage[],
+    getMessages: () =>
+      [{ role: "user", content: "Hello world" }] as unknown as SessionMessage[],
     subscribe: () => () => {},
     streaming: () => undefined,
     getToolDefinition: () => undefined,

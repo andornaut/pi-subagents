@@ -1,6 +1,13 @@
 import { debugLog } from "#src/debug";
-import { buildShutdownNotice, type ShutdownNotice, type StoppedAgent } from "#src/handlers/shutdown-notice";
-import { boundModelText, type ModelTextBounds } from "#src/observation/text-bounds";
+import {
+  buildShutdownNotice,
+  type ShutdownNotice,
+  type StoppedAgent,
+} from "#src/handlers/shutdown-notice";
+import {
+  boundModelText,
+  type ModelTextBounds,
+} from "#src/observation/text-bounds";
 import type { SessionContext } from "#src/types";
 
 /**
@@ -44,7 +51,10 @@ export class SessionLifecycleHandler {
     private readonly manager: LifecycleManager,
     private readonly disposeNotifications: () => void,
     private readonly unpublishService: () => void,
-    private readonly sendMessage: (message: ShutdownNotice, options: { triggerTurn: false }) => void,
+    private readonly sendMessage: (
+      message: ShutdownNotice,
+      options: { triggerTurn: false },
+    ) => void,
     private readonly bounds?: ModelTextBounds,
   ) {}
 
@@ -74,15 +84,23 @@ export class SessionLifecycleHandler {
     this.runtime.clearSessionContext();
     this.disposeNotifications();
     const stopped = this.manager.abortAll();
-    if (stopped.length > 0) this.sendShutdownNotice(event.reason, stopped);
+    if (stopped.length > 0) {
+      this.sendShutdownNotice(event.reason, stopped);
+    }
     return this.manager.dispose();
   }
 
-  private sendShutdownNotice(reason: string | undefined, stopped: readonly StoppedAgent[]): void {
+  private sendShutdownNotice(
+    reason: string | undefined,
+    stopped: readonly StoppedAgent[],
+  ): void {
     try {
       const notice = buildShutdownNotice(reason, stopped);
       this.sendMessage(
-        { ...notice, content: boundModelText(notice.content, undefined, this.bounds) },
+        {
+          ...notice,
+          content: boundModelText(notice.content, undefined, this.bounds),
+        },
         { triggerTurn: false },
       );
     } catch (err) {

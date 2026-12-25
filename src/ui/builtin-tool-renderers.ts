@@ -28,13 +28,18 @@ import {
 } from "@earendil-works/pi-coding-agent";
 
 /** What `ToolExecutionComponent` accepts to draw a tool's call and result. */
-type ToolRenderers = NonNullable<ConstructorParameters<typeof ToolExecutionComponent>[4]>;
+type ToolRenderers = NonNullable<
+  ConstructorParameters<typeof ToolExecutionComponent>[4]
+>;
 
 /** One of Pi's exported built-in tool definition factories. */
 type DefinitionFactory = (cwd: string) => ToolRenderers;
 
 /** Pi's built-in tools, by the name a transcript's tool call carries. */
-const BUILT_IN_TOOLS: ReadonlyMap<string, DefinitionFactory> = new Map<string, DefinitionFactory>([
+const BUILT_IN_TOOLS: ReadonlyMap<string, DefinitionFactory> = new Map<
+  string,
+  DefinitionFactory
+>([
   ["read", createReadToolDefinition],
   ["bash", createBashToolDefinition],
   ["powershell", createPowerShellToolDefinition],
@@ -56,8 +61,12 @@ export function withBuiltInRenderers(
   cwd: string,
 ): ToolRenderers | undefined {
   const builtIn = BUILT_IN_TOOLS.get(toolName)?.(cwd);
-  if (!definition) return builtIn;
-  if (!builtIn) return definition;
+  if (!definition) {
+    return builtIn;
+  }
+  if (!builtIn) {
+    return definition;
+  }
   return {
     ...definition,
     renderCall: definition.renderCall ?? builtIn.renderCall,

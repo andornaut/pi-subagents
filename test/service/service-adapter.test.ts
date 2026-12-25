@@ -1,18 +1,30 @@
 import { describe, expect, it, vi } from "vitest";
+
 import type { ParentSnapshot } from "#src/lifecycle/parent-snapshot";
 import { SubagentState } from "#src/lifecycle/subagent-state";
 import type { WorkspaceProvider } from "#src/lifecycle/workspace";
-import type { ServiceCallerContext, SubagentsService } from "#src/service/service";
 import type {
-  ServiceRuntimeLike,
-  SubagentManagerLike,
-  SubagentsServiceEvents,
+  ServiceCallerContext,
+  SubagentsService,
+} from "#src/service/service";
+import {
+  type ServiceRuntimeLike,
+  type SubagentManagerLike,
+  SubagentsServiceAdapter,
+  type SubagentsServiceEvents,
+  toSubagentRecord,
 } from "#src/service/service-adapter";
-import { SubagentsServiceAdapter, toSubagentRecord } from "#src/service/service-adapter";
 import { type SessionContext, Subagent } from "#src/types";
 import { makeModel } from "#test/helpers/make-model";
-import { createTestSubagent, makeStubExecution } from "#test/helpers/make-subagent";
-import { createMockSession, createSubagentSessionStub, toSubagentSession } from "#test/helpers/mock-session";
+import {
+  createTestSubagent,
+  makeStubExecution,
+} from "#test/helpers/make-subagent";
+import {
+  createMockSession,
+  createSubagentSessionStub,
+  toSubagentSession,
+} from "#test/helpers/mock-session";
 import { STUB_SNAPSHOT } from "#test/helpers/stub-ctx";
 
 const CALLER: ServiceCallerContext = { sessionId: "stub-session" };
@@ -57,26 +69,42 @@ describe("toSubagentRecord", () => {
   });
 
   it("omits resumeRefusal when a resume would start", () => {
-    expect(toSubagentRecord(createTestSubagent({ sessionReady: true }))).not.toHaveProperty("resumeRefusal");
+    expect(
+      toSubagentRecord(createTestSubagent({ sessionReady: true })),
+    ).not.toHaveProperty("resumeRefusal");
   });
 
   it("carries a declared question so a consumer can surface it as answerable", () => {
-    const result = toSubagentRecord(createTestSubagent({ pendingQuestion: "Which config?" }));
+    const result = toSubagentRecord(
+      createTestSubagent({ pendingQuestion: "Which config?" }),
+    );
     expect(result.pendingQuestion).toBe("Which config?");
   });
 
   it("omits pendingQuestion when the agent asked nothing", () => {
-    expect(toSubagentRecord(createTestSubagent())).not.toHaveProperty("pendingQuestion");
+    expect(toSubagentRecord(createTestSubagent())).not.toHaveProperty(
+      "pendingQuestion",
+    );
   });
 
   it("reports the background mode resolved for the agent", () => {
-    const result = toSubagentRecord(createTestSubagent({ isBackground: false }));
+    const result = toSubagentRecord(
+      createTestSubagent({ isBackground: false }),
+    );
     expect(result.isBackground).toBe(false);
   });
 
   it("reports turns only through the turn budget", () => {
-    const result = toSubagentRecord(createTestSubagent({ turnBudget: { maxTurns: 12, used: 4, phase: "within" } }));
-    expect(result.turnBudget).toEqual({ maxTurns: 12, used: 4, phase: "within" });
+    const result = toSubagentRecord(
+      createTestSubagent({
+        turnBudget: { maxTurns: 12, used: 4, phase: "within" },
+      }),
+    );
+    expect(result.turnBudget).toEqual({
+      maxTurns: 12,
+      used: 4,
+      phase: "within",
+    });
     expect(result).not.toHaveProperty("turnCount");
     expect(result).not.toHaveProperty("maxTurns");
   });
@@ -91,7 +119,9 @@ describe("toSubagentRecord", () => {
 
   it("strips live objects and collaborators", () => {
     const record = createTestSubagent({ toolCallId: "tc-1" });
-    record.subagentSession = toSubagentSession(createSubagentSessionStub(createMockSession()));
+    record.subagentSession = toSubagentSession(
+      createSubagentSessionStub(createMockSession()),
+    );
     const result = toSubagentRecord(record);
     expect(result).not.toHaveProperty("subagentSession");
     expect(result).not.toHaveProperty("abortController");
@@ -125,7 +155,9 @@ describe("toSubagentRecord", () => {
   });
 
   it("does not drift when the agent keeps accumulating usage", () => {
-    const state = new SubagentState({ lifetimeUsage: { input: 100, output: 200, cacheWrite: 50 } });
+    const state = new SubagentState({
+      lifetimeUsage: { input: 100, output: 200, cacheWrite: 50 },
+    });
     const agent = new Subagent({
       id: "usage-1",
       type: "Explore",
@@ -138,12 +170,18 @@ describe("toSubagentRecord", () => {
     const snapshot = toSubagentRecord(agent);
     state.addUsage({ input: 25, output: 0, cacheWrite: 0 });
 
-    expect(snapshot.lifetimeUsage).toEqual({ input: 100, output: 200, cacheWrite: 50 });
+    expect(snapshot.lifetimeUsage).toEqual({
+      input: 100,
+      output: 200,
+      cacheWrite: 50,
+    });
     expect(agent.lifetimeUsage.input).toBe(125);
   });
 
   it("does not let a consumer write into the agent's own totals", () => {
-    const agent = createTestSubagent({ lifetimeUsage: { input: 100, output: 200, cacheWrite: 50 } });
+    const agent = createTestSubagent({
+      lifetimeUsage: { input: 100, output: 200, cacheWrite: 50 },
+    });
 
     const snapshot = toSubagentRecord(agent);
     snapshot.lifetimeUsage.input = 999;
@@ -152,10 +190,16 @@ describe("toSubagentRecord", () => {
   });
 
   it("copies the turn budget by value", () => {
-    const agent = createTestSubagent({ turnBudget: { maxTurns: 2, used: 3, phase: "warned" } });
+    const agent = createTestSubagent({
+      turnBudget: { maxTurns: 2, used: 3, phase: "warned" },
+    });
 
     const snapshot = toSubagentRecord(agent);
-    expect(snapshot.turnBudget).toEqual({ maxTurns: 2, used: 3, phase: "warned" });
+    expect(snapshot.turnBudget).toEqual({
+      maxTurns: 2,
+      used: 3,
+      phase: "warned",
+    });
 
     snapshot.turnBudget!.used = 99;
     expect(agent.turnBudget?.used).toBe(3);
@@ -213,7 +257,9 @@ function makeStubCtx(): SessionContext {
  * Minimal ServiceRuntimeLike stub for tests.
  * Override `currentCtx` to simulate no active session.
  */
-function makeRuntimeStub(override: Partial<ServiceRuntimeLike> = {}): ServiceRuntimeLike {
+function makeRuntimeStub(
+  override: Partial<ServiceRuntimeLike> = {},
+): ServiceRuntimeLike {
   return {
     currentCtx: makeStubCtx(),
     buildSnapshot: vi.fn((_: boolean): ParentSnapshot => STUB_SNAPSHOT),
@@ -245,7 +291,9 @@ function createManagerStub() {
     abort: vi.fn<SubagentManagerLike["abort"]>(() => true),
     waitForAll: vi.fn<SubagentManagerLike["waitForAll"]>(async () => {}),
     hasRunning: vi.fn<SubagentManagerLike["hasRunning"]>(() => false),
-    registerWorkspaceProvider: vi.fn<SubagentManagerLike["registerWorkspaceProvider"]>(() => () => {}),
+    registerWorkspaceProvider: vi.fn<
+      SubagentManagerLike["registerWorkspaceProvider"]
+    >(() => () => {}),
     resume: vi.fn<SubagentManagerLike["resume"]>(async () => ({
       kind: "resumed",
       record: createTestSubagent(),
@@ -275,8 +323,12 @@ describe("SubagentsServiceAdapter — getRecord and listAgents", () => {
 
   function createService(records: Subagent[]): SubagentsService {
     const manager = createManagerStub();
-    manager.getRecord.mockImplementation((id) => records.find((r) => r.id === id));
-    manager.listAgents.mockImplementation(() => [...records].sort((a, b) => b.startedAt - a.startedAt));
+    manager.getRecord.mockImplementation((id) =>
+      records.find((r) => r.id === id),
+    );
+    manager.listAgents.mockImplementation(() =>
+      [...records].sort((a, b) => b.startedAt - a.startedAt),
+    );
     return new SubagentsServiceAdapter(
       manager,
       () => makeModel({ id: "test" }),
@@ -312,8 +364,16 @@ describe("SubagentsServiceAdapter — getRecord and listAgents", () => {
   });
 
   it("gives each listed agent its own resume answer", async () => {
-    const resumable = createTestSubagent({ id: "r-1", sessionReady: true, startedAt: 2000 });
-    const released = createTestSubagent({ id: "x-1", sessionReady: true, startedAt: 1000 });
+    const resumable = createTestSubagent({
+      id: "r-1",
+      sessionReady: true,
+      startedAt: 2000,
+    });
+    const released = createTestSubagent({
+      id: "x-1",
+      sessionReady: true,
+      startedAt: 1000,
+    });
     await released.releaseSession();
 
     const [first, second] = createService([resumable, released]).listAgents();
@@ -341,7 +401,13 @@ describe("SubagentsServiceAdapter — spawn", () => {
 
   it("rejects a missing caller before calling the manager", () => {
     const mgr = createManagerStub();
-    const svc = new SubagentsServiceAdapter(mgr, vi.fn(), makeRuntimeStub(), makeEvents(), CALLER);
+    const svc = new SubagentsServiceAdapter(
+      mgr,
+      vi.fn(),
+      makeRuntimeStub(),
+      makeEvents(),
+      CALLER,
+    );
     const spawn = svc.spawn.bind(svc) as unknown as () => string;
 
     expect(() => spawn()).toThrow(/unknown service caller/i);
@@ -350,10 +416,18 @@ describe("SubagentsServiceAdapter — spawn", () => {
 
   it("rejects a child caller before calling the manager", () => {
     const mgr = createManagerStub();
-    const svc = new SubagentsServiceAdapter(mgr, vi.fn(), makeRuntimeStub(), makeEvents(), CALLER);
+    const svc = new SubagentsServiceAdapter(
+      mgr,
+      vi.fn(),
+      makeRuntimeStub(),
+      makeEvents(),
+      CALLER,
+    );
     const child = { sessionId: "child", parentSessionId: CALLER.sessionId };
 
-    expect(() => svc.spawn(child, "Explore", "task")).toThrow(/child sessions/i);
+    expect(() => svc.spawn(child, "Explore", "task")).toThrow(
+      /child sessions/i,
+    );
     expect(mgr.spawn).not.toHaveBeenCalled();
   });
 
@@ -362,32 +436,48 @@ describe("SubagentsServiceAdapter — spawn", () => {
     const svc = new SubagentsServiceAdapter(
       mgr,
       vi.fn(),
-      makeRuntimeStub({ getCallerContext: () => ({ sessionId: "another-session" }) }),
+      makeRuntimeStub({
+        getCallerContext: () => ({ sessionId: "another-session" }),
+      }),
       makeEvents(),
       CALLER,
     );
 
-    expect(() => svc.spawn(CALLER, "Explore", "task")).toThrow(/does not match/i);
+    expect(() => svc.spawn(CALLER, "Explore", "task")).toThrow(
+      /does not match/i,
+    );
     expect(mgr.spawn).not.toHaveBeenCalled();
   });
 
   it("rejects a caller that does not match the publication owner", () => {
     const mgr = createManagerStub();
-    const svc = new SubagentsServiceAdapter(mgr, vi.fn(), makeRuntimeStub(), makeEvents(), {
-      sessionId: "another-owner",
-    });
+    const svc = new SubagentsServiceAdapter(
+      mgr,
+      vi.fn(),
+      makeRuntimeStub(),
+      makeEvents(),
+      {
+        sessionId: "another-owner",
+      },
+    );
 
-    expect(() => svc.spawn(CALLER, "Explore", "task")).toThrow(/does not match/i);
+    expect(() => svc.spawn(CALLER, "Explore", "task")).toThrow(
+      /does not match/i,
+    );
     expect(mgr.spawn).not.toHaveBeenCalled();
   });
 
   it("resolves string model names via resolveModel", () => {
-    const resolveModel = vi.fn(() => makeModel({ id: "claude-sonnet", provider: "anthropic" }));
+    const resolveModel = vi.fn(() =>
+      makeModel({ id: "claude-sonnet", provider: "anthropic" }),
+    );
     const registry = { find: () => undefined, getAll: () => [] };
     const svc = new SubagentsServiceAdapter(
       createManagerStub(),
       resolveModel,
-      makeRuntimeStub({ currentCtx: { ...makeStubCtx(), modelRegistry: registry } }),
+      makeRuntimeStub({
+        currentCtx: { ...makeStubCtx(), modelRegistry: registry },
+      }),
       makeEvents(),
       CALLER,
     );
@@ -398,28 +488,43 @@ describe("SubagentsServiceAdapter — spawn", () => {
   it("throws on model resolution failure", () => {
     const svc = new SubagentsServiceAdapter(
       createManagerStub(),
-      () => 'Model not found: "bad-model".\n\nAvailable models:\n  anthropic/claude-sonnet',
+      () =>
+        'Model not found: "bad-model".\n\nAvailable models:\n  anthropic/claude-sonnet',
       makeRuntimeStub(),
       makeEvents(),
       CALLER,
     );
-    expect(() => svc.spawn(CALLER, "Explore", "task", { model: "bad-model" })).toThrow(
-      /Model not found/,
-    );
+    expect(() =>
+      svc.spawn(CALLER, "Explore", "task", { model: "bad-model" }),
+    ).toThrow(/Model not found/);
   });
 
   describe("thinking level", () => {
     it("throws for an unrecognized level rather than letting the SDK clamp it to off", () => {
-      const svc = new SubagentsServiceAdapter(createManagerStub(), vi.fn(), makeRuntimeStub(), makeEvents(), CALLER);
+      const svc = new SubagentsServiceAdapter(
+        createManagerStub(),
+        vi.fn(),
+        makeRuntimeStub(),
+        makeEvents(),
+        CALLER,
+      );
 
-      expect(() => svc.spawn(CALLER, "Explore", "task", { thinkingLevel: "turbo" })).toThrow(
+      expect(() =>
+        svc.spawn(CALLER, "Explore", "task", { thinkingLevel: "turbo" }),
+      ).toThrow(
         'Invalid thinking level "turbo". Valid levels: off, minimal, low, medium, high, xhigh, max.',
       );
     });
 
     it("passes a recognized level through to the manager", () => {
       const mgr = createManagerStub();
-      const svc = new SubagentsServiceAdapter(mgr, vi.fn(), makeRuntimeStub(), makeEvents(), CALLER);
+      const svc = new SubagentsServiceAdapter(
+        mgr,
+        vi.fn(),
+        makeRuntimeStub(),
+        makeEvents(),
+        CALLER,
+      );
 
       svc.spawn(CALLER, "Explore", "task", { thinkingLevel: "xhigh" });
 
@@ -433,7 +538,13 @@ describe("SubagentsServiceAdapter — spawn", () => {
 
     it("leaves the level unset when the caller omits it", () => {
       const mgr = createManagerStub();
-      const svc = new SubagentsServiceAdapter(mgr, vi.fn(), makeRuntimeStub(), makeEvents(), CALLER);
+      const svc = new SubagentsServiceAdapter(
+        mgr,
+        vi.fn(),
+        makeRuntimeStub(),
+        makeEvents(),
+        CALLER,
+      );
 
       svc.spawn(CALLER, "Explore", "task");
 
@@ -447,19 +558,36 @@ describe("SubagentsServiceAdapter — spawn", () => {
   });
 
   describe("max turns", () => {
-    it.each([NaN, Infinity, -Infinity, 2.5])("rejects invalid maxTurns %s before calling the manager", (value) => {
-      const mgr = createManagerStub();
-      const svc = new SubagentsServiceAdapter(mgr, vi.fn(), makeRuntimeStub(), makeEvents(), CALLER);
+    it.each([NaN, Infinity, -Infinity, 2.5])(
+      "rejects invalid maxTurns %s before calling the manager",
+      (value) => {
+        const mgr = createManagerStub();
+        const svc = new SubagentsServiceAdapter(
+          mgr,
+          vi.fn(),
+          makeRuntimeStub(),
+          makeEvents(),
+          CALLER,
+        );
 
-      expect(() => svc.spawn(CALLER, "Explore", "task", { maxTurns: value })).toThrow(
-        `Invalid turn limit ${String(value)}. Expected a finite integer.`,
-      );
-      expect(mgr.spawn).not.toHaveBeenCalled();
-    });
+        expect(() =>
+          svc.spawn(CALLER, "Explore", "task", { maxTurns: value }),
+        ).toThrow(
+          `Invalid turn limit ${String(value)}. Expected a finite integer.`,
+        );
+        expect(mgr.spawn).not.toHaveBeenCalled();
+      },
+    );
 
     it("passes zero through unchanged", () => {
       const mgr = createManagerStub();
-      const svc = new SubagentsServiceAdapter(mgr, vi.fn(), makeRuntimeStub(), makeEvents(), CALLER);
+      const svc = new SubagentsServiceAdapter(
+        mgr,
+        vi.fn(),
+        makeRuntimeStub(),
+        makeEvents(),
+        CALLER,
+      );
 
       svc.spawn(CALLER, "Explore", "task", { maxTurns: 0 });
 
@@ -473,7 +601,10 @@ describe("SubagentsServiceAdapter — spawn", () => {
   });
 
   it("delegates to manager.spawn with resolved model", () => {
-    const resolvedModel = makeModel({ id: "claude-sonnet", provider: "anthropic" });
+    const resolvedModel = makeModel({
+      id: "claude-sonnet",
+      provider: "anthropic",
+    });
     const mgr = createManagerStub();
     const svc = new SubagentsServiceAdapter(
       mgr,
@@ -482,7 +613,10 @@ describe("SubagentsServiceAdapter — spawn", () => {
       makeEvents(),
       CALLER,
     );
-    const id = svc.spawn(CALLER, "Explore", "check TODOs", { model: "sonnet", maxTurns: 5 });
+    const id = svc.spawn(CALLER, "Explore", "check TODOs", {
+      model: "sonnet",
+      maxTurns: 5,
+    });
     expect(id).toBe("spawned-id");
     expect(mgr.spawn).toHaveBeenCalledWith(
       expect.anything(), // snapshot
@@ -504,7 +638,13 @@ describe("SubagentsServiceAdapter — spawn", () => {
   describe("parent session", () => {
     it("passes the runtime's session identity, without a toolCallId", () => {
       const mgr = createManagerStub();
-      const svc = new SubagentsServiceAdapter(mgr, vi.fn(), makeRuntimeStub(), makeEvents(), CALLER);
+      const svc = new SubagentsServiceAdapter(
+        mgr,
+        vi.fn(),
+        makeRuntimeStub(),
+        makeEvents(),
+        CALLER,
+      );
 
       svc.spawn(CALLER, "Explore", "check TODOs");
 
@@ -532,7 +672,13 @@ describe("SubagentsServiceAdapter — spawn", () => {
   describe("background mode", () => {
     function spawnAndCaptureBackground(options?: { foreground?: boolean }) {
       const mgr = createManagerStub();
-      const svc = new SubagentsServiceAdapter(mgr, vi.fn(), makeRuntimeStub(), makeEvents(), CALLER);
+      const svc = new SubagentsServiceAdapter(
+        mgr,
+        vi.fn(),
+        makeRuntimeStub(),
+        makeEvents(),
+        CALLER,
+      );
       svc.spawn(CALLER, "Plan", "plan work", options);
       return mgr.spawn;
     }
@@ -544,7 +690,9 @@ describe("SubagentsServiceAdapter — spawn", () => {
         expect.anything(), // snapshot
         "Plan",
         "plan work",
-        expect.objectContaining({ background: { kind: "default", isBackground: true } }),
+        expect.objectContaining({
+          background: { kind: "default", isBackground: true },
+        }),
       );
     });
 
@@ -555,7 +703,9 @@ describe("SubagentsServiceAdapter — spawn", () => {
         expect.anything(), // snapshot
         "Plan",
         "plan work",
-        expect.objectContaining({ background: { kind: "explicit", isBackground: false } }),
+        expect.objectContaining({
+          background: { kind: "explicit", isBackground: false },
+        }),
       );
     });
 
@@ -566,14 +716,22 @@ describe("SubagentsServiceAdapter — spawn", () => {
         expect.anything(), // snapshot
         "Plan",
         "plan work",
-        expect.objectContaining({ background: { kind: "explicit", isBackground: true } }),
+        expect.objectContaining({
+          background: { kind: "explicit", isBackground: true },
+        }),
       );
     });
   });
 
   it("uses truncated prompt as default description", () => {
     const mgr = createManagerStub();
-    const svc = new SubagentsServiceAdapter(mgr, vi.fn(), makeRuntimeStub(), makeEvents(), CALLER);
+    const svc = new SubagentsServiceAdapter(
+      mgr,
+      vi.fn(),
+      makeRuntimeStub(),
+      makeEvents(),
+      CALLER,
+    );
     const longPrompt = "x".repeat(200);
     svc.spawn(CALLER, "Explore", longPrompt);
     expect(mgr.spawn).toHaveBeenCalledWith(
@@ -586,8 +744,16 @@ describe("SubagentsServiceAdapter — spawn", () => {
 
   it("uses provided description over default", () => {
     const mgr = createManagerStub();
-    const svc = new SubagentsServiceAdapter(mgr, vi.fn(), makeRuntimeStub(), makeEvents(), CALLER);
-    svc.spawn(CALLER, "Explore", "long prompt here", { description: "short desc" });
+    const svc = new SubagentsServiceAdapter(
+      mgr,
+      vi.fn(),
+      makeRuntimeStub(),
+      makeEvents(),
+      CALLER,
+    );
+    svc.spawn(CALLER, "Explore", "long prompt here", {
+      description: "short desc",
+    });
     expect(mgr.spawn).toHaveBeenCalledWith(
       expect.anything(), // snapshot
       "Explore",
@@ -598,7 +764,13 @@ describe("SubagentsServiceAdapter — spawn", () => {
 
   it("does not call resolveModel when no model option is provided", () => {
     const resolveModel = vi.fn();
-    const svc = new SubagentsServiceAdapter(createManagerStub(), resolveModel, makeRuntimeStub(), makeEvents(), CALLER);
+    const svc = new SubagentsServiceAdapter(
+      createManagerStub(),
+      resolveModel,
+      makeRuntimeStub(),
+      makeEvents(),
+      CALLER,
+    );
     svc.spawn(CALLER, "Explore", "quick check");
     expect(resolveModel).not.toHaveBeenCalled();
   });
@@ -609,7 +781,13 @@ describe("SubagentsServiceAdapter — steer, abort, waitForAll, hasRunning", () 
     mgr: ReturnType<typeof createManagerStub>,
     events: SubagentsServiceEvents = makeEvents(),
   ) {
-    return new SubagentsServiceAdapter(mgr, vi.fn(), makeRuntimeStub(), events, CALLER);
+    return new SubagentsServiceAdapter(
+      mgr,
+      vi.fn(),
+      makeRuntimeStub(),
+      events,
+      CALLER,
+    );
   }
 
   describe("abort", () => {
@@ -651,7 +829,9 @@ describe("SubagentsServiceAdapter — steer, abort, waitForAll, hasRunning", () 
   describe("steer", () => {
     it("returns false for non-running agent", async () => {
       const mgr = createManagerStub();
-      mgr.getRecord.mockReturnValue(createTestSubagent({ id: "a-1", status: "completed" }));
+      mgr.getRecord.mockReturnValue(
+        createTestSubagent({ id: "a-1", status: "completed" }),
+      );
       const events = makeEvents();
       const svc = createSvc(mgr, events);
       expect(await svc.steer("a-1", "hurry")).toBe(false);
@@ -684,7 +864,9 @@ describe("SubagentsServiceAdapter — steer, abort, waitForAll, hasRunning", () 
     it("delegates to session.steer and returns true when session is ready", async () => {
       const mockSteer = vi.fn(async () => {});
       const record = createTestSubagent({ id: "a-1", status: "running" });
-      record.subagentSession = toSubagentSession(createSubagentSessionStub(createMockSession({ steer: mockSteer })));
+      record.subagentSession = toSubagentSession(
+        createSubagentSessionStub(createMockSession({ steer: mockSteer })),
+      );
       const mgr = createManagerStub();
       mgr.getRecord.mockReturnValue(record);
       const events = makeEvents();
@@ -702,12 +884,16 @@ describe("SubagentsServiceAdapter — steer, abort, waitForAll, hasRunning", () 
         throw new Error("session closed");
       });
       const record = createTestSubagent({ id: "a-1", status: "running" });
-      record.subagentSession = toSubagentSession(createSubagentSessionStub(createMockSession({ steer: mockSteer })));
+      record.subagentSession = toSubagentSession(
+        createSubagentSessionStub(createMockSession({ steer: mockSteer })),
+      );
       const mgr = createManagerStub();
       mgr.getRecord.mockReturnValue(record);
       const events = makeEvents();
       const svc = createSvc(mgr, events);
-      await expect(svc.steer("a-1", "focus on tests")).rejects.toThrow("session closed");
+      await expect(svc.steer("a-1", "focus on tests")).rejects.toThrow(
+        "session closed",
+      );
       expect(events.emit).not.toHaveBeenCalled();
     });
   });
@@ -715,7 +901,13 @@ describe("SubagentsServiceAdapter — steer, abort, waitForAll, hasRunning", () 
 
 describe("SubagentsServiceAdapter — resume", () => {
   function createSvc(mgr: ReturnType<typeof createManagerStub>) {
-    return new SubagentsServiceAdapter(mgr, vi.fn(), makeRuntimeStub(), makeEvents(), CALLER);
+    return new SubagentsServiceAdapter(
+      mgr,
+      vi.fn(),
+      makeRuntimeStub(),
+      makeEvents(),
+      CALLER,
+    );
   }
 
   it("rejects a missing caller before calling the manager", async () => {
@@ -731,7 +923,9 @@ describe("SubagentsServiceAdapter — resume", () => {
     const mgr = createManagerStub();
     const child = { sessionId: "child", parentSessionId: CALLER.sessionId };
 
-    await expect(createSvc(mgr).resume(child, "a-1", "continue")).rejects.toThrow(/child sessions/i);
+    await expect(
+      createSvc(mgr).resume(child, "a-1", "continue"),
+    ).rejects.toThrow(/child sessions/i);
     expect(mgr.resume).not.toHaveBeenCalled();
   });
 
@@ -750,14 +944,24 @@ describe("SubagentsServiceAdapter — resume", () => {
     const mgr = createManagerStub();
     const signal = new AbortController().signal;
 
-    await createSvc(mgr).resume(CALLER, "a-1", "continue", { claimOutcome: true, signal });
+    await createSvc(mgr).resume(CALLER, "a-1", "continue", {
+      claimOutcome: true,
+      signal,
+    });
 
-    expect(mgr.resume).toHaveBeenCalledWith("a-1", "continue", { background: true, claimOutcome: true, signal });
+    expect(mgr.resume).toHaveBeenCalledWith("a-1", "continue", {
+      background: true,
+      claimOutcome: true,
+      signal,
+    });
   });
 
   it("reports a refusal verbatim, so a consumer can word its own message", async () => {
     const mgr = createManagerStub();
-    mgr.resume.mockResolvedValue({ kind: "refused", reason: "session-released" });
+    mgr.resume.mockResolvedValue({
+      kind: "refused",
+      reason: "session-released",
+    });
 
     expect(await createSvc(mgr).resume(CALLER, "a-1", "continue")).toEqual({
       kind: "refused",
@@ -787,7 +991,7 @@ describe("SubagentsServiceAdapter — resume", () => {
         isBackground: true,
         result: "Resumed output.",
         toolUses: 5,
-          startedAt: 1000,
+        startedAt: 1000,
         completedAt: 2000,
         lifetimeUsage: { input: 100, output: 200, cacheWrite: 50 },
         compactionCount: 0,
@@ -802,8 +1006,16 @@ describe("SubagentsServiceAdapter — registerWorkspaceProvider", () => {
     const disposer = vi.fn();
     const mgr = createManagerStub();
     mgr.registerWorkspaceProvider.mockReturnValue(disposer);
-    const svc = new SubagentsServiceAdapter(mgr, vi.fn(), makeRuntimeStub(), makeEvents(), CALLER);
-    const provider: WorkspaceProvider = { prepare: vi.fn(async () => undefined) };
+    const svc = new SubagentsServiceAdapter(
+      mgr,
+      vi.fn(),
+      makeRuntimeStub(),
+      makeEvents(),
+      CALLER,
+    );
+    const provider: WorkspaceProvider = {
+      prepare: vi.fn(async () => undefined),
+    };
 
     const result = svc.registerWorkspaceProvider(provider);
 

@@ -9,7 +9,10 @@ import {
   renderStatusLabel,
   renderWorkspaceNotice,
 } from "#src/observation/outcome-delivery";
-import { boundModelText, type ModelTextBounds } from "#src/observation/text-bounds";
+import {
+  boundModelText,
+  type ModelTextBounds,
+} from "#src/observation/text-bounds";
 import type { Subagent } from "#src/types";
 
 /** Details attached to custom notification messages for visual rendering. */
@@ -48,19 +51,33 @@ export function escapeXml(s: string): string {
  * parse: the outcome from the run it announces, identity and cross-run metrics
  * from the record.
  */
-export function formatTaskNotification(record: Subagent, run: RunOutcome, resultMaxLen: number): string {
-  if (run.stoppedWhileQueued) return formatNeverStartedNotification(record);
+export function formatTaskNotification(
+  record: Subagent,
+  run: RunOutcome,
+  resultMaxLen: number,
+): string {
+  if (run.stoppedWhileQueued) {
+    return formatNeverStartedNotification(record);
+  }
 
   const status = renderStatusLabel(run);
   const durationMs = run.completedAt ? run.completedAt - run.startedAt : 0;
   const totalTokens = getLifetimeTotal(record.lifetimeUsage);
   const contextPercent = record.getContextPercent();
-  const ctxXml = contextPercent !== null ? `<context_percent>${Math.round(contextPercent)}</context_percent>` : "";
-  const compactXml = record.compactionCount ? `<compactions>${record.compactionCount}</compactions>` : "";
+  const ctxXml =
+    contextPercent !== null
+      ? `<context_percent>${Math.round(contextPercent)}</context_percent>`
+      : "";
+  const compactXml = record.compactionCount
+    ? `<compactions>${record.compactionCount}</compactions>`
+    : "";
 
   const resultPreview = run.result
     ? run.result.length > resultMaxLen
-      ? run.result.slice(0, resultMaxLen) + "\n...(truncated; use get_subagent_result for a report and transcript pointer)"
+      ? `${run.result.slice(
+          0,
+          resultMaxLen,
+        )}\n...(truncated; use get_subagent_result for a report and transcript pointer)`
       : run.result
     : "No output.";
 
@@ -74,7 +91,8 @@ export function formatTaskNotification(record: Subagent, run: RunOutcome, result
     `<status>${escapeXml(status)}</status>`,
     `<summary>Subagent "${escapeXml(record.description)}" ${run.status}</summary>`,
     `<result>${escapeXml(resultPreview)}</result>`,
-    `<usage><total_tokens>${totalTokens}</total_tokens><tool_uses>${record.toolUses}</tool_uses>${ctxXml}${compactXml}<duration_ms>${durationMs}</duration_ms></usage>`,
+    `<usage><total_tokens>${totalTokens}</total_tokens><tool_uses>${record.toolUses}</tool_uses>` +
+      `${ctxXml}${compactXml}<duration_ms>${durationMs}</duration_ms></usage>`,
     "</task-notification>",
   ]);
 }
@@ -88,7 +106,10 @@ export function formatTaskNotification(record: Subagent, run: RunOutcome, result
  * the parent's next action is to act on that artifact, never to collect a
  * result it already has.
  */
-export function formatWorkspaceNotice(record: Subagent, notice: string): string {
+export function formatWorkspaceNotice(
+  record: Subagent,
+  notice: string,
+): string {
   return joinNotificationLines([
     "<workspace-notice>",
     `<task-id>${record.id}</task-id>`,
@@ -105,14 +126,18 @@ export function formatWorkspaceNotice(record: Subagent, notice: string): string 
  * the parent's next action is to steer it or leave it alone, never to collect a
  * result that does not exist yet.
  */
-export function formatUpdateNotification(record: Subagent, message: string): string {
+export function formatUpdateNotification(
+  record: Subagent,
+  message: string,
+): string {
   return joinNotificationLines([
     "<subagent-update>",
     `<task-id>${record.id}</task-id>`,
     `<summary>Subagent "${escapeXml(record.description)}" sent an update</summary>`,
     `<message>${escapeXml(message)}</message>`,
     "</subagent-update>",
-    `The subagent is still running. Steer it with steer_subagent("${record.id}", "...") to redirect it, or let it continue.`,
+    `The subagent is still running. Steer it with steer_subagent("${record.id}", "...") to redirect ` +
+      `it, or let it continue.`,
   ]);
 }
 
@@ -162,10 +187,14 @@ export function buildNotificationDetails(
 
 /** The renderer's preview text: the (truncated) result, or why there is none. */
 function buildResultPreview(run: RunOutcome, resultMaxLen: number): string {
-  if (run.stoppedWhileQueued) return "Never started — stopped while queued.";
-  if (!run.result) return "No output.";
+  if (run.stoppedWhileQueued) {
+    return "Never started — stopped while queued.";
+  }
+  if (!run.result) {
+    return "No output.";
+  }
   return run.result.length > resultMaxLen
-    ? run.result.slice(0, resultMaxLen) + "…"
+    ? `${run.result.slice(0, resultMaxLen)}…`
     : run.result;
 }
 
@@ -174,13 +203,13 @@ function buildResultPreview(run: RunOutcome, resultMaxLen: number): string {
  * run, identity and cross-run metrics from the record.
  */
 export function buildEventData(record: Subagent, run: RunOutcome) {
-  const durationMs = run.completedAt ? run.completedAt - run.startedAt : Date.now() - run.startedAt;
+  const durationMs = run.completedAt
+    ? run.completedAt - run.startedAt
+    : Date.now() - run.startedAt;
   const u = record.lifetimeUsage;
   const total = getLifetimeTotal(u);
   const tokens =
-    total > 0
-      ? { input: u.input, output: u.output, total }
-      : undefined;
+    total > 0 ? { input: u.input, output: u.output, total } : undefined;
   return {
     id: record.id,
     type: record.type,
@@ -247,8 +276,16 @@ export class NotificationManager implements NotificationSystem {
 
   constructor(
     private sendMessage: (
-      msg: { customType: string; content: string; display: boolean; details?: unknown },
-      opts?: { triggerTurn?: boolean; deliverAs?: "steer" | "followUp" | "nextTurn" },
+      msg: {
+        customType: string;
+        content: string;
+        display: boolean;
+        details?: unknown;
+      },
+      opts?: {
+        triggerTurn?: boolean;
+        deliverAs?: "steer" | "followUp" | "nextTurn";
+      },
     ) => void,
     private readonly bounds?: ModelTextBounds,
   ) {}
@@ -261,10 +298,14 @@ export class NotificationManager implements NotificationSystem {
     // The session is gone. It is the aborts fired during shutdown that reach
     // here, and with no parent run active a nudge would go straight out as an
     // unrecallable followUp.
-    if (this.disposed) return;
+    if (this.disposed) {
+      return;
+    }
     // Checked here and again at emit: emitIndividualNudge re-reads the run when
     // the nudge actually goes out, which is what makes the flush a fresh check.
-    if (!this.canAnnounceCompletion(run)) return;
+    if (!this.canAnnounceCompletion(run)) {
+      return;
+    }
     if (this.parentRunActive) {
       this.withholdCompletion(record, run);
       return;
@@ -294,10 +335,14 @@ export class NotificationManager implements NotificationSystem {
   private withholdCompletion(record: Subagent, run: RunOutcome): void {
     const entry: PendingAnnouncement = { kind: "completion", record, run };
     const existing = this.pending.findIndex(
-      (queued) => queued.kind === "completion" && queued.record.id === record.id,
+      (queued) =>
+        queued.kind === "completion" && queued.record.id === record.id,
     );
-    if (existing === -1) this.pending.push(entry);
-    else this.pending[existing] = entry;
+    if (existing === -1) {
+      this.pending.push(entry);
+    } else {
+      this.pending[existing] = entry;
+    }
   }
 
   /**
@@ -313,8 +358,12 @@ export class NotificationManager implements NotificationSystem {
    * a resume may replace it before a withheld update is flushed.
    */
   sendUpdate(record: Subagent, run: RunOutcome, message: string): void {
-    if (this.disposed) return;
-    if (!this.canAnnounceUpdate(run)) return;
+    if (this.disposed) {
+      return;
+    }
+    if (!this.canAnnounceUpdate(run)) {
+      return;
+    }
     if (this.parentRunActive) {
       this.pending.push({ kind: "update", record, run, message });
       return;
@@ -353,7 +402,9 @@ export class NotificationManager implements NotificationSystem {
    * it once the current turn ends, or immediately when there is none.
    */
   sendWorkspaceNotice(record: Subagent, notice: string): void {
-    if (this.disposed) return;
+    if (this.disposed) {
+      return;
+    }
     const details: WorkspaceNoticeDetails = {
       id: record.id,
       description: record.description,
@@ -362,7 +413,11 @@ export class NotificationManager implements NotificationSystem {
     this.sendMessage(
       {
         customType: "subagent-workspace-notice",
-        content: boundModelText(formatWorkspaceNotice(record, notice), record.outputFile, this.bounds),
+        content: boundModelText(
+          formatWorkspaceNotice(record, notice),
+          record.outputFile,
+          this.bounds,
+        ),
         display: true,
         details,
       },
@@ -385,8 +440,11 @@ export class NotificationManager implements NotificationSystem {
     const withheld = this.pending.splice(0);
     for (const entry of withheld) {
       try {
-        if (entry.kind === "update") this.emitUpdate(entry.record, entry.run, entry.message);
-        else this.emitIndividualNudge(entry.record, entry.run);
+        if (entry.kind === "update") {
+          this.emitUpdate(entry.record, entry.run, entry.message);
+        } else {
+          this.emitIndividualNudge(entry.record, entry.run);
+        }
       } catch (err) {
         debugLog("notification render", err);
       }
@@ -400,7 +458,9 @@ export class NotificationManager implements NotificationSystem {
   }
 
   private emitUpdate(record: Subagent, run: RunOutcome, message: string): void {
-    if (!this.canAnnounceUpdate(run)) return;
+    if (!this.canAnnounceUpdate(run)) {
+      return;
+    }
     // This channel is delivering the message, so no outcome carrier may repeat
     // it — the run renders only what is still owed.
     run.markUpdateAnnounced(message);
@@ -412,7 +472,11 @@ export class NotificationManager implements NotificationSystem {
     this.sendMessage(
       {
         customType: "subagent-update",
-        content: boundModelText(formatUpdateNotification(record, message), record.outputFile, this.bounds),
+        content: boundModelText(
+          formatUpdateNotification(record, message),
+          record.outputFile,
+          this.bounds,
+        ),
         display: true,
         details,
       },
@@ -421,16 +485,24 @@ export class NotificationManager implements NotificationSystem {
   }
 
   private emitIndividualNudge(record: Subagent, run: RunOutcome): void {
-    if (!this.canAnnounceCompletion(run)) return;
+    if (!this.canAnnounceCompletion(run)) {
+      return;
+    }
 
     const notification = formatTaskNotification(record, run, 500);
     // A never-started agent has no transcript and nothing to collect.
-    const pointerLines = run.stoppedWhileQueued ? "" : this.buildPointerLines(record, run);
+    const pointerLines = run.stoppedWhileQueued
+      ? ""
+      : this.buildPointerLines(record, run);
 
     this.sendMessage(
       {
         customType: "subagent-notification",
-        content: boundModelText(notification + pointerLines, record.outputFile, this.bounds),
+        content: boundModelText(
+          notification + pointerLines,
+          record.outputFile,
+          this.bounds,
+        ),
         display: true,
         details: buildNotificationDetails(record, run, 500),
       },
@@ -445,15 +517,23 @@ export class NotificationManager implements NotificationSystem {
    */
   private buildPointerLines(record: Subagent, run: RunOutcome): string {
     const outputFile = record.outputFile;
-    const transcriptLine = outputFile ? `\nFull transcript available at: ${outputFile}` : "";
+    const transcriptLine = outputFile
+      ? `\nFull transcript available at: ${outputFile}`
+      : "";
     return (
       // What the child flagged along the way leads — for a run nothing else
       // collected, this nudge is the carrier those updates ride. Then where the
       // work went, so the parent reads it before the pointers.
-      renderRunUpdates(run.runUpdates) +
-      renderWorkspaceNotice(run.workspaceNotice) +
-      `${transcriptLine}\nCall get_subagent_result("${record.id}") to collect the result report.` +
-      renderQuestionAffordance(record.id, run.pendingQuestion, record.resumeRefusal)
+      `${
+        renderRunUpdates(run.runUpdates) +
+        renderWorkspaceNotice(run.workspaceNotice)
+      }${transcriptLine}\nCall ` +
+      `get_subagent_result("${record.id}") to collect the result ` +
+      `report.${renderQuestionAffordance(
+        record.id,
+        run.pendingQuestion,
+        record.resumeRefusal,
+      )}`
     );
   }
 }

@@ -10,79 +10,85 @@
 import type { ResumeRefusal, SubagentStatus } from "#src/lifecycle/subagent";
 import type { TurnBudget } from "#src/lifecycle/turn-limits";
 import {
-	renderOutcomeAddenda,
-	renderOutcomeBody,
-	renderStatusNote,
+  renderOutcomeAddenda,
+  renderOutcomeBody,
+  renderStatusNote,
 } from "#src/observation/outcome-delivery";
 
 /** The data a get_subagent_result report renders from — only what the formatter reads. */
 export interface AgentReport {
-	id: string;
-	displayName: string;
-	status: SubagentStatus;
-	toolUses: number;
-	/** Pre-formatted lifetime token total; "" when zero. */
-	tokens: string;
-	contextPercent: number | null;
-	compactionCount: number;
-	/** Pre-formatted duration string. */
-	duration: string;
-	description: string;
-	result: string | undefined;
-	error: string | undefined;
-	/** The run's turn limit and its use; absent when no limit applied. */
-	turnBudget?: TurnBudget;
-	/** Whether the agent was stopped before the limiter ever admitted it. */
-	stoppedWhileQueued: boolean;
-	/** Present only when verbose was requested and a conversation is available. */
-	conversation?: string;
-	/** Persisted transcript path; rendered as a pointer so the parent can read it directly. */
-	transcriptPath?: string;
-	/** The updates the agent sent while this call's carrier held the outcome. */
-	runUpdates?: readonly string[];
-	/** The question the agent ended its turn with, when it declared one. */
-	pendingQuestion?: string;
-	/**
-	 * Why a resume would be refused; undefined when one would be accepted.
-	 * Required, for the reason `OutcomeAddenda` gives.
-	 */
-	resumeRefusal: ResumeRefusal | undefined;
-	/** Where a teardown with no result text to carry it saved the agent's work. */
-	workspaceNotice?: string;
-	/**
-	 * The model's `provider/id`; undefined while an inherited model is still unknown.
-	 * Required, so a report builder cannot leave it out by omission.
-	 */
-	model: string | undefined;
-	/**
-	 * The run this report describes was replaced by a resume before the call's
-	 * wait returned, so the agent is running again.
-	 */
-	resumedWhileWaiting?: boolean;
-	/** The bound, in seconds, of a wait that ended at it with the agent still queued or running. */
-	waitExpiredAfter?: number;
-	/** What a running agent is doing and when it last moved; absent for any other status. */
-	progress?: ReportProgress;
+  id: string;
+  displayName: string;
+  status: SubagentStatus;
+  toolUses: number;
+  /** Pre-formatted lifetime token total; "" when zero. */
+  tokens: string;
+  contextPercent: number | null;
+  compactionCount: number;
+  /** Pre-formatted duration string. */
+  duration: string;
+  description: string;
+  result: string | undefined;
+  error: string | undefined;
+  /** The run's turn limit and its use; absent when no limit applied. */
+  turnBudget?: TurnBudget;
+  /** Whether the agent was stopped before the limiter ever admitted it. */
+  stoppedWhileQueued: boolean;
+  /** Present only when verbose was requested and a conversation is available. */
+  conversation?: string;
+  /** Persisted transcript path; rendered as a pointer so the parent can read it directly. */
+  transcriptPath?: string;
+  /** The updates the agent sent while this call's carrier held the outcome. */
+  runUpdates?: readonly string[];
+  /** The question the agent ended its turn with, when it declared one. */
+  pendingQuestion?: string;
+  /**
+   * Why a resume would be refused; undefined when one would be accepted.
+   * Required, for the reason `OutcomeAddenda` gives.
+   */
+  resumeRefusal: ResumeRefusal | undefined;
+  /** Where a teardown with no result text to carry it saved the agent's work. */
+  workspaceNotice?: string;
+  /**
+   * The model's `provider/id`; undefined while an inherited model is still unknown.
+   * Required, so a report builder cannot leave it out by omission.
+   */
+  model: string | undefined;
+  /**
+   * The run this report describes was replaced by a resume before the call's
+   * wait returned, so the agent is running again.
+   */
+  resumedWhileWaiting?: boolean;
+  /** The bound, in seconds, of a wait that ended at it with the agent still queued or running. */
+  waitExpiredAfter?: number;
+  /** What a running agent is doing and when it last moved; absent for any other status. */
+  progress?: ReportProgress;
 }
 
 /** A running agent's progress facts, pre-formatted for the report. */
 interface ReportProgress {
-	/** What the agent is doing now, as the widget words it. */
-	activity: string;
-	/** Turns the run has completed; absent before its turn loop reports a budget. */
-	turns: number | undefined;
-	/** Pre-formatted time since the run's last session event. */
-	sinceLastProgress: string;
+  /** What the agent is doing now, as the widget words it. */
+  activity: string;
+  /** Turns the run has completed; absent before its turn loop reports a budget. */
+  turns: number | undefined;
+  /** Pre-formatted time since the run's last session event. */
+  sinceLastProgress: string;
 }
 
 /** Assemble the stats parts: Tool uses / tokens? / Context? / Compactions? / Duration. */
 export function renderStatsParts(report: AgentReport): string[] {
-	const parts = [`Tool uses: ${report.toolUses}`];
-	if (report.tokens) parts.push(report.tokens);
-	if (report.contextPercent !== null) parts.push(`Context: ${Math.round(report.contextPercent)}%`);
-	if (report.compactionCount) parts.push(`Compactions: ${report.compactionCount}`);
-	parts.push(`Duration: ${report.duration}`);
-	return parts;
+  const parts = [`Tool uses: ${report.toolUses}`];
+  if (report.tokens) {
+    parts.push(report.tokens);
+  }
+  if (report.contextPercent !== null) {
+    parts.push(`Context: ${Math.round(report.contextPercent)}%`);
+  }
+  if (report.compactionCount) {
+    parts.push(`Compactions: ${report.compactionCount}`);
+  }
+  parts.push(`Duration: ${report.duration}`);
+  return parts;
 }
 
 /**
@@ -90,18 +96,21 @@ export function renderStatsParts(report: AgentReport): string[] {
  * `OutcomeBody`, so this is the shared renderer under this carrier's name.
  */
 export function renderReportBody(report: AgentReport): string {
-	return renderOutcomeBody(report);
+  return renderOutcomeBody(report);
 }
 
 /** Assemble the full get_subagent_result report text. */
 export function formatAgentReport(report: AgentReport): string {
-	let output =
-		`Subagent: ${report.id}\n` +
-		`Type: ${report.displayName} | Status: ${report.status}${renderStatusNote(report)} | ${renderStatsParts(report).join(" | ")}\n` +
-		(report.model ? `Model: ${report.model}\n` : "") +
-		(report.progress ? `${renderProgressLine(report.progress)}\n` : "") +
-		`Description: ${report.description}\n\n`;
-	output += renderReportBody(report);
+  const modelLine = report.model ? `Model: ${report.model}\n` : "";
+  const progressLine = report.progress
+    ? `${renderProgressLine(report.progress)}\n`
+    : "";
+  let output =
+    `Subagent: ${report.id}\n` +
+    `Type: ${report.displayName} | Status: ${report.status}${renderStatusNote(report)} | ` +
+    `${renderStatsParts(report).join(" | ")}\n` +
+    `${modelLine}${progressLine}Description: ${report.description}\n\n`;
+  output += renderReportBody(report);
   if (report.conversation) {
     output += `\n\n--- Subagent Conversation ---\n${report.conversation}`;
   }
@@ -109,19 +118,19 @@ export function formatAgentReport(report: AgentReport): string {
   // large conversation. The final model-facing bound preserves this tail, so
   // truncation cannot bury them in the removed middle merely because verbose
   // output was requested. Addenda go last so questions and updates survive.
-	if (report.resumedWhileWaiting) {
-		output +=
-			"\n\nThis subagent was resumed before this wait returned and is running again; " +
-			"call get_subagent_result for that run's outcome.";
-	}
-	if (report.waitExpiredAfter !== undefined) {
-		output += renderWaitExpired(report.waitExpiredAfter, report.status);
-	}
-	if (report.transcriptPath) {
-		output += `\n\nFull transcript available at: ${report.transcriptPath}`;
-	}
+  if (report.resumedWhileWaiting) {
+    output +=
+      "\n\nThis subagent was resumed before this wait returned and is running again; " +
+      "call get_subagent_result for that run's outcome.";
+  }
+  if (report.waitExpiredAfter !== undefined) {
+    output += renderWaitExpired(report.waitExpiredAfter, report.status);
+  }
+  if (report.transcriptPath) {
+    output += `\n\nFull transcript available at: ${report.transcriptPath}`;
+  }
   output += renderOutcomeAddenda(report);
-	return output;
+  return output;
 }
 
 /**
@@ -133,25 +142,27 @@ export function formatAgentReport(report: AgentReport): string {
  * has no progress to stall, and waiting is what eventually admits it.
  */
 function renderWaitExpired(seconds: number, status: SubagentStatus): string {
-	if (status === "queued") {
-		return (
-			`\n\nThis wait ended after its ${seconds}s timeout. The subagent was not stopped and is still queued: ` +
-			"it has not started, and starts when a running subagent finishes and frees a concurrency slot.\n" +
-			"Waiting again is how to collect its result; if the running subagents are not making progress, " +
-			"check on them instead."
-		);
-	}
-	return (
-		`\n\nThis wait ended after its ${seconds}s timeout. The subagent was not stopped and is still running.\n` +
-		"If its progress has not changed since your last check, waiting again will not unstick it: " +
-		"read its transcript, steer it with steer_subagent, or tell the user it appears stuck."
-	);
+  if (status === "queued") {
+    return (
+      `\n\nThis wait ended after its ${seconds}s timeout. The subagent was not stopped and is still queued: ` +
+      "it has not started, and starts when a running subagent finishes and frees a concurrency slot.\n" +
+      "Waiting again is how to collect its result; if the running subagents are not making progress, " +
+      "check on them instead."
+    );
+  }
+  return (
+    `\n\nThis wait ended after its ${seconds}s timeout. The subagent was not stopped and is still running.\n` +
+    "If its progress has not changed since your last check, waiting again will not unstick it: " +
+    "read its transcript, steer it with steer_subagent, or tell the user it appears stuck."
+  );
 }
 
 /** One line saying what a running agent is doing and how long since it last moved. */
 function renderProgressLine(progress: ReportProgress): string {
-	const parts = [`Progress: ${progress.activity}`];
-	if (progress.turns !== undefined) parts.push(`Turns: ${progress.turns}`);
-	parts.push(`Last progress: ${progress.sinceLastProgress} ago`);
-	return parts.join(" | ");
+  const parts = [`Progress: ${progress.activity}`];
+  if (progress.turns !== undefined) {
+    parts.push(`Turns: ${progress.turns}`);
+  }
+  parts.push(`Last progress: ${progress.sinceLastProgress} ago`);
+  return parts.join(" | ");
 }

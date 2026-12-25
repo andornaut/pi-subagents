@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+
 import {
   inheritRegisteredProviders,
   type ProviderRegistrar,
@@ -20,7 +21,10 @@ function createSource(registrations: {
 }): RegisteredProviderSource<Native, Config> {
   const native = registrations.native ?? {};
   const configured = registrations.configured ?? {};
-  const ids = registrations.ids ?? [...Object.keys(native), ...Object.keys(configured)];
+  const ids = registrations.ids ?? [
+    ...Object.keys(native),
+    ...Object.keys(configured),
+  ];
   return {
     getRegisteredProviderIds: () => ids,
     getRegisteredNativeProvider: (id) => native[id],
@@ -40,9 +44,15 @@ describe("inheritRegisteredProviders", () => {
     const config = { baseUrl: "http://127.0.0.1:9/v1" };
     const target = createRegistrar();
 
-    inheritRegisteredProviders(createSource({ configured: { "claude-bridge": config } }), target);
+    inheritRegisteredProviders(
+      createSource({ configured: { "claude-bridge": config } }),
+      target,
+    );
 
-    expect(target.registerConfigured).toHaveBeenCalledWith("claude-bridge", config);
+    expect(target.registerConfigured).toHaveBeenCalledWith(
+      "claude-bridge",
+      config,
+    );
     expect(target.registerNative).not.toHaveBeenCalled();
   });
 
@@ -50,7 +60,10 @@ describe("inheritRegisteredProviders", () => {
     const provider = { id: "native-bridge" };
     const target = createRegistrar();
 
-    inheritRegisteredProviders(createSource({ native: { "native-bridge": provider } }), target);
+    inheritRegisteredProviders(
+      createSource({ native: { "native-bridge": provider } }),
+      target,
+    );
 
     expect(target.registerNative).toHaveBeenCalledWith(provider);
     expect(target.registerConfigured).not.toHaveBeenCalled();
@@ -110,6 +123,10 @@ describe("inheritRegisteredProviders", () => {
       target,
     );
 
-    expect(calls).toEqual(["native:first", "configured:second", "native:third"]);
+    expect(calls).toEqual([
+      "native:first",
+      "configured:second",
+      "native:third",
+    ]);
   });
 });

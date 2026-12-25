@@ -10,8 +10,13 @@
  */
 
 import { randomUUID } from "node:crypto";
-import type { Model } from "@earendil-works/pi-ai";
-import { type BackgroundRequest, resolveBackgroundMode } from "#src/config/invocation-config";
+
+import type { Api, Model } from "@earendil-works/pi-ai";
+
+import {
+  type BackgroundRequest,
+  resolveBackgroundMode,
+} from "#src/config/invocation-config";
 import { debugLog } from "#src/debug";
 import type { ConcurrencyLimiter } from "#src/lifecycle/concurrency-limiter";
 import type { CreateSubagentSessionParams } from "#src/lifecycle/create-subagent-session";
@@ -27,9 +32,14 @@ import type { RunKind, RunOutcome } from "#src/lifecycle/subagent-run";
 import type { SubagentSession } from "#src/lifecycle/subagent-session";
 import type { WorkspaceProvider } from "#src/lifecycle/workspace";
 import { assertValidMaxTurns } from "#src/limits";
-
 import type { RunConfig } from "#src/runtime";
-import type { AgentConfig, CompactionInfo, ParentSessionInfo, SubagentType, ThinkingLevel } from "#src/types";
+import type {
+  AgentConfig,
+  CompactionInfo,
+  ParentSessionInfo,
+  SubagentType,
+  ThinkingLevel,
+} from "#src/types";
 
 /**
  * The agent-registry slice the manager needs to resolve a spawn. Deliberately
@@ -172,7 +182,9 @@ export interface SubagentManagerObserver {
 
 export interface SubagentManagerOptions {
   /** Assembly factory that creates a SubagentSession per spawn. */
-  createSubagentSession: (params: CreateSubagentSessionParams) => Promise<SubagentSession>;
+  createSubagentSession: (
+    params: CreateSubagentSessionParams,
+  ) => Promise<SubagentSession>;
   /** Concurrency limiter — schedules background run thunks FIFO against the limit. */
   limiter: ConcurrencyLimiter;
   /** Base working directory handed to a workspace provider (the parent cwd). */
@@ -187,7 +199,7 @@ export interface SubagentManagerOptions {
 
 export interface AgentSpawnConfig {
   description: string;
-  model?: Model<any>;
+  model?: Model<Api>;
   maxTurns?: number;
   inheritContext?: boolean;
   thinkingLevel?: ThinkingLevel;
@@ -215,10 +227,13 @@ export class SubagentManager {
   private agents = new Map<string, Subagent>();
   private sweepInterval: ReturnType<typeof setInterval>;
   private readonly observer?: SubagentManagerObserver;
-  private readonly createSubagentSession: (params: CreateSubagentSessionParams) => Promise<SubagentSession>;
+  private readonly createSubagentSession: (
+    params: CreateSubagentSessionParams,
+  ) => Promise<SubagentSession>;
   private readonly limiter: ConcurrencyLimiter;
   /** Background runs, spawned or resumed, wait for and hold a slot on the limiter. */
-  private readonly admitBackground: RunScheduler = (thunk) => this.limiter.schedule(thunk);
+  private readonly admitBackground: RunScheduler = (thunk) =>
+    this.limiter.schedule(thunk);
   private baseCwd: string;
   private getRunConfig?: () => RunConfig;
   private getRetentionPolicy?: () => RetentionPolicy;
@@ -263,7 +278,9 @@ export class SubagentManager {
     }
     this._workspaceProvider = provider;
     return () => {
-      if (this._workspaceProvider === provider) this._workspaceProvider = undefined;
+      if (this._workspaceProvider === provider) {
+        this._workspaceProvider = undefined;
+      }
     };
   }
 
@@ -271,7 +288,11 @@ export class SubagentManager {
   private buildObserver(options: AgentSpawnConfig): SubagentLifecycleObserver {
     return {
       onRunStarted: (agent, kind) => {
-        try { this.observer?.onSubagentRunStarted(agent, kind); } catch (err) { debugLog("onSubagentRunStarted observer", err); }
+        try {
+          this.observer?.onSubagentRunStarted(agent, kind);
+        } catch (err) {
+          debugLog("onSubagentRunStarted observer", err);
+        }
       },
       onSessionCreated: options.observer?.onSessionCreated
         ? (agent) => options.observer!.onSessionCreated!(agent)
@@ -282,7 +303,11 @@ export class SubagentManager {
       // lifecycle event and the session-history record, which are facts about
       // the run rather than announcements.
       onRunFinished: (agent, run) => {
-        try { this.observer?.onSubagentRunFinished(agent, run); } catch (err) { debugLog("onSubagentRunFinished observer", err); }
+        try {
+          this.observer?.onSubagentRunFinished(agent, run);
+        } catch (err) {
+          debugLog("onSubagentRunFinished observer", err);
+        }
       },
       onUpdateSent: (agent, run, message) => {
         this.observer?.onSubagentUpdate?.(agent, run, message);
@@ -308,7 +333,12 @@ export class SubagentManager {
     prompt: string,
     options: AgentSpawnConfig,
   ): string {
-    return this.create(snapshot, this.resolveSpawn(type, options.background), prompt, options);
+    return this.create(
+      snapshot,
+      this.resolveSpawn(type, options.background),
+      prompt,
+      options,
+    );
   }
 
   /**
@@ -327,11 +357,19 @@ export class SubagentManager {
     prompt: string,
     options: Omit<AgentSpawnConfig, "background">,
   ): Promise<Subagent> {
-    const foreground: BackgroundRequest = { kind: "explicit", isBackground: false };
-    const id = this.create(snapshot, this.resolveSpawn(type, foreground), prompt, {
-      ...options,
-      background: foreground,
-    });
+    const foreground: BackgroundRequest = {
+      kind: "explicit",
+      isBackground: false,
+    };
+    const id = this.create(
+      snapshot,
+      this.resolveSpawn(type, foreground),
+      prompt,
+      {
+        ...options,
+        background: foreground,
+      },
+    );
     const record = this.agents.get(id)!;
     // The caller holds the result, so this call is the carrier: claim the outcome
     // before awaiting it, so nothing announces what is already being delivered.
@@ -344,13 +382,19 @@ export class SubagentManager {
    * Stamp the invariants every front door shares: a canonical agent type, a
    * rejection for a disabled one, and the effective background mode.
    */
-  private resolveSpawn(type: string, background: BackgroundRequest): ResolvedSpawn {
+  private resolveSpawn(
+    type: string,
+    background: BackgroundRequest,
+  ): ResolvedSpawn {
     const resolvedType = this.registry.resolveType(type) ?? "general-purpose";
     if (!this.registry.isValidType(resolvedType)) {
       throw new Error(`Subagent type "${resolvedType}" is disabled`);
     }
     const agentConfig = this.registry.resolveAgentConfig(resolvedType);
-    return { type: resolvedType, isBackground: resolveBackgroundMode(agentConfig, background) };
+    return {
+      type: resolvedType,
+      isBackground: resolveBackgroundMode(agentConfig, background),
+    };
   }
 
   /** Create, register, and start (or queue) a record for an already-resolved spawn. */
@@ -361,7 +405,7 @@ export class SubagentManager {
     options: AgentSpawnConfig,
   ): string {
     assertValidMaxTurns(options.maxTurns);
-    const { type, isBackground } = resolved;
+    const { isBackground, type } = resolved;
     const id = randomUUID().slice(0, 17);
     const record = new Subagent({
       id,
@@ -413,9 +457,15 @@ export class SubagentManager {
    * Turn-loop failures are recorded on the record; scheduler and observer
    * failures can reject the wait.
    */
-  async resume(id: string, prompt: string, options: ResumeCallOptions): Promise<ResumeOutcome> {
+  async resume(
+    id: string,
+    prompt: string,
+    options: ResumeCallOptions,
+  ): Promise<ResumeOutcome> {
     const start = this.startResume(id, prompt, options);
-    if (start.kind === "refused") return start;
+    if (start.kind === "refused") {
+      return start;
+    }
     await start.record.promise;
     return { kind: "resumed", record: start.record };
   }
@@ -428,11 +478,19 @@ export class SubagentManager {
    * A background resume is admitted through the limiter like a background
    * spawn; a foreground one starts at once, like a foreground spawn.
    */
-  startResume(id: string, prompt: string, options: ResumeCallOptions): ResumeStart {
+  startResume(
+    id: string,
+    prompt: string,
+    options: ResumeCallOptions,
+  ): ResumeStart {
     const agent = this.agents.get(id);
-    if (!agent) return { kind: "refused", reason: "unknown-agent" };
+    if (!agent) {
+      return { kind: "refused", reason: "unknown-agent" };
+    }
     const refusal = agent.resumeRefusal;
-    if (refusal) return { kind: "refused", reason: refusal };
+    if (refusal) {
+      return { kind: "refused", reason: refusal };
+    }
     // Each resume's caller decides who carries its outcome: the resume's run is
     // claimed at creation when the caller asks, and unclaimed otherwise, whatever
     // carriers held the runs before it.
@@ -454,14 +512,14 @@ export class SubagentManager {
   }
 
   listAgents(): Subagent[] {
-    return [...this.agents.values()].sort(
-      (a, b) => b.startedAt - a.startedAt,
-    );
+    return [...this.agents.values()].sort((a, b) => b.startedAt - a.startedAt);
   }
 
   abort(id: string): boolean {
     const record = this.agents.get(id);
-    if (!record) return false;
+    if (!record) {
+      return false;
+    }
 
     // A queued agent has not started; stop it through the same terminal funnel
     // a running agent's stop uses. Its scheduled thunk becomes a no-op (status
@@ -494,12 +552,21 @@ export class SubagentManager {
     const policy = this.getRetentionPolicy?.() ?? DEFAULT_RETENTION_POLICY;
     const now = Date.now();
     for (const record of this.agents.values()) {
-      if (record.isActive()) continue;
-      if (!record.isSessionReady()) continue; // already released, or never had a session
-      const { referenceAt, windowMinutes } = resolveRetentionWindow(record, policy);
+      if (record.isActive()) {
+        continue;
+      }
+      if (!record.isSessionReady()) {
+        continue;
+      } // already released, or never had a session
+      const { referenceAt, windowMinutes } = resolveRetentionWindow(
+        record,
+        policy,
+      );
       // Fire-and-forget: the sweep runs on an interval with no one to await it,
       // and Subagent.releaseSession() already swallows a failing teardown.
-      if (now - referenceAt >= windowMinutes * 60_000) void record.releaseSession();
+      if (now - referenceAt >= windowMinutes * 60_000) {
+        void record.releaseSession();
+      }
     }
   }
 
@@ -510,16 +577,17 @@ export class SubagentManager {
   async clearCompleted(): Promise<void> {
     const teardowns: Promise<void>[] = [];
     for (const [id, record] of this.agents) {
-      if (record.isActive()) continue;
+      if (record.isActive()) {
+        continue;
+      }
       teardowns.push(this.removeRecord(id, record));
     }
     await Promise.all(teardowns);
   }
 
   /** Whether any agents are still running or queued. */
-  // fallow-ignore-next-line unused-class-member
   hasRunning(): boolean {
-    return [...this.agents.values()].some(r => r.isActive());
+    return [...this.agents.values()].some((r) => r.isActive());
   }
 
   /**
@@ -542,13 +610,13 @@ export class SubagentManager {
   }
 
   /** Wait for all running and queued agents to complete (including queued ones). */
-  // fallow-ignore-next-line unused-class-member
   async waitForAll(): Promise<void> {
     // Every spawned agent has a settled-on-completion promise (the limiter starts
     // queued ones as slots free), so a single allSettled covers the queued case.
     // The loop only catches agents spawned during the wait.
     let pending = this.pendingPromises();
     while (pending.length > 0) {
+      // eslint-disable-next-line no-await-in-loop -- Each pass waits for agents spawned during the previous one.
       await Promise.allSettled(pending);
       pending = this.pendingPromises();
     }
@@ -557,8 +625,8 @@ export class SubagentManager {
   /** Promises of all running/queued agents that have one. */
   private pendingPromises(): Promise<void>[] {
     return [...this.agents.values()]
-      .filter(r => r.isActive())
-      .map(r => r.promise)
+      .filter((r) => r.isActive())
+      .map((r) => r.promise)
       .filter((p): p is Promise<void> => p != null);
   }
 
@@ -572,7 +640,9 @@ export class SubagentManager {
     clearInterval(this.sweepInterval);
     // Drop pending thunks
     this.limiter.clear();
-    const teardowns = [...this.agents.values()].map(record => record.disposeSession());
+    const teardowns = [...this.agents.values()].map((record) =>
+      record.disposeSession(),
+    );
     this.agents.clear();
     await Promise.allSettled(teardowns);
   }

@@ -1,6 +1,11 @@
 import { getMarkdownTheme, initTheme } from "@earendil-works/pi-coding-agent";
-import { Container, type TuiMouseEvent, visibleWidth } from "@earendil-works/pi-tui";
+import {
+  Container,
+  type TuiMouseEvent,
+  visibleWidth,
+} from "@earendil-works/pi-tui";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+
 import type { AgentSessionEvent, SessionMessage } from "#src/types";
 import type { TranscriptSource } from "#src/ui/session-navigation";
 import { TranscriptContent } from "#src/ui/transcript-content";
@@ -12,7 +17,10 @@ beforeAll(() => initTheme(undefined, false));
 
 const WIDTH = 76;
 
-function makeContent(source: TranscriptSource = fakeSource(), toolsExpanded = false): TranscriptContent {
+function makeContent(
+  source: TranscriptSource = fakeSource(),
+  toolsExpanded = false,
+): TranscriptContent {
   return new TranscriptContent({
     tui: mockTui(),
     cwd: "/test/cwd",
@@ -22,8 +30,14 @@ function makeContent(source: TranscriptSource = fakeSource(), toolsExpanded = fa
   });
 }
 
-function contentFrom(messages: SessionMessage[], toolsExpanded = false): TranscriptContent {
-  return makeContent(fakeSource({ getMessages: () => messages }), toolsExpanded);
+function contentFrom(
+  messages: SessionMessage[],
+  toolsExpanded = false,
+): TranscriptContent {
+  return makeContent(
+    fakeSource({ getMessages: () => messages }),
+    toolsExpanded,
+  );
 }
 
 function allRows(content: TranscriptContent, width = WIDTH): string[] {
@@ -51,7 +65,14 @@ describe("TranscriptContent", () => {
       const messages = [
         {
           role: "assistant",
-          content: [{ type: "toolCall", id: "tc-1", name: "read", arguments: { path: "/x.ts" } }],
+          content: [
+            {
+              type: "toolCall",
+              id: "tc-1",
+              name: "read",
+              arguments: { path: "/x.ts" },
+            },
+          ],
           stopReason: "toolUse",
         },
         {
@@ -74,7 +95,8 @@ describe("TranscriptContent", () => {
       const messages = [
         {
           role: "user",
-          content: '<skill name="testing" location="/skills/testing">\nskill body\n</skill>\n\nrun the suite',
+          content:
+            '<skill name="testing" location="/skills/testing">\nskill body\n</skill>\n\nrun the suite',
         },
       ] as unknown as SessionMessage[];
 
@@ -86,7 +108,12 @@ describe("TranscriptContent", () => {
 
     it("renders a bash execution with its output", () => {
       const messages = [
-        { role: "bashExecution", command: "ls -la", output: "total 0", exitCode: 0 },
+        {
+          role: "bashExecution",
+          command: "ls -la",
+          output: "total 0",
+          exitCode: 0,
+        },
       ] as unknown as SessionMessage[];
 
       expect(rendered(contentFrom(messages))).toContain("ls -la");
@@ -94,7 +121,11 @@ describe("TranscriptContent", () => {
 
     it("skips custom-role messages, which need the child session's renderer registry", () => {
       const messages = [
-        { role: "custom", customType: "task-notification", content: "invisible payload" },
+        {
+          role: "custom",
+          customType: "task-notification",
+          content: "invisible payload",
+        },
         { role: "user", content: "visible" },
       ] as unknown as SessionMessage[];
 
@@ -109,7 +140,12 @@ describe("TranscriptContent", () => {
     it("draws a built-in tool with Pi's renderer when the source has no definition for it", () => {
       // A released agent's snapshot source has no tool registry; without a
       // definition Pi prints the call's arguments as JSON.
-      const out = rendered(contentFrom([toolCallMessage("tc-1"), toolResultMessage("tc-1", "file body")]));
+      const out = rendered(
+        contentFrom([
+          toolCallMessage("tc-1"),
+          toolResultMessage("tc-1", "file body"),
+        ]),
+      );
 
       expect(out).toContain("read");
       expect(out).not.toContain('"path"');
@@ -117,33 +153,47 @@ describe("TranscriptContent", () => {
   });
 
   describe("expansion", () => {
-    const readCall = (): SessionMessage[] => [toolCallMessage("tc-1"), toolResultMessage("tc-1", "file body")];
+    const readCall = (): SessionMessage[] => [
+      toolCallMessage("tc-1"),
+      toolResultMessage("tc-1", "file body"),
+    ];
     const compaction = {
       role: "compactionSummary",
       summary: "the compacted summary",
       tokensBefore: 1000,
       timestamp: 1,
     } as unknown as SessionMessage;
-    const skill = userMessage('<skill name="testing" location="/skills/testing">\nthe skill body\n</skill>\n\nrun the suite');
+    const skill = userMessage(
+      '<skill name="testing" location="/skills/testing">\nthe skill body\n</skill>\n\nrun the suite',
+    );
     // Pi previews a collapsed bash run by its last 20 lines, so only the first is hidden.
     const bash = {
       role: "bashExecution",
       command: "seq 30",
-      output: Array.from({ length: 30 }, (_, i) => `out ${String(i + 1).padStart(2, "0")}`).join("\n"),
+      output: Array.from(
+        { length: 30 },
+        (_, i) => `out ${String(i + 1).padStart(2, "0")}`,
+      ).join("\n"),
       exitCode: 0,
     } as unknown as SessionMessage;
 
     describe("collapsed", () => {
       it("hides a tool result's body", () => {
-        expect(rendered(contentFrom(readCall(), false))).not.toContain("file body");
+        expect(rendered(contentFrom(readCall(), false))).not.toContain(
+          "file body",
+        );
       });
 
       it("hides a compaction summary's text", () => {
-        expect(rendered(contentFrom([compaction], false))).not.toContain("the compacted summary");
+        expect(rendered(contentFrom([compaction], false))).not.toContain(
+          "the compacted summary",
+        );
       });
 
       it("hides a skill's body", () => {
-        expect(rendered(contentFrom([skill], false))).not.toContain("the skill body");
+        expect(rendered(contentFrom([skill], false))).not.toContain(
+          "the skill body",
+        );
       });
 
       it("previews a bash run by its last lines", () => {
@@ -157,11 +207,15 @@ describe("TranscriptContent", () => {
       });
 
       it("shows a compaction summary's text", () => {
-        expect(rendered(contentFrom([compaction], true))).toContain("the compacted summary");
+        expect(rendered(contentFrom([compaction], true))).toContain(
+          "the compacted summary",
+        );
       });
 
       it("shows a skill's body", () => {
-        expect(rendered(contentFrom([skill], true))).toContain("the skill body");
+        expect(rendered(contentFrom([skill], true))).toContain(
+          "the skill body",
+        );
       });
 
       it("shows a bash run's whole output", () => {
@@ -170,7 +224,10 @@ describe("TranscriptContent", () => {
 
       it("expands a tool call that settles in a later batch", () => {
         const history: SessionMessage[] = [userMessage("read the file")];
-        const content = makeContent(fakeSource({ getMessages: () => history }), true);
+        const content = makeContent(
+          fakeSource({ getMessages: () => history }),
+          true,
+        );
         allRows(content);
 
         history.push(...readCall());
@@ -181,7 +238,10 @@ describe("TranscriptContent", () => {
 
       it("keeps blocks expanded when agent_end rebuilds the transcript", () => {
         const history = readCall();
-        const content = makeContent(fakeSource({ getMessages: () => history }), true);
+        const content = makeContent(
+          fakeSource({ getMessages: () => history }),
+          true,
+        );
         allRows(content);
 
         content.apply({ type: "agent_end" } as AgentSessionEvent);
@@ -190,8 +250,15 @@ describe("TranscriptContent", () => {
       });
 
       it("keeps blocks expanded when history is replaced by a shorter one", () => {
-        let history: SessionMessage[] = [userMessage("a"), userMessage("b"), userMessage("c")];
-        const content = makeContent(fakeSource({ getMessages: () => history }), true);
+        let history: SessionMessage[] = [
+          userMessage("a"),
+          userMessage("b"),
+          userMessage("c"),
+        ];
+        const content = makeContent(
+          fakeSource({ getMessages: () => history }),
+          true,
+        );
         allRows(content);
 
         history = readCall();
@@ -216,7 +283,10 @@ describe("TranscriptContent", () => {
 
       it("mounts a block that settles after a toggle in the toggled state", () => {
         const history: SessionMessage[] = [userMessage("read the file")];
-        const content = makeContent(fakeSource({ getMessages: () => history }), false);
+        const content = makeContent(
+          fakeSource({ getMessages: () => history }),
+          false,
+        );
         allRows(content);
         content.toggleExpanded();
 
@@ -231,7 +301,10 @@ describe("TranscriptContent", () => {
       afterEach(() => vi.restoreAllMocks());
 
       /** A left click on transcript row `y`, as the pane forwards it. */
-      const click = (y: number, overrides: Partial<TuiMouseEvent> = {}): TuiMouseEvent => ({
+      const click = (
+        y: number,
+        overrides: Partial<TuiMouseEvent> = {},
+      ): TuiMouseEvent => ({
         type: "click",
         button: "left",
         x: 3,
@@ -245,32 +318,49 @@ describe("TranscriptContent", () => {
         ctrl: false,
         ...overrides,
       });
-      const rowContaining = (content: TranscriptContent, text: string): number =>
-        allRows(content).findIndex((row) => row.includes(text));
+      const rowContaining = (
+        content: TranscriptContent,
+        text: string,
+      ): number => allRows(content).findIndex((row) => row.includes(text));
 
       it("toggles the collapsed tool call a click lands on", () => {
-        const content = contentFrom([userMessage("first"), ...readCall()], false);
+        const content = contentFrom(
+          [userMessage("first"), ...readCall()],
+          false,
+        );
 
-        const result = content.handleMouse(click(rowContaining(content, "/x.ts")));
+        const result = content.handleMouse(
+          click(rowContaining(content, "/x.ts")),
+        );
 
         expect(result).toEqual({ handled: true });
         expect(rendered(content)).toContain("file body");
       });
 
       it("leaves a click on a block with no click handling to the host", () => {
-        const content = contentFrom([userMessage("first"), ...readCall()], false);
+        const content = contentFrom(
+          [userMessage("first"), ...readCall()],
+          false,
+        );
 
-        expect(content.handleMouse(click(rowContaining(content, "first")))).toBeUndefined();
+        expect(
+          content.handleMouse(click(rowContaining(content, "first"))),
+        ).toBeUndefined();
       });
 
       it("leaves a click below the settled history to the host", () => {
         const source = fakeSource({
           getMessages: readCall,
-          streaming: () => ({ activeTools: new Map([["k", "read"]]), responseText: "" }),
+          streaming: () => ({
+            activeTools: new Map([["k", "read"]]),
+            responseText: "",
+          }),
         });
         const content = makeContent(source, false);
 
-        expect(content.handleMouse(click(rowContaining(content, "◍")))).toBeUndefined();
+        expect(
+          content.handleMouse(click(rowContaining(content, "◍"))),
+        ).toBeUndefined();
       });
 
       it("re-renders only the clicked block", () => {
@@ -302,9 +392,13 @@ describe("TranscriptContent", () => {
 
     it("costs exactly one extra row when a user message follows other content", () => {
       const alone = allRows(contentFrom([userMessage("a question")])).length;
-      const assistantOnly = allRows(contentFrom([assistantText("an answer")])).length;
+      const assistantOnly = allRows(
+        contentFrom([assistantText("an answer")]),
+      ).length;
 
-      const together = allRows(contentFrom([assistantText("an answer"), userMessage("a question")])).length;
+      const together = allRows(
+        contentFrom([assistantText("an answer"), userMessage("a question")]),
+      ).length;
 
       expect(together).toBe(assistantOnly + alone + 1);
     });
@@ -328,7 +422,10 @@ describe("TranscriptContent", () => {
   describe("live tail", () => {
     it("appends the streaming-activity row while the agent is running", () => {
       const source = fakeSource({
-        streaming: () => ({ activeTools: new Map([["k", "read"]]), responseText: "" }),
+        streaming: () => ({
+          activeTools: new Map([["k", "read"]]),
+          responseText: "",
+        }),
       });
 
       expect(rendered(makeContent(source))).toContain("◍");
@@ -341,11 +438,15 @@ describe("TranscriptContent", () => {
 
   describe("source changes", () => {
     it("picks up new messages on apply", () => {
-      let messages = [{ role: "user", content: "first" }] as unknown as SessionMessage[];
+      let messages = [
+        { role: "user", content: "first" },
+      ] as unknown as SessionMessage[];
       const content = makeContent(fakeSource({ getMessages: () => messages }));
       expect(rendered(content)).toContain("first");
 
-      messages = [{ role: "user", content: "second" }] as unknown as SessionMessage[];
+      messages = [
+        { role: "user", content: "second" },
+      ] as unknown as SessionMessage[];
       content.apply();
 
       expect(rendered(content)).toContain("second");
@@ -432,16 +533,19 @@ describe("TranscriptContent", () => {
     it("keeps the activity row below the in-flight message", () => {
       const source = fakeSource({
         getMessages: () => manyMessages(2),
-        streaming: () => ({ activeTools: new Map(), responseText: "partial answer" }),
+        streaming: () => ({
+          activeTools: new Map(),
+          responseText: "partial answer",
+        }),
       });
       const content = makeContent(source);
       content.apply(partialAssistant("partial answer"));
 
       const rows = allRows(content);
 
-      expect(rows.findIndex((row) => row.includes("partial answer"))).toBeLessThan(
-        rows.findIndex((row) => row.includes("◍")),
-      );
+      expect(
+        rows.findIndex((row) => row.includes("partial answer")),
+      ).toBeLessThan(rows.findIndex((row) => row.includes("◍")));
     });
   });
 
@@ -474,13 +578,18 @@ describe("TranscriptContent", () => {
       const content = contentFrom(manyMessages(3));
       const total = content.lineCount(WIDTH);
 
-      expect(content.slice(WIDTH, total - 1, 10)).toEqual(allRows(content).slice(total - 1));
+      expect(content.slice(WIDTH, total - 1, 10)).toEqual(
+        allRows(content).slice(total - 1),
+      );
     });
 
     it("includes the live activity row in the last window", () => {
       const source = fakeSource({
         getMessages: () => manyMessages(3),
-        streaming: () => ({ activeTools: new Map([["k", "read"]]), responseText: "" }),
+        streaming: () => ({
+          activeTools: new Map([["k", "read"]]),
+          responseText: "",
+        }),
       });
       const content = makeContent(source);
       const total = content.lineCount(WIDTH);
@@ -527,7 +636,10 @@ describe("TranscriptContent", () => {
     });
 
     it("re-renders only the affected block when a tool result lands", () => {
-      const history: SessionMessage[] = [...manyMessages(20), toolCallMessage("tc-1")];
+      const history: SessionMessage[] = [
+        ...manyMessages(20),
+        toolCallMessage("tc-1"),
+      ];
       // Expanded: a collapsed `read` hides the body this test watches land.
       const content = makeContent(growingSource(history), true);
       content.apply(settled());
@@ -547,9 +659,16 @@ describe("TranscriptContent", () => {
       const history: SessionMessage[] = [];
       const content = makeContent(growingSource(history));
 
-      history.push({ role: "custom", customType: "note", content: "invisible" } as unknown as SessionMessage);
+      history.push({
+        role: "custom",
+        customType: "note",
+        content: "invisible",
+      } as unknown as SessionMessage);
       content.apply(settled());
-      history.push({ role: "user", content: "after the custom message" } as unknown as SessionMessage);
+      history.push({
+        role: "user",
+        content: "after the custom message",
+      } as unknown as SessionMessage);
       content.apply(settled());
 
       expect(rendered(content)).toContain("after the custom message");
@@ -563,7 +682,12 @@ describe("TranscriptContent", () => {
 
       // Compaction and branching swap the array for a new one rather than
       // appending, so the consumed prefix no longer mirrors the source.
-      history = [{ role: "user", content: "post-compaction history" } as unknown as SessionMessage];
+      history = [
+        {
+          role: "user",
+          content: "post-compaction history",
+        } as unknown as SessionMessage,
+      ];
       content.apply(settled());
 
       const out = rendered(content);
@@ -576,7 +700,8 @@ describe("TranscriptContent", () => {
       const content = makeContent(growingSource(history));
       allRows(content);
 
-      (history[1] as unknown as { content: string }).content = "mutated in place";
+      (history[1] as unknown as { content: string }).content =
+        "mutated in place";
       content.apply({ type: "agent_end" } as AgentSessionEvent);
 
       expect(rendered(content)).toContain("mutated in place");
@@ -587,7 +712,8 @@ describe("TranscriptContent", () => {
       const content = makeContent(growingSource(history));
       allRows(content);
 
-      (history[1] as unknown as { content: string }).content = "replaced by compaction";
+      (history[1] as unknown as { content: string }).content =
+        "replaced by compaction";
       content.apply({ type: "compaction_end" } as AgentSessionEvent);
 
       expect(rendered(content)).toContain("replaced by compaction");
@@ -658,7 +784,12 @@ describe("TranscriptContent", () => {
 function partialAssistant(text: string): AgentSessionEvent {
   return {
     type: "message_update",
-    message: { role: "assistant", content: [{ type: "text", text }], stopReason: "stop", timestamp: 1 },
+    message: {
+      role: "assistant",
+      content: [{ type: "text", text }],
+      stopReason: "stop",
+      timestamp: 1,
+    },
   } as unknown as AgentSessionEvent;
 }
 
@@ -666,7 +797,12 @@ function partialAssistant(text: string): AgentSessionEvent {
 function thinkingAssistant(thinking: string): AgentSessionEvent {
   return {
     type: "message_start",
-    message: { role: "assistant", content: [{ type: "thinking", thinking }], stopReason: "stop", timestamp: 1 },
+    message: {
+      role: "assistant",
+      content: [{ type: "thinking", thinking }],
+      stopReason: "stop",
+      timestamp: 1,
+    },
   } as unknown as AgentSessionEvent;
 }
 
@@ -695,7 +831,9 @@ function assistantText(text: string): SessionMessage {
 function toolCallMessage(id: string): SessionMessage {
   return {
     role: "assistant",
-    content: [{ type: "toolCall", id, name: "read", arguments: { path: "/x.ts" } }],
+    content: [
+      { type: "toolCall", id, name: "read", arguments: { path: "/x.ts" } },
+    ],
     stopReason: "toolUse",
     timestamp: 1,
   } as unknown as SessionMessage;
@@ -719,12 +857,19 @@ function richTranscript(): SessionMessage[] {
     toolResultMessage("tc-1", "the file body"),
     {
       role: "assistant",
-      content: [{ type: "text", text: "Here is the **summary** you asked for." }],
+      content: [
+        { type: "text", text: "Here is the **summary** you asked for." },
+      ],
       stopReason: "stop",
       timestamp: 2,
     },
     { role: "custom", customType: "note", content: "skipped" },
-    { role: "bashExecution", command: "ls -la", output: "total 0", exitCode: 0 },
+    {
+      role: "bashExecution",
+      command: "ls -la",
+      output: "total 0",
+      exitCode: 0,
+    },
     { role: "user", content: "thanks" },
   ] as unknown as SessionMessage[];
 }
