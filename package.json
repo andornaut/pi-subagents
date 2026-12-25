@@ -1,6 +1,6 @@
 {
   "name": "@andornaut/pi-subagents",
-  "version": "27.1.0",
+  "version": "27.1.1",
   "description": "Pi extension that runs subagents in-process, with trusted project resources and bounded execution. Fork of @gotgenes/pi-subagents.",
   "license": "MIT",
   "author": "andornaut",
@@ -49,7 +49,8 @@
   "files": [
     "src",
     "dist",
-    "docs/*.md",
+    "docs/comparison-with-upstream.md",
+    "docs/configuration.md",
     "NOTICE.md"
   ],
   "engines": {

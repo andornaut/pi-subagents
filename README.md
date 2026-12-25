@@ -575,6 +575,15 @@ This extension is a minimal, composable core: it owns agent spawning, execution,
 | [Architecture](./docs/architecture/architecture.md)            | Design principles, domain decomposition, module dependency flow, Mermaid diagrams, and the improvement roadmap |
 | [Comparison with upstream](./docs/comparison-with-upstream.md) | Feature-by-feature comparison against the current upstream release                                             |
 
+### Releasing
+
+Set the new version in `package.json`, commit it to `main` and wait for its checks. Then push a tag named after the version, which publishes to npm through [trusted publishing](https://docs.npmjs.com/trusted-publishers):
+
+```bash
+git tag -a v1.2.3 -m v1.2.3
+git push origin v1.2.3
+```
+
 ## License
 
 [MIT](./LICENSE), by [tintinweb](https://github.com/tintinweb) and [Chris Lasher](https://github.com/gotgenes), whose packages this one is based on.
