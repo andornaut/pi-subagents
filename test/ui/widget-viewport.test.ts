@@ -106,8 +106,9 @@ function animateUnderRealRenderer(opts: { rows: number; transcriptLines: number;
 }
 
 describe("AgentWidget under Pi's regular-mode renderer", () => {
-	// 10 rows with 4 agents and 14 rows with 6 agents both full-cleared on every
-	// tick before the widget was bounded to the viewport.
+	// Oversized widgets could full-clear on every tick before the widget was
+	// bounded to the viewport. The historical dimensions are in
+	// [the measurement log](../../docs/measurements.md).
 	it.each([
 		{ rows: 7, agents: 1 },
 		{ rows: 10, agents: 4 },

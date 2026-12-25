@@ -112,7 +112,7 @@ export function formatUpdateNotification(record: Subagent, message: string): str
     `<summary>Subagent "${escapeXml(record.description)}" sent an update</summary>`,
     `<message>${escapeXml(message)}</message>`,
     "</subagent-update>",
-    `The agent is still running. Steer it with steer_subagent("${record.id}", "...") to redirect it, or let it continue.`,
+    `The subagent is still running. Steer it with steer_subagent("${record.id}", "...") to redirect it, or let it continue.`,
   ]);
 }
 

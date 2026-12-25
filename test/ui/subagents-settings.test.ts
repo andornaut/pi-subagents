@@ -179,12 +179,24 @@ describe("SubagentsSettingsHandler — default max turns", () => {
     expect(ui.notify).toHaveBeenCalledWith("Default max turns set to unlimited", "info");
   });
 
-  it("delegates a positive value to applyDefaultMaxTurns", async () => {
+  it("delegates the nonzero minimum of 2 to applyDefaultMaxTurns", async () => {
     const { handler, settings } = makeHandler();
     const ui = makeMenuUI(["Default max turns (current: 30)"]);
-    ui.input = vi.fn().mockResolvedValue("20");
+    ui.input = vi.fn().mockResolvedValue("2");
     await handler.handle({ ui });
-    expect(settings.applyDefaultMaxTurns).toHaveBeenCalledWith(20);
+    expect(settings.applyDefaultMaxTurns).toHaveBeenCalledWith(2);
+  });
+
+  it("rejects 1 with a warning and does not apply", async () => {
+    const { handler, settings } = makeHandler();
+    const ui = makeMenuUI(["Default max turns (current: 30)"]);
+    ui.input = vi.fn().mockResolvedValue("1");
+    await handler.handle({ ui });
+    expect(settings.applyDefaultMaxTurns).not.toHaveBeenCalled();
+    expect(ui.notify).toHaveBeenCalledWith(
+      "Must be 0 (unlimited) or an integer of at least 2.",
+      "warning",
+    );
   });
 
   it("rejects a negative value with a warning and does not apply", async () => {
@@ -194,7 +206,7 @@ describe("SubagentsSettingsHandler — default max turns", () => {
     await handler.handle({ ui });
     expect(settings.applyDefaultMaxTurns).not.toHaveBeenCalled();
     expect(ui.notify).toHaveBeenCalledWith(
-      "Must be 0 (unlimited) or a positive integer.",
+      "Must be 0 (unlimited) or an integer of at least 2.",
       "warning",
     );
   });

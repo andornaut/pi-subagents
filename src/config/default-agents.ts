@@ -13,8 +13,8 @@ export const DEFAULT_AGENTS: Map<string, AgentConfig> = new Map([
     "general-purpose",
     {
       name: "general-purpose",
-      displayName: "Agent",
-      description: "General-purpose agent for complex, multi-step tasks",
+      displayName: "Subagent",
+      description: "General-purpose subagent for complex, multi-step tasks",
       toolGuideline: "- Use general-purpose for complex tasks that need file editing.",
       // toolNames omitted — means "all available tools" (resolved at lookup time)
       // inheritContext / runInBackground omitted — strategy fields, callers decide per-call.
@@ -30,7 +30,7 @@ export const DEFAULT_AGENTS: Map<string, AgentConfig> = new Map([
     {
       name: "Explore",
       displayName: "Explore",
-      description: "Fast codebase exploration agent (read-only)",
+      description: "Fast codebase exploration subagent (read-only)",
       toolGuideline: "- Use Explore for codebase searches and code understanding.",
       toolNames: READ_ONLY_TOOLS,
       model: "anthropic/claude-haiku-4-5-20251001",

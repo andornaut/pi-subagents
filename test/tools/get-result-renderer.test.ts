@@ -117,17 +117,17 @@ describe("renderGetResultLines", () => {
 		});
 
 		it("never shows the report body, however long", () => {
-			const report = `Agent: agent-1\n\n${longReport(200)}`;
+			const report = `Subagent: agent-1\n\n${longReport(200)}`;
 			const lines = renderGetResultLines(makeDetails(), report, false, theme);
 
 			expect(lines.join("\n")).not.toContain("report line");
 		});
 
 		it("never shows the conversation when verbose was requested", () => {
-			const report = `Agent: agent-1\n\n--- Agent Conversation ---\nuser: hello`;
+			const report = `Subagent: agent-1\n\n--- Subagent Conversation ---\nuser: hello`;
 			const lines = renderGetResultLines(makeDetails({ verbose: true }), report, false, theme);
 
-			expect(lines.join("\n")).not.toContain("Agent Conversation");
+			expect(lines.join("\n")).not.toContain("Subagent Conversation");
 			expect(lines.join("\n")).not.toContain("user: hello");
 		});
 	});
@@ -150,10 +150,10 @@ describe("renderGetResultLines", () => {
 
     it("keeps final questions and updates visible when a verbose conversation overflows", () => {
       const report = [
-        "Agent: agent-1",
+        "Subagent: agent-1",
         ...Array.from({ length: 100 }, (_, index) => `conversation line ${index}`),
         "Full transcript available at: /sessions/a.jsonl",
-        "Agent asked: Which config should I use?",
+        "Subagent asked: Which config should I use?",
         "Update: ready for your answer.",
       ].join("\n");
       const lines = renderGetResultLines(

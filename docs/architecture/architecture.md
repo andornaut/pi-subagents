@@ -10,6 +10,7 @@ This document describes the architecture of the pi-subagents fork: a focused, co
 3. **Typed API boundary** — this package exports a `SubagentsService` interface and `Symbol.for()` accessors (`publishSubagentsService` / `getSubagentsService`).
    Consumers declare this package as an optional peer dependency and use dynamic import for compile-time types.
    The runtime bridge is `Symbol.for("@andornaut/pi-subagents:service")` on `globalThis` — no separate API package.
+   Publication occurs at `session_start` and stores `{ service, owner }`; only the same top-level owner can replace or remove it.
 4. **No time-based scheduling** — cron-style timed dispatch (upstream's `schedule.ts` subsystem) is removed from the core (#52).
    Timed dispatch is a separate concern that any extension can implement by calling `spawn()` on the published API.
    The max-concurrent admission gate is not scheduling in this sense — concurrency management stays in core.
@@ -62,7 +63,8 @@ The reimplement-don't-merge contribution pattern, applied across eight closed pu
 
 ## Domain model
 
-The extension is organized around six domains, each responsible for one aspect of managing agents.
+The extension is organized around six core domains, each responsible for one aspect of managing agents.
+`service/` adapts the public cross-extension contract and `handlers/` adapts Pi lifecycle events at the composition boundary.
 
 ```mermaid
 flowchart TB
@@ -251,13 +253,15 @@ classDiagram
     }
 
     class SubagentsService {
-        +spawn(type, prompt, options?)
+        +spawn(caller, type, prompt, options?)
         +getRecord(id): SubagentRecord
         +listAgents(): SubagentRecord[]
         +abort(id)
         +steer(id, message)
+        +resume(caller, id, prompt, options?)
         +waitForAll()
         +hasRunning(): boolean
+        +registerWorkspaceProvider(provider)
     }
 
     SubagentManager --> Subagent : creates/manages
@@ -345,23 +349,33 @@ sequenceDiagram
 
 The extension's source files are organized into domain directories — `config/`, `session/`, `lifecycle/`, `observation/`, `service/`, `tools/`, `ui/`, and `handlers/` — plus a handful of root-level entry-point and shared modules.
 
-Those directories are fallow boundary **zones** (`boundaries` in the repo-root `.fallowrc.json`), one zone per directory plus a `pi-subagents/core` zone for the root modules.
-Each zone's `allow` list is the set of zones it imported when the zones were encoded, so the baseline reports zero violations and a **new** cross-zone edge is a finding (`boundary-violation`, severity `warn`, reported by `fallow dead-code` and `fallow audit` without failing either) and a `fallow decision-surface` `coupling-boundary` question in review.
-Run `pnpm --silent fallow guard <file>` before adding a cross-directory import to see what the file's zone may import; when the new edge is intended, extend that zone's `allow` list in the same commit and say why in the commit body.
+These directories are dependency boundaries; this standalone fork has no current `fallow` configuration.
+`lifecycle/` is the execution core, `observation/` reacts to it, and `ui/` renders both.
+`lifecycle/` imports neither `observation/` nor `ui/`; `observation/` imports `lifecycle/` but not `ui/`.
+`ui/` imports `lifecycle/` and uses a type-only import for the observation message contracts in `observation/notification.ts`.
+A module belongs to the domain of the object it serves: the record observer is the run's own metric accumulator in `lifecycle/`, and message renderers are presentation in `ui/`.
+Root `caller-context.ts` and `limits.ts` are dependency-free shared modules.
+`caller-context.ts` owns service caller derivation, runtime guards, and owner comparison; `limits.ts` owns finite-integer turn validation and model-facing message bounds.
 
-The zones follow one order: `lifecycle/` is the core, `observation/` reacts to it, and `ui/` renders both.
-So `lifecycle/` imports neither `observation/` nor `ui/`, and `observation/` imports `lifecycle/` but not `ui/`.
-`ui/` imports `lifecycle/` freely and `observation/` for types only: the notification renderer reads the message contracts `observation/notification.ts` produces, which the `ui` zone admits through `allowTypeOnly`, so a value import across that edge is still reported.
-A module belongs to the zone of the object it serves, not the zone of what it touches: the record observer is the run's own metric accumulator and lives in `lifecycle/`, and the message renderers are presentation and live in `ui/`.
+Current module ownership and public re-exports are retained.
+The remaining statement-type-only coupling is accepted.
+The verified code-stage evidence is one 11-file statement-type component inside a combined 19-file component, with zero runtime import cycles in the static local graph.
+Examples are `src/types.ts` -> `src/config/invocation-config.ts` -> `src/types.ts` and `src/lifecycle/subagent.ts` -> `src/lifecycle/workspace.ts` -> `src/lifecycle/subagent.ts`.
+Any redesign requires a separate structure decision with a concrete ownership or behavior seam.
+
+During `session_start`, `index.ts` batches settings callbacks while it binds settings and trust to `ctx.cwd`, reloads the registry, re-registers the tool, derives the service owner, and installs runtime context.
+The limiter defers admission rechecks during that batch.
+Once the state handoff completes, the composition root rechecks the limiter before releasing batched notifications, so reentrant observers see consistent directory, registry, tool, service, and runtime state.
 
 ### Current layout
 
 ```text
 src/
-├── index.ts                        entry point, tool registration, event wiring
+├── index.ts                        entry point, tool registration, session-transition batching, owner-checked service publication, event wiring
 ├── runtime.ts                      SubagentRuntime factory (session-scoped state)
+├── caller-context.ts               ServiceCallerContext derivation, runtime identity guard, and owner comparison
 ├── types.ts                        shared type definitions
-├── limits.ts                       shared operator-configurable message bounds
+├── limits.ts                       shared finite-integer turn validation and model-facing message bounds
 ├── persisted-record.ts             subagents:record session-entry contract (writer's builder, reader's parser)
 ├── settings.ts                     SettingsManager (persistent operational settings)
 ├── debug.ts                        debug logging utility
@@ -389,7 +403,7 @@ src/
 │   ├── model-resolver.ts           fuzzy model name resolution
 │   ├── package-exclusions.ts       child settings view that disables excluded packages' extensions
 │   ├── provider-inheritance.ts     replays the parent's runtime-registered providers onto the child's own runtime, so the child inherits them without sharing the parent's mutable pool
-│   └── session-dir.ts              session directory derivation
+│   └── session-dir.ts              <parent-dir>/<parent-basename>/tasks/ derivation; composition root sets mode 0700, including temp fallback
 │
 ├── lifecycle/                      agent execution and state tracking
 │   ├── subagent-manager.ts         collection manager + observer wiring + session-retention sweep (consumption-aware; an unanswered question holds the safety cap); the resume choke point, refusing from the record's own predicate and reporting a discriminated outcome, so every front door declines the same resumes; a door that returns before the resumed run ends starts one synchronously, and each resume's caller decides whether its outcome is claimed; admits a background resume through the limiter like a background spawn, while a foreground one starts at once
@@ -482,7 +496,7 @@ flowchart TD
     core -- "Symbol.for on globalThis" --> future["any future extension"]
 ```
 
-Consumers call `getSubagentsService()?.spawn(...)` at runtime.
+Consumers call `getSubagentsService()` after `session_start`, derive `caller` with `deriveServiceCallerContext(ctx.sessionManager)`, and pass it to `spawn` or `resume`.
 They declare this package as an optional peer dependency and use dynamic import for compile-time types.
 
 ### What the core owns
@@ -564,12 +578,15 @@ Consumers declare this package as an optional peer dependency:
 At runtime, consumers use dynamic import for type-safe access to the accessor functions:
 
 ```typescript
-const { getSubagentsService } = await import("@andornaut/pi-subagents");
+const { deriveServiceCallerContext, getSubagentsService } = await import("@andornaut/pi-subagents");
+const caller = deriveServiceCallerContext(ctx.sessionManager);
 const svc = getSubagentsService();
 if (svc) {
-  svc.spawn("Explore", "Check for stale TODOs");
+  svc.spawn(caller, "Explore", "Check for stale TODOs");
 }
 ```
+
+Call from the same top-level session after `session_start`; `spawn` and `resume` take this caller as their first argument.
 
 Pi's extension loader creates a fresh `jiti` instance per extension with `moduleCache: false`, so module-scoped singletons don't survive across extensions.
 The accessor functions use `Symbol.for("@andornaut/pi-subagents:service")` on `globalThis`, which is process-global by spec, to bridge this gap.
@@ -581,26 +598,37 @@ See `src/service/service.ts` for the canonical definition.
 Key types:
 
 - `SubagentsService` — `spawn`, `getRecord`, `listAgents`, `abort`, `steer`, `resume`, `waitForAll`, `hasRunning`.
+- `ServiceCallerContext`: active session ID and optional parent lineage derived by `deriveServiceCallerContext`; required first argument to `spawn` and `resume`.
+- `registerWorkspaceProvider`: registers the single workspace provider and returns its disposer.
 - `ResumeOptions` — `claimOutcome`, `signal`; `ResumeResult` — the resumed snapshot or a `ResumeRefusalReason`.
 - `SubagentRecord` — serializable by-value agent snapshot; admission policy in [decision 0005](../decisions/0005-subagent-record-admission-policy.md).
 - `SpawnOptions` — `description`, `model`, `maxTurns`, `thinkingLevel`, `inheritContext`, `foreground`, `bypassQueue`.
+- `SpawnOptions.maxTurns`: finite integer; explicit `0` is unlimited for a trusted top-level service caller.
 - `SUBAGENT_EVENTS` — channel constants for `pi.events` subscriptions.
 
 ### Accessor pattern
 
+The publication value is `{ service, owner }`, not a bare service.
+The accessor signatures are:
+
 ```typescript
 const SERVICE_KEY = Symbol.for("@andornaut/pi-subagents:service");
 
-export function publishSubagentsService(service: SubagentsService): void {
-  (globalThis as Record<symbol, unknown>)[SERVICE_KEY] = service;
-}
-
-export function getSubagentsService(): SubagentsService | undefined {
-  return (globalThis as Record<symbol, unknown>)[SERVICE_KEY] as
-    | SubagentsService
-    | undefined;
-}
+declare function publishSubagentsService(
+  service: SubagentsService,
+  owner: ServiceCallerContext,
+): boolean;
+declare function unpublishSubagentsService(
+  service: SubagentsService,
+  owner: ServiceCallerContext | undefined,
+): void;
+declare function getSubagentsService(): SubagentsService | undefined;
 ```
+
+At `session_start`, the composition root derives the owner from `ctx.sessionManager` and publishes the candidate.
+Publication is top-level only: the same owner can replace its service, while a child or different owner cannot.
+Unpublication requires both the same service instance and owner, so a child or stale instance cannot remove the parent's publication.
+`spawn` and `resume` compare the caller with both the owner and active runtime, failing closed on missing, child, unknown, or mismatched identity.
 
 If Pi gains a native service registry ([earendil-works/pi#4207]), these accessors can be updated to delegate to `pi.registerService()` / `pi.getService()` internally while keeping the same consumer API.
 
@@ -787,9 +815,9 @@ The boundaries above were not deduced top-down; they were surfaced by friction.
 Each place the target got _harder_ to test marked a domain seam drawn through the middle of a class.
 That method — testability friction as a boundary probe, with its limits — is recorded in the `improvement-discovery` skill so it outlives this phase.
 
-## Current structural analysis
+## Phase 23 structural analysis (historical)
 
-### Health metrics
+### Health metrics at Phase 23 close
 
 | Metric                     | Value                                                                   |
 | -------------------------- | ----------------------------------------------------------------------- |
@@ -803,9 +831,11 @@ That method — testability friction as a boundary probe, with its limits — is
 | Test duplication           | retired (fallow 3.2.0 excludes test files; see Phase 20 Step 9 history) |
 | Fallow refactoring targets | 0                                                                       |
 
-Recompute `Total LOC` with `find src -name '*.ts' | wc -l` and `cat $(find src -name '*.ts') | wc -l` — it counts `src/` only, so `fallow health`'s package-wide total is the wrong source.
-Every other row is a `fallow health` field; the health score is the one `pnpm fallow health --score --hotspots --targets --workspace @andornaut/pi-subagents` reports, since `--score` alone omits the hotspot and target deductions and reads 88 (A).
-The values as of the last phase close are also committed as a machine-readable snapshot at `docs/fallow-snapshot.json`, written by `pnpm --silent fallow health --save-snapshot packages/pi-subagents/docs/fallow-snapshot.json --workspace @andornaut/pi-subagents`; `fallow health --trend` reads it for per-metric deltas.
+At Phase 23 close, `Total LOC` was recomputed with `find src -name '*.ts' | wc -l` and `cat $(find src -name '*.ts') | wc -l` to count `src/` only; the other rows came from `fallow health`.
+The reported score came from `pnpm fallow health --score --hotspots --targets --workspace @andornaut/pi-subagents`, while `--score` alone read 88 (A).
+The snapshot was written with `pnpm --silent fallow health --save-snapshot packages/pi-subagents/docs/fallow-snapshot.json --workspace @andornaut/pi-subagents` and read with `fallow health --trend`; it remains at `docs/fallow-snapshot.json`.
+These are historical upstream-monorepo commands.
+This standalone package has no current `fallow` dependency or `.fallowrc.json`; current verification is the `check:all` script in `package.json`.
 
 ### Dependency bag inventory
 
@@ -815,8 +845,8 @@ The 10+-field dependency bags flagged in prior phases (`ResolvedSpawnConfig`, `A
 
 Functions with cyclomatic complexity ≥ 21 (critical threshold):
 
-No functions remain above the critical threshold.
-4 functions sit at HIGH severity: 2 in `src/` (`settings.ts`'s `sanitize`, cyclomatic 19, and `persisted-record.ts`'s `asRunSummary`, cyclomatic 17) and 2 test helpers (`subagent-manager.test.ts`'s `createManager` and `subagent.test.ts`'s `createRunnableAgent`); 11 sit at moderate.
+No functions were above the critical threshold at Phase 23 close.
+4 functions sat at HIGH severity: 2 in `src/` (`settings.ts`'s `sanitize`, cyclomatic 19, and `persisted-record.ts`'s `asRunSummary`, cyclomatic 17) and 2 test helpers (`subagent-manager.test.ts`'s `createManager` and `subagent.test.ts`'s `createRunnableAgent`); 11 sit at moderate.
 
 ### Churn hotspots
 
@@ -831,12 +861,12 @@ Files with highest commit frequency × complexity:
 | 22.7  | `ui/agent-widget.ts`          | 43      | ─ stable       |
 | 21.2  | `tools/agent-tool.ts`         | 86      | ▼ cooling      |
 
-Values as of Phase 23 close (2026-10-28), `src/` files only.
-`lifecycle/subagent.ts` remains the top hotspot and is still heating, its commit count rising from 64 to 86 across Phase 23; `lifecycle/subagent-manager.ts` (18.0), just below the top six, is the other accelerating `src/` file.
+Values are from Phase 23 close (2026-10-28), `src/` files only.
+At that close, `lifecycle/subagent.ts` was the top hotspot and still heating, its commit count rising from 64 to 86 across Phase 23; `lifecycle/subagent-manager.ts` (18.0), just below the top six, was the other accelerating `src/` file.
 
 ### Production duplication
 
-`fallow dupes` reports no clone group, between production files or between production and test files.
+`fallow dupes` reported no clone group at Phase 23 close, between production files or between production and test files.
 
 ## Refactoring history
 
@@ -909,12 +939,10 @@ Of the tracks recorded under Phase 21's deferred-work dispositions, [#482], [#60
 The inherited architecture came from `@gotgenes/pi-subagents` in the [gotgenes/pi-packages] monorepo, itself a hard fork of [tintinweb/pi-subagents].
 This user-owned standalone fork lives in [andornaut/pi-subagents] and diverges materially from upstream's direction.
 
-The three upstream PRs (#71, #72, #73) remain open.
-If they land, upstream gains the peer-dep fix and the two RepOne patches.
+The three upstream PRs (#71, #72, #73) are shared-lineage history, not open-work tracking for this fork.
 This fork continues independently regardless.
 
 Upstream fixes and ideas are cherry-picked when they align with this fork's scope.
-The upstream test suite is run periodically as a regression canary for the session assembly core.
 
 [earendil-works/pi#4207]: https://github.com/earendil-works/pi/issues/4207
 [gotgenes/pi-packages]: https://github.com/gotgenes/pi-packages

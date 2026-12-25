@@ -35,9 +35,7 @@ const PARENT_CWD = "/parent";
  * The fallback identity `prompts.ts` hands a child when no parent contribution
  * is usable, copied verbatim.
  *
- * Named once here because several tests only claim *this prompt fell back*;
- * each used to spell a different fragment of the wording, so a change to the
- * constant meant improvising a new fragment at every site.
+ * Named once so tests that only claim the fallback share the same wording.
  */
 const GENERIC_BASE = `# Instructions
 Do what has been asked; nothing more, nothing less.`;
@@ -121,7 +119,7 @@ describe("buildAgentPrompt", () => {
     expect(prompt).toContain("Extra custom instructions here.");
   });
 
-  it("append mode with empty systemPrompt is a pure parent clone", () => {
+  it("append mode with empty systemPrompt keeps the parent prompt without agent wrappers", () => {
     const config = makeAgentConfig({ name: "clone", systemPrompt: "", promptMode: "append" });
     const parentPrompt = "You are a parent coding agent.";
     const prompt = buildAgentPrompt(config, "/workspace", env, {
@@ -139,7 +137,6 @@ describe("buildAgentPrompt", () => {
     const prompt = buildAgentPrompt(config, "/workspace", env);
     expect(prompt).toContain("You are a specialized agent.");
     expect(prompt).toContain("/workspace");
-    // The thin two-line standalone header is removed in favour of the parent/genericBase prefix.
     expect(prompt).not.toContain("You are a pi coding agent sub-agent");
   });
 
@@ -152,9 +149,8 @@ describe("buildAgentPrompt", () => {
       { systemPrompt: "PARENT parent prompt content", cwd: PARENT_CWD },
     );
     expect(prompt).toContain("You are a standalone agent.");
-    // Parent is now included as the cacheable base prefix.
     expect(prompt).toContain("PARENT parent prompt content");
-    // Replace mode still omits the bridge and agent_instructions wrapper.
+    // Replace mode omits the bridge and agent_instructions wrapper.
     expect(prompt).not.toContain("<sub_agent_context>");
     expect(prompt).not.toContain("<agent_instructions>");
   });
@@ -162,7 +158,6 @@ describe("buildAgentPrompt", () => {
   it("replace mode falls back to genericBase when no parent supplied", () => {
     const config = makeAgentConfig({ name: "standalone", systemPrompt: "Custom standalone instructions.", promptMode: "replace" });
     const prompt = buildAgentPrompt(config, "/workspace", env);
-    // Should use genericBase as the prefix (same fallback as append mode).
     expect(prompt).toContain(GENERIC_BASE);
     expect(prompt).not.toContain("You are a pi coding agent sub-agent");
     expect(prompt).toContain("Custom standalone instructions.");
@@ -186,10 +181,8 @@ describe("buildAgentPrompt", () => {
     expect(idxCustom).toBeGreaterThan(idxEnv);
   });
 
-  // Removed in #890: the bridge asserted these unconditionally, so a child
-  // without `edit` was still told to use it. Pi's own tools contribute the
-  // equivalent `promptGuidelines`, rendered per session for the tools the
-  // child actually has.
+  // Pi contributes tool guidelines for the tools the child actually has; the
+  // append-mode prompt adds no separate reminders.
   it("append mode contributes no tool reminders of its own", () => {
     const config = getDefaultConfig("general-purpose");
     const prompt = buildAgentPrompt(config, "/workspace", env, {
@@ -201,14 +194,11 @@ describe("buildAgentPrompt", () => {
     expect(prompt).not.toContain("Use the grep tool instead of");
   });
 
-  // Patch 3 (RepOne #443): inject <active_agent name="..."/> tag so downstream
-  // extensions (e.g. @gotgenes/pi-permission-system) can resolve per-agent
-  // policy by parsing the child's system prompt.
+  // Downstream extensions can resolve per-agent policy by parsing the
+  // child's system prompt.
   describe("active_agent tag injection", () => {
     it("includes <active_agent name=...> tag in replace mode after identity prefix", () => {
       const config = makeAgentConfig({ name: "Explore", systemPrompt: "You are an explorer.", promptMode: "replace" });
-      // Replace mode now places identity (parent/genericBase) first for KV
-      // cache reuse; the tag follows after the cacheable prefix.
       const prompt = buildAgentPrompt(
         config,
         "/workspace",
@@ -233,7 +223,7 @@ describe("buildAgentPrompt", () => {
       const identityIdx = prompt.indexOf("Parent prompt content.");
       expect(tagIdx).toBeGreaterThan(-1);
       expect(identityIdx).toBeGreaterThan(-1);
-      // The inherited identity comes before the agent-specific active_agent tag
+      // The adopted identity comes before the agent-specific active_agent tag.
       expect(identityIdx).toBeLessThan(tagIdx);
     });
 
@@ -248,8 +238,6 @@ describe("buildAgentPrompt", () => {
       const replacePrompt = buildAgentPrompt(replaceConfig, "/workspace", env);
       const tagIdx = replacePrompt.indexOf('<active_agent name="agent-a"/>');
       const envIdx = replacePrompt.indexOf("# Environment");
-      // Replace mode: tag follows the identity prefix (not at position 0)
-      // but still precedes the env block.
       expect(tagIdx).toBeGreaterThan(0);
       expect(envIdx).toBeGreaterThan(tagIdx);
 
@@ -262,16 +250,14 @@ describe("buildAgentPrompt", () => {
       );
       const tagIdxB = appendPrompt.indexOf('<active_agent name="agent-b"/>');
       const envIdxB = appendPrompt.indexOf("# Environment");
-      // Append mode: tag follows parent content (not at index 0) but still precedes env block
       expect(tagIdxB).toBeGreaterThan(0);
       expect(envIdxB).toBeGreaterThan(tagIdxB);
     });
   });
 
-  // Issue #640: Pi's buildSystemPrompt ends every prompt with the session's
-  // working directory, so embedding the parent's prompt verbatim gave a
-  // workspace-isolated child a stale claim that outranked its own env block.
-  // Pi renders the child's own after the assembled prompt.
+  // Session-resolved layers are excluded from the inherited identity so a
+  // workspace-isolated child does not inherit its parent's working directory.
+  // Pi renders the child's own layers after the assembled prompt.
   describe("inherited session-resolved tail", () => {
     /** The identity layers Pi writes ahead of anything it resolves per session. */
     const IDENTITY = "You are a parent coding agent.\nCurrent date: 2026-07-25";
@@ -544,10 +530,9 @@ describe("buildAgentPrompt", () => {
       });
     });
 
-    // Issue #918: `<project_context>` names each context file by absolute path,
-    // so a child a WorkspaceProvider relocated inherits a machine-structured
-    // claim about a directory that is not its own — the #640 defect in the one
-    // per-session layer that sits inside the shared prefix.
+    // `<project_context>` names files by absolute path, so a relocated child
+    // must resolve project context against its own directory instead of
+    // inheriting the parent's block.
     describe("project-context anchor", () => {
       it("cuts the inherited block for a relocated child in append mode", () => {
         const prompt = buildAgentPrompt(appendConfig(), "/workspace", env, {
@@ -875,8 +860,8 @@ describe("buildAgentPrompt", () => {
       });
 
       it("keeps the parent's project context inside the shared prefix", () => {
-        // The block is the bulk of a real identity, so a child at the parent's
-        // directory must carry it byte for byte where the parent has it.
+        // A same-directory child keeps the parent's project context in the
+        // adopted identity and does not load another copy.
         const identity = parentPrompt({
           identity: IDENTITY_WITH_SECTIONS,
           contextFiles: [{ path: `${PARENT_CWD}/AGENTS.md`, content: "Repo rules." }],
@@ -968,12 +953,10 @@ describe("buildAgentPrompt", () => {
     });
   });
 
-  // Issue #883: a provider that re-homes the prompt into another harness
-  // carries Pi's base preamble into that harness's API, where Anthropic's
-  // subscription gate scores it. Such a child adopts the parent's
-  // operator-authored parts instead (ADR 0009).
+  // Portable inheritance adopts operator-authored parts instead of Pi's base
+  // preamble when a provider re-homes the prompt into another harness (ADR 0009).
   describe("portable inheritance", () => {
-    /** Pi's base preamble, including the documentation-routing line #883 bisected to. */
+    /** Pi's base preamble used to verify that portable inheritance excludes it. */
     const PI_BASE = [
       "You are an expert coding assistant operating inside pi, a coding agent harness.",
       "",
@@ -983,9 +966,8 @@ describe("buildAgentPrompt", () => {
 
     /**
      * What the parent's operator-authored layers render to: its custom prompt
-     * and its appended prompt. Project context is not among them — it names
-     * files by absolute path, so each child resolves it against its own
-     * directory (#918).
+     * and its appended prompt. Project context is not among them because it names
+     * files by absolute path, so each child resolves it against its own directory.
      */
     const PORTABLE = ["You are a specialist.", "", "Extra instructions."].join("\n");
 
@@ -1092,8 +1074,8 @@ describe("buildAgentPrompt", () => {
       });
 
       it("still resolves the child's own project instructions", () => {
-        // The fallback is about never re-embedding the harness base; project
-        // context is not part of it, and the child's own is always safe.
+        // The fallback excludes the harness base, not the child's own project
+        // context, which is resolved for the child's directory.
         const prompt = buildAgentPrompt(
           agentConfig("append"),
           "/workspace",
@@ -1110,9 +1092,8 @@ describe("buildAgentPrompt", () => {
         expect(prompt).not.toContain("pi packages (docs/packages.md)");
       });
 
-      // #904: the fallback is the identity of every agent type, so it cannot
-      // know which tools the child holds. Explore holds neither `edit` nor
-      // `write`, and says so itself twelve lines further down the prompt.
+      // The fallback is shared by every agent type, so it cannot assert which
+      // tools the child holds. Explore's own prompt states its restrictions.
       it("asserts no capability the child may not hold", () => {
         const prompt = buildAgentPrompt(
           getDefaultConfig("Explore"),

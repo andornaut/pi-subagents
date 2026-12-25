@@ -38,7 +38,7 @@ describe("renderBackgroundLaunch", () => {
 
   it("renders a resumed launch with its output file", () => {
     const result = renderBackgroundLaunch({
-      headline: "Agent resumed in background.",
+      headline: "Subagent resumed in background.",
       id: "agent-7",
       displayName: "Explore",
       description: "answer",
@@ -47,14 +47,14 @@ describe("renderBackgroundLaunch", () => {
     });
 
     expect(textOf(result)).toBe(
-      "Agent resumed in background.\n" +
-        "Agent ID: agent-7\n" +
+      "Subagent resumed in background.\n" +
+        "Subagent ID: agent-7\n" +
         "Type: Explore\n" +
         "Description: answer\n" +
         "Output file: /sessions/agent-7.jsonl\n" +
-        "\nYou will be notified when this agent completes.\n" +
+        "\nYou will be notified when this subagent completes.\n" +
         "Use get_subagent_result to retrieve results, or steer_subagent to send it messages.\n" +
-        "Do not duplicate this agent's work.",
+        "Do not duplicate this subagent's work.",
     );
     expect(result.details).toEqual({
       ...detailBase,
@@ -68,7 +68,7 @@ describe("renderBackgroundLaunch", () => {
 
   it("omits the notes, output file, and queue position it was not given", () => {
     const result = renderBackgroundLaunch({
-      headline: "Agent resumed in background.",
+      headline: "Subagent resumed in background.",
       id: "agent-7",
       displayName: "Explore",
       description: "answer",
@@ -76,13 +76,13 @@ describe("renderBackgroundLaunch", () => {
     });
 
     expect(textOf(result)).toBe(
-      "Agent resumed in background.\n" +
-        "Agent ID: agent-7\n" +
+      "Subagent resumed in background.\n" +
+        "Subagent ID: agent-7\n" +
         "Type: Explore\n" +
         "Description: answer\n" +
-        "\nYou will be notified when this agent completes.\n" +
+        "\nYou will be notified when this subagent completes.\n" +
         "Use get_subagent_result to retrieve results, or steer_subagent to send it messages.\n" +
-        "Do not duplicate this agent's work.",
+        "Do not duplicate this subagent's work.",
     );
   });
 });
@@ -169,14 +169,14 @@ describe("spawnBackground", () => {
       makeParams({ config: makeConfig({ fellBack: true, rawType: "unknown-type" }) }),
     );
     expect(textOf(result)).toMatch(
-      /^Note: Unknown agent type "unknown-type" — using general-purpose\.\n\nAgent (started|queued) in background\./,
+      /^Note: Unknown subagent type "unknown-type"; using general-purpose\.\n\nSubagent (started|queued) in background\./,
     );
   });
 
   it("leads the result with the launch message when there are no notes", () => {
     const { manager } = createToolDeps();
     const result = spawnBackground(manager, makeParams());
-    expect(textOf(result)).toMatch(/^Agent (started|queued) in background\./);
+    expect(textOf(result)).toMatch(/^Subagent (started|queued) in background\./);
   });
 
   describe("launch message", () => {
@@ -190,14 +190,14 @@ describe("spawnBackground", () => {
       const result = spawnBackground(deps.manager, makeParams());
 
       expect(textOf(result)).toBe(
-        "Agent started in background.\n" +
-          "Agent ID: bg-3\n" +
+        "Subagent started in background.\n" +
+          "Subagent ID: bg-3\n" +
           "Type: General-purpose\n" +
           "Description: bg task\n" +
           "Output file: /sessions/bg.jsonl\n" +
-          "\nYou will be notified when this agent completes.\n" +
+          "\nYou will be notified when this subagent completes.\n" +
           "Use get_subagent_result to retrieve results, or steer_subagent to send it messages.\n" +
-          "Do not duplicate this agent's work.",
+          "Do not duplicate this subagent's work.",
       );
       expect(result.details).toEqual({
         displayName: "General-purpose",
@@ -225,14 +225,14 @@ describe("spawnBackground", () => {
       const result = spawnBackground(deps.manager, makeParams({ settings: { maxConcurrent: 4 } }));
 
       expect(textOf(result)).toBe(
-        "Agent queued in background.\n" +
-          "Agent ID: bg-2\n" +
+        "Subagent queued in background.\n" +
+          "Subagent ID: bg-2\n" +
           "Type: General-purpose\n" +
           "Description: bg task\n" +
           "Position: queued (max 4 concurrent)\n" +
-          "\nYou will be notified when this agent completes.\n" +
+          "\nYou will be notified when this subagent completes.\n" +
           "Use get_subagent_result to retrieve results, or steer_subagent to send it messages.\n" +
-          "Do not duplicate this agent's work.",
+          "Do not duplicate this subagent's work.",
       );
     });
   });

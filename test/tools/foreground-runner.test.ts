@@ -29,7 +29,7 @@ describe("runForeground", () => {
 	it("returns completion message with tool use count on success", async () => {
 		const { manager } = createToolDeps();
 		const result = await runForeground(manager, makeParams(), undefined, undefined);
-		expect(textOf(result)).toContain("Agent completed");
+		expect(textOf(result)).toContain("Subagent completed");
 		expect(textOf(result)).toContain("3 tool uses");
 		expect(textOf(result)).toContain("All done.");
 	});
@@ -49,7 +49,7 @@ describe("runForeground", () => {
 
 		const result = await runForeground(manager, makeParams(), undefined, undefined);
 
-		expect(textOf(result)).toContain("This agent is waiting on an answer:");
+		expect(textOf(result)).toContain("This subagent is waiting on an answer:");
 		expect(textOf(result)).toContain("Which config?");
 		expect(textOf(result)).toContain('resume: "agent-5"');
 	});
@@ -99,7 +99,7 @@ describe("runForeground", () => {
 
 		const result = await runForeground(manager, makeParams(), undefined, undefined);
 
-		expect(textOf(result)).toContain("Updates this agent sent while it worked:");
+		expect(textOf(result)).toContain("Updates this subagent sent while it worked:");
 		expect(textOf(result)).toContain("The bug is in the retry wrapper.");
 	});
 
@@ -130,13 +130,12 @@ describe("runForeground", () => {
 
 		const result = await runForeground(manager, makeParams(), undefined, undefined);
 
-		expect(textOf(result)).toContain("Agent failed: turn loop exploded");
+		expect(textOf(result)).toContain("Subagent failed: turn loop exploded");
 		expect(textOf(result)).toContain("Changes saved to branch `pi-agent-5`.");
 	});
 
-	// A failed run's body carries no result, so the transcript is the only route
-	// to what the child did before it died. The nudge and get_subagent_result
-	// both name it; this carrier did not (#889).
+	// A failed run's body carries no result, so the transcript is the route to
+	// what the child did. This carrier includes it alongside the error.
 	it("names the transcript of an agent that failed", async () => {
 		const { manager } = createToolDeps();
 		manager.spawnAndWait = vi.fn().mockResolvedValue(
@@ -150,7 +149,7 @@ describe("runForeground", () => {
 
 		const result = await runForeground(manager, makeParams(), undefined, undefined);
 
-		expect(textOf(result)).toContain("Agent failed: 429 rate limit exceeded");
+		expect(textOf(result)).toContain("Subagent failed: 429 rate limit exceeded");
 		expect(textOf(result)).toContain(
 			"Full transcript available at: /sessions/child.jsonl",
 		);
@@ -195,7 +194,7 @@ describe("runForeground", () => {
 			},
 		});
 		const result = await runForeground(deps.manager, makeParams(), undefined, undefined);
-		expect(textOf(result)).toContain("Agent failed");
+		expect(textOf(result)).toContain("Subagent failed");
 		expect(textOf(result)).toContain("Context window exceeded");
 	});
 
@@ -220,7 +219,7 @@ describe("runForeground", () => {
 			undefined,
 			undefined,
 		);
-		expect(textOf(result)).toContain('Unknown agent type "unknown-type"');
+		expect(textOf(result)).toContain('Unknown subagent type "unknown-type"');
 	});
 
 	it("calls onUpdate with streaming details while running", async () => {
@@ -364,7 +363,7 @@ describe("runForeground", () => {
 			expect(onUpdate).toHaveBeenNthCalledWith(1, {
 				content: [{ type: "text", text: "0 tool uses..." }],
 				details: {
-					displayName: "Agent",
+					displayName: "Subagent",
 					description: "fg task",
 					subagentType: "general-purpose",
 					toolUses: 0,
@@ -388,7 +387,7 @@ describe("runForeground", () => {
 			expect(onUpdate).toHaveBeenLastCalledWith({
 				content: [{ type: "text", text: "4 tool uses..." }],
 				details: {
-					displayName: "Agent",
+					displayName: "Subagent",
 					description: "fg task",
 					subagentType: "general-purpose",
 					toolUses: 4,
@@ -435,7 +434,7 @@ describe("runForeground", () => {
 		it("names the agent ID under the completion header", async () => {
 			const { manager } = createToolDeps();
 			const result = await runForeground(manager, makeParams(), undefined, undefined);
-			expect(textOf(result)).toContain("Agent ID: agent-1");
+			expect(textOf(result)).toContain("Subagent ID: agent-1");
 		});
 
 		it("names the agent ID when the agent failed", async () => {
@@ -448,7 +447,7 @@ describe("runForeground", () => {
 				},
 			});
 			const result = await runForeground(deps.manager, makeParams(), undefined, undefined);
-			expect(textOf(result)).toContain("Agent ID: agent-1");
+			expect(textOf(result)).toContain("Subagent ID: agent-1");
 		});
 
 		it("keeps the spawn notes ahead of the agent ID line", async () => {
@@ -462,8 +461,8 @@ describe("runForeground", () => {
 				undefined,
 			);
 			const text = textOf(result);
-			expect(text.startsWith('Note: Unknown agent type "unknown-type" — using general-purpose.')).toBe(true);
-			expect(text.indexOf("Agent ID: agent-1")).toBeGreaterThan(0);
+			expect(text.startsWith('Note: Unknown subagent type "unknown-type"; using general-purpose.')).toBe(true);
+			expect(text.indexOf("Subagent ID: agent-1")).toBeGreaterThan(0);
 		});
 	});
 });

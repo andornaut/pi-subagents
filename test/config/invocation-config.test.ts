@@ -65,10 +65,10 @@ describe("resolveAgentInvocationConfig", () => {
   });
 
   /**
-   * A `??`-based merge treats a caller's `0` or `false` as "nothing passed" and
-   * silently keeps the agent's value. `resolveField` tests presence with `!== undefined`
-   * for that reason, and these pin it — `max_turns: 0` means unlimited, so the two
-   * readings differ in effect, not just in provenance.
+   * An `||`-based merge treats a caller's `0` or `false` as "nothing passed"; `??`
+   * would preserve them. `resolveField` tests presence with `!== undefined`, and
+   * these pin that distinction: `max_turns: 0` means unlimited, so the readings
+   * differ in effect, not just in provenance.
    */
   describe("with a falsy value on either side", () => {
     it("lets the caller turn an agent's turn limit off", () => {

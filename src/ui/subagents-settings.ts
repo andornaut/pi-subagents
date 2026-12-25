@@ -48,7 +48,7 @@ export interface SubagentsSettingsUI {
 interface SettingDescriptorBase {
   /** Prefix used both to build the select option and to match the user's choice. */
   label: string;
-  /** Current value rendered in the select option (e.g. "unlimited" for an unset default). */
+  /** Current value rendered in the select option. */
   currentDisplay: (settings: SubagentsSettingsManager) => string | number;
 }
 
@@ -59,8 +59,10 @@ interface NumericSettingDescriptor extends SettingDescriptorBase {
   inputTitle: string;
   /** Value pre-filled into the input box. */
   inputDefault: (settings: SubagentsSettingsManager) => string;
-  /** Minimum accepted integer, inclusive. */
+  /** Minimum accepted nonzero integer, inclusive. */
   minimum: number;
+  /** Whether zero is accepted below the nonzero minimum. */
+  allowZero?: boolean;
   /** Optional maximum accepted integer, inclusive. */
   maximum?: number;
   /** Warning shown when the parsed value is outside the accepted range. */
@@ -83,7 +85,7 @@ const SETTINGS: readonly SettingDescriptor[] = [
     kind: "numeric",
     label: "Max concurrency",
     currentDisplay: (settings) => settings.maxConcurrent,
-    inputTitle: "Max concurrent background agents",
+    inputTitle: "Max concurrent background subagents",
     inputDefault: (settings) => String(settings.maxConcurrent),
     minimum: 1,
     validationMessage: "Must be a positive integer.",
@@ -97,8 +99,9 @@ const SETTINGS: readonly SettingDescriptor[] = [
       : settings.defaultMaxTurns ?? DEFAULT_MAX_TURNS,
     inputTitle: "Default max turns before wrap-up (0 = unlimited)",
     inputDefault: (settings) => String(settings.defaultMaxTurns ?? DEFAULT_MAX_TURNS),
-    minimum: 0,
-    validationMessage: "Must be 0 (unlimited) or a positive integer.",
+    minimum: 2,
+    allowZero: true,
+    validationMessage: "Must be 0 (unlimited) or an integer of at least 2.",
     apply: (settings, n) => settings.applyDefaultMaxTurns(n),
   },
   {
@@ -137,7 +140,7 @@ const SETTINGS: readonly SettingDescriptor[] = [
     kind: "numeric",
     label: "Consumed-session retention",
     currentDisplay: (settings) => `${settings.consumedSessionRetentionMinutes} min`,
-    inputTitle: "Minutes to retain a consumed agent's session",
+    inputTitle: "Minutes to retain a consumed subagent's session",
     inputDefault: (settings) => String(settings.consumedSessionRetentionMinutes),
     minimum: 1,
     validationMessage: "Must be a positive integer.",
@@ -147,7 +150,7 @@ const SETTINGS: readonly SettingDescriptor[] = [
     kind: "numeric",
     label: "Unconsumed-session retention",
     currentDisplay: (settings) => `${settings.unconsumedSessionRetentionMinutes} min`,
-    inputTitle: "Minutes to retain an unconsumed agent's session (safety cap)",
+    inputTitle: "Minutes to retain an unconsumed subagent's session (safety cap)",
     inputDefault: (settings) => String(settings.unconsumedSessionRetentionMinutes),
     minimum: 1,
     validationMessage: "Must be a positive integer.",
@@ -173,7 +176,7 @@ const SETTINGS: readonly SettingDescriptor[] = [
  * Handler for the `/subagents:settings` slash command.
  *
  * Call `handle({ ui })` from the Pi command registration to open the interactive
- * settings list. Lifted from `AgentsMenuHandler.showSettings`.
+ * settings list.
  */
 export class SubagentsSettingsHandler {
   constructor(private readonly settings: SubagentsSettingsManager) {}
@@ -210,7 +213,7 @@ export class SubagentsSettingsHandler {
     if (
       /^-?\d+$/.test(normalized) &&
       Number.isSafeInteger(n) &&
-      n >= descriptor.minimum &&
+      (n >= descriptor.minimum || (descriptor.allowZero === true && n === 0)) &&
       (descriptor.maximum === undefined || n <= descriptor.maximum)
     ) {
       const toast = descriptor.apply(this.settings, n);

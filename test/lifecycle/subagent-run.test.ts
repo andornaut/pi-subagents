@@ -18,12 +18,12 @@ function startedRun(callerSignal?: AbortSignal, onCallerAbort: () => void = vi.f
 }
 
 describe("SubagentRun", () => {
-	it("carries the kind it was born with", () => {
+	it("preserves the kind supplied at construction", () => {
 		expect(new SubagentRun("initial", false).kind).toBe("initial");
 		expect(new SubagentRun("resume", false).kind).toBe("resume");
 	});
 
-	it("carries the mode it was born with", () => {
+	it("preserves the background mode supplied at construction", () => {
 		expect(new SubagentRun("resume", true).inBackground).toBe(true);
 		expect(new SubagentRun("resume", false).inBackground).toBe(false);
 	});
@@ -66,7 +66,7 @@ describe("SubagentRun", () => {
 			expect(onCallerAbort).toHaveBeenCalledOnce();
 		});
 
-		it("is born aborted when the signal has already fired", () => {
+		it("starts aborted when the caller signal is already aborted", () => {
 			const run = startedRun(AbortSignal.abort());
 			expect(run.aborted).toBe(true);
 			expect(run.signal.aborted).toBe(true);
@@ -135,7 +135,7 @@ describe("SubagentRun", () => {
 		});
 	});
 
-	describe("birth", () => {
+	describe("construction and start", () => {
 		it("is queued, with no result, error, or completion", () => {
 			const run = new SubagentRun("initial", true);
 			expect([run.status, run.result, run.error, run.completedAt, run.stoppedWhileQueued])

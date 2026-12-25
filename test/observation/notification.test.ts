@@ -379,7 +379,7 @@ describe("NotificationManager", () => {
       ...withLatestRun(createTestSubagent({ id: "agent-3", pendingQuestion: "Which config?", sessionReady: true })),
     );
     const content = (args.sendMessage.mock.calls[0][0] as { content: string }).content;
-    expect(content).toContain("This agent is waiting on an answer:");
+    expect(content).toContain("This subagent is waiting on an answer:");
     expect(content).toContain("Which config?");
     expect(content).toContain('resume: "agent-3"');
   });
@@ -869,7 +869,7 @@ describe("NotificationManager", () => {
         // The affordance the block carries is true: the child is live, so the
         // parent can still steer it.
         expect(parent.deliveredToLlm).toHaveLength(1);
-        expect(parent.deliveredToLlm[0]).toContain("The agent is still running.");
+        expect(parent.deliveredToLlm[0]).toContain("The subagent is still running.");
         expect(record.runUpdates).toEqual([]);
       });
     });
@@ -923,7 +923,7 @@ describe("NotificationManager", () => {
 
         expect(parent.deliveredToLlm.map((c) => c.slice(0, 18))).toEqual(["<task-notification"]);
         expect(parent.deliveredToLlm[0]).toContain(
-          "Updates this agent sent while it worked:\n\n  Course change.",
+          "Updates this subagent sent while it worked:\n\n  Course change.",
         );
       });
     });

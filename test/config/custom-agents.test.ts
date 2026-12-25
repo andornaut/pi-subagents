@@ -1,9 +1,10 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BUILTIN_TOOL_NAMES } from "#src/config/agent-types";
 import { loadCustomAgents } from "#src/config/custom-agents";
+import { resolveTurnLimits } from "#src/lifecycle/turn-limits";
 
 describe("loadCustomAgents", () => {
   let tmpDir: string;
@@ -314,6 +315,35 @@ Negative turns.`);
 
     const result = loadCustomAgents(tmpDir, { project: true });
     expect(result.get("negturns")!.maxTurns).toBeUndefined();
+  });
+
+  it.each([
+    [".nan", "NaN"],
+    [".inf", "Infinity"],
+    ["-.inf", "-Infinity"],
+    ["2.5", "2.5"],
+  ])("drops invalid max_turns %s and emits a warning", (yamlValue, displayValue) => {
+    writeAgent("invalid-turns", `---
+max_turns: ${yamlValue}
+---
+
+Invalid turns.`);
+    const originalDebug = process.env.PI_SUBAGENTS_DEBUG;
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    process.env.PI_SUBAGENTS_DEBUG = "1";
+    try {
+      const agent = loadCustomAgents(tmpDir, { project: true }).get("invalid-turns");
+      expect(agent?.maxTurns).toBeUndefined();
+      expect(resolveTurnLimits({ defaultMaxTurns: 30 }, agent?.maxTurns).maxTurns).toBe(30);
+      expect(warn).toHaveBeenCalledWith(
+        "[pi-subagents:debug] agent invalid-turns frontmatter max_turns:",
+        `Invalid turn limit ${displayValue}. Expected a finite integer.`,
+      );
+    } finally {
+      warn.mockRestore();
+      if (originalDebug === undefined) delete process.env.PI_SUBAGENTS_DEBUG;
+      else process.env.PI_SUBAGENTS_DEBUG = originalDebug;
+    }
   });
 
   it("handles prompt_mode: append", () => {

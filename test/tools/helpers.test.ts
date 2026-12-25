@@ -36,7 +36,7 @@ describe("textResult", () => {
 
   it("includes details when provided", () => {
     const details: AgentDetails = {
-      displayName: "Agent",
+      displayName: "Subagent",
       description: "",
       subagentType: "general-purpose",
       toolUses: 0,
@@ -115,16 +115,16 @@ describe("getModelLabelFromConfig", () => {
 });
 
 describe("buildTypeListText", () => {
-  it("lists default agents with their descriptions", () => {
+  it("lists default subagents with their descriptions", () => {
     const registry = makeRegistry({
       defaults: ["general-purpose"],
-      resolve: () => ({ description: "General purpose agent", model: undefined }),
+      resolve: () => ({ description: "General purpose subagent", model: undefined }),
     });
     const result = buildTypeListText(registry, "/home/.pi");
-    expect(result).toContain("- general-purpose: General purpose agent");
+    expect(result).toContain("- general-purpose: General purpose subagent");
   });
 
-  it("includes model suffix for default agents that have a model set", () => {
+  it("includes model suffix for default subagents that have a model set", () => {
     const registry = makeRegistry({
       defaults: ["Explore"],
       resolve: () => ({ description: "Fast explorer", model: "anthropic/claude-haiku-4-5" }),
@@ -139,72 +139,72 @@ describe("buildTypeListText", () => {
     expect(result).toContain("/home/user/.pi");
   });
 
-  it("adds Custom agents section when user agents are present", () => {
+  it("adds a Custom subagents section when custom subagents are present", () => {
     const registry = makeRegistry({
       defaults: ["general-purpose"],
       users: ["my-agent"],
       resolve: (name) =>
         name === "general-purpose"
           ? { description: "General purpose", model: undefined }
-          : { description: "My custom agent", model: undefined },
+          : { description: "My custom subagent", model: undefined },
     });
     const result = buildTypeListText(registry, "/home/.pi");
-    expect(result).toContain("Custom agents:");
-    expect(result).toContain("- my-agent: My custom agent");
+    expect(result).toContain("Custom subagents:");
+    expect(result).toContain("- my-agent: My custom subagent");
   });
 
-  it("excludes disabled agents from the default agents list", () => {
+  it("excludes disabled subagents from the default subagents list", () => {
     const registry = makeRegistry({
       defaults: ["general-purpose", "Plan"],
       resolve: (name) =>
         name === "Plan"
-          ? { description: "Planning agent", model: undefined, enabled: false }
-          : { description: "General purpose agent", model: undefined },
+          ? { description: "Planning subagent", model: undefined, enabled: false }
+          : { description: "General purpose subagent", model: undefined },
     });
     const result = buildTypeListText(registry, "/home/.pi");
-    expect(result).toContain("- general-purpose: General purpose agent");
+    expect(result).toContain("- general-purpose: General purpose subagent");
     expect(result).not.toContain("Plan");
   });
 
-  it("excludes disabled agents from the custom agents list", () => {
+  it("excludes disabled subagents from the custom subagents list", () => {
     const registry = makeRegistry({
       defaults: ["general-purpose"],
       users: ["my-agent", "disabled-custom"],
       resolve: (name) =>
         name === "disabled-custom"
-          ? { description: "disabled custom agent", model: undefined, enabled: false }
-          : { description: "My custom agent", model: undefined },
+          ? { description: "disabled custom subagent", model: undefined, enabled: false }
+          : { description: "My custom subagent", model: undefined },
     });
     const result = buildTypeListText(registry, "/home/.pi");
-    expect(result).toContain("- my-agent: My custom agent");
+    expect(result).toContain("- my-agent: My custom subagent");
     expect(result).not.toContain("disabled-custom");
   });
 
-  it("omits Custom agents section when no user agents exist", () => {
+  it("omits the Custom subagents section when no custom subagents exist", () => {
     const registry = makeRegistry({
       defaults: ["general-purpose"],
       resolve: () => ({ description: "General purpose", model: undefined }),
     });
     const result = buildTypeListText(registry, "/home/.pi");
-    expect(result).not.toContain("Custom agents:");
+    expect(result).not.toContain("Custom subagents:");
   });
 
-  it("omits the Default agents header when no default agents exist", () => {
+  it("omits the Default subagents header when no default subagents exist", () => {
     const registry = makeRegistry({
       users: ["my-agent"],
-      resolve: () => ({ description: "My custom agent", model: undefined }),
+      resolve: () => ({ description: "My custom subagent", model: undefined }),
     });
     const result = buildTypeListText(registry, "/home/.pi");
-    expect(result).not.toContain("Default agents:");
+    expect(result).not.toContain("Default subagents:");
   });
 });
 
 describe("buildAgentGuidelines", () => {
-  it("returns the enabled default agents' guideline lines in registry order", () => {
+  it("returns the enabled default subagents' guideline lines in registry order", () => {
     const registry = makeRegistry({
       defaults: ["general-purpose", "Explore", "Plan"],
       resolve: (name) => ({
-        description: `${name} agent`,
+        description: `${name} subagent`,
         model: undefined,
         toolGuideline: `- Use ${name} for stuff.`,
       }),
@@ -216,11 +216,11 @@ describe("buildAgentGuidelines", () => {
     ]);
   });
 
-  it("omits a disabled default agent's guideline line", () => {
+  it("omits a disabled default subagent's guideline line", () => {
     const registry = makeRegistry({
       defaults: ["general-purpose", "Explore"],
       resolve: (name) => ({
-        description: `${name} agent`,
+        description: `${name} subagent`,
         model: undefined,
         enabled: name === "Explore" ? false : undefined,
         toolGuideline: `- Use ${name} for stuff.`,
@@ -229,11 +229,11 @@ describe("buildAgentGuidelines", () => {
     expect(buildAgentGuidelines(registry)).toEqual(["- Use general-purpose for stuff."]);
   });
 
-  it("omits default agents that declare no guideline", () => {
+  it("omits default subagents that declare no guideline", () => {
     const registry = makeRegistry({
       defaults: ["general-purpose", "custom-default"],
       resolve: (name) => ({
-        description: `${name} agent`,
+        description: `${name} subagent`,
         model: undefined,
         toolGuideline: name === "general-purpose" ? "- Use general-purpose for stuff." : undefined,
       }),
@@ -241,11 +241,11 @@ describe("buildAgentGuidelines", () => {
     expect(buildAgentGuidelines(registry)).toEqual(["- Use general-purpose for stuff."]);
   });
 
-  it("returns an empty array when all default agents are disabled", () => {
+  it("returns an empty array when all default subagents are disabled", () => {
     const registry = makeRegistry({
       defaults: ["general-purpose", "Explore"],
       resolve: (name) => ({
-        description: `${name} agent`,
+        description: `${name} subagent`,
         model: undefined,
         enabled: false,
         toolGuideline: `- Use ${name} for stuff.`,

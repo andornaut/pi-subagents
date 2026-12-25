@@ -13,7 +13,14 @@ export class ConcurrencyLimiter {
 	private active = 0;
 	private readonly pending: Array<{ start: () => void; settle: () => void }> = [];
 
-	constructor(private readonly getLimit: () => number) {}
+	/**
+	 * @param shouldDeferRecheck Holds admissions while related state is assembled.
+	 * The caller issues a final recheck after clearing the deferral.
+	 */
+	constructor(
+		private readonly getLimit: () => number,
+		private readonly shouldDeferRecheck: () => boolean = () => false,
+	) {}
 
 	/**
 	 * Schedule a task to run FIFO once a slot is free.
@@ -40,6 +47,7 @@ export class ConcurrencyLimiter {
 
 	/** Start pending tasks until the limit is reached. Call when the limit may have grown. */
 	recheck(): void {
+		if (this.shouldDeferRecheck()) return;
 		while (this.active < this.getLimit()) {
 			const next = this.pending.shift();
 			if (!next) break;

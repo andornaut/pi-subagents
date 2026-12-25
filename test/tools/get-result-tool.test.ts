@@ -213,7 +213,7 @@ describe("GetResultTool — a wait a resume superseded", () => {
 		// Duration and the agent id vary per run, so the stable lines are checked.
 		expect(text).toContain("Status: completed |");
 		expect(text).toContain("\n\nfirst result\n\n");
-		expect(text).toContain("This agent was resumed before this wait returned and is running again");
+		expect(text).toContain("This subagent was resumed before this wait returned and is running again");
 		finishResume();
 		await record.promise;
 	});
@@ -268,20 +268,20 @@ describe("GetResultTool", () => {
 	it("includes promptSnippet", () => {
 		const tool = new GetResultTool(makeManager(), testRegistry);
 		expect(tool.toToolDefinition().promptSnippet).toBe(
-			"Check status and retrieve results from a background agent.",
+			"Check status and retrieve results from a background subagent.",
 		);
 	});
 
 	it("returns not-found message for unknown agent ID", async () => {
 		const result = await execute(makeManager(), { agent_id: "unknown" });
-		expect(textOf(result)).toContain("Agent not found");
+		expect(textOf(result)).toContain("Subagent not found");
 	});
 
 	it("returns status and result for completed agent", async () => {
 		const records = new Map([["agent-1", createTestSubagent()]]);
 		const result = await execute(makeManager(records), { agent_id: "agent-1" });
 		const text = textOf(result);
-		expect(text).toContain("Agent: agent-1");
+		expect(text).toContain("Subagent: agent-1");
 		expect(text).toContain("completed");
 		expect(text).toContain("All done.");
 	});
@@ -294,7 +294,7 @@ describe("GetResultTool", () => {
 
 			expect(text).toContain("Status: queued");
 			expect(text).toContain(
-				"\n\nAgent is queued and has not started; it is waiting for a concurrency slot (maxConcurrent). " +
+				"\n\nSubagent is queued and has not started; it is waiting for a concurrency slot (maxConcurrent). " +
 					"Use wait: true or check back later.",
 			);
 			expect(text).not.toContain("No output.");
@@ -390,9 +390,8 @@ describe("GetResultTool", () => {
 		});
 
 		it("names no resume for a child that asked before its turn ended", async () => {
-			// The reported path: ask_parent records the question during the run, and a
-			// pull in the window before the turn ends used to name the resume call
-			// that would have started a second turn loop on the same session.
+			// A running child is not resumable yet, even after ask_parent records its
+			// question; the result names the question and tells the parent to wait.
 			const records = new Map([
 				[
 					"agent-1",
@@ -524,7 +523,7 @@ describe("GetResultTool", () => {
 		record.subagentSession = toSubagentSession(stub);
 		const records = new Map([["agent-1", record]]);
 		const result = await execute(makeManager(records), { agent_id: "agent-1", verbose: true });
-		expect(textOf(result)).toContain("--- Agent Conversation ---");
+		expect(textOf(result)).toContain("--- Subagent Conversation ---");
 		expect(textOf(result)).toContain("[User]: hello");
 	});
 
@@ -573,7 +572,7 @@ describe("GetResultTool", () => {
 		const records = new Map([["agent-1", record]]);
 		const result = await execute(makeManager(records), { agent_id: "agent-1", verbose: true });
 		expect(textOf(result)).toContain("Full transcript available at: /tasks/agent.jsonl");
-		expect(textOf(result)).not.toContain("--- Agent Conversation ---");
+		expect(textOf(result)).not.toContain("--- Subagent Conversation ---");
 	});
 });
 
@@ -612,7 +611,7 @@ describe("GetResultTool — progress", () => {
 });
 
 describe("GetResultTool — bounded wait", () => {
-	const EXPIRY_NOTE = "This wait ended after its 120s timeout. The agent was not stopped and is still running.";
+	const EXPIRY_NOTE = "This wait ended after its 120s timeout. The subagent was not stopped and is still running.";
 
 	beforeEach(() => {
 		vi.useFakeTimers();
@@ -672,8 +671,8 @@ describe("GetResultTool — bounded wait", () => {
 		const text = textOf(await resultPromise);
 
 		expect(text).toContain(
-			"This wait ended after its 120s timeout. The agent was not stopped and is still queued: " +
-				"it has not started, and starts when a running agent finishes and frees a concurrency slot.\n" +
+			"This wait ended after its 120s timeout. The subagent was not stopped and is still queued: " +
+				"it has not started, and starts when a running subagent finishes and frees a concurrency slot.\n" +
 				"Waiting again is how to collect its result",
 		);
 		expect(text).not.toContain(EXPIRY_NOTE);
@@ -748,8 +747,8 @@ describe("GetResultTool — bounded wait", () => {
 	it("tells the model that an expired wait does not stop the agent", () => {
 		const definition = new GetResultTool(makeManager(), testRegistry).toToolDefinition();
 
-		expect(definition.description).toContain("this does not stop or abort the agent");
-		expect(definition.parameters.properties.timeout.description).toContain("An expired wait does not stop the agent");
+		expect(definition.description).toContain("this does not stop or abort the subagent");
+		expect(definition.parameters.properties.timeout.description).toContain("An expired wait does not stop the subagent");
 	});
 });
 
@@ -815,7 +814,7 @@ describe("GetResultTool — TUI rendering", () => {
 		it("falls back to the plain message when there is no record to summarise", async () => {
 			const result = await execute(makeManager(), { agent_id: "ghost" });
 
-			expect(renderRows(result, false).join("\n")).toContain("Agent not found");
+			expect(renderRows(result, false).join("\n")).toContain("Subagent not found");
 		});
 	});
 

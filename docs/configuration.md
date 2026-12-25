@@ -157,6 +157,8 @@ All fields are optional — sensible defaults for everything.
 | `enabled`           | `true`               | Set to `false` to disable an agent (useful for hiding a default agent per-project)                                                                                                                                                            |
 | `locked`            | —                    | Fields a `subagent` tool caller may not override. `true` or a list of field names. See [Locking fields against callers](#locking-fields-against-callers)                                                                                      |
 
+Invalid `thinking` and `max_turns` values become unset rather than invalidating the whole agent file. Numeric turn limits must be finite integers. An unrecognized thinking level and a non-finite or fractional numeric `max_turns` log a `[pi-subagents:debug]` warning when `PI_SUBAGENTS_DEBUG=1`. For `max_turns`, negative and non-number values are also unset without that warning. Thinking then inherits unless an allowed call overrides it, and turn resolution uses an allowed call value or the operator default.
+
 The caller decides, and the agent file fills the gaps.
 A `subagent` tool parameter wins over the agent file's value for `model`, `thinking`, `max_turns`, `inherit_context`, and `run_in_background`; the agent file supplies whichever of those the caller left unset.
 
@@ -221,7 +223,8 @@ Both go to every agent, `notify_parent` only while [`midRunUpdates`](#persistent
 Where an update lands depends on whether an announcement can still reach you in time to act on it.
 It arrives as its own message when you are idle and the agent is still running — the one case where steering it is still possible.
 Otherwise it rides that agent's outcome, under "Updates this agent sent while it worked": the foreground call, the resume, the `get_subagent_result` report, or the completion notice, whichever delivers that run.
-Either way you see it once — unless you resume the agent before collecting that run, which supersedes the run's completion notice and the updates riding it.
+Exactly-once latching marks an update as announced immediately before `sendMessage` is called, so an outcome carrier does not repeat it. Resuming the agent before collecting that run supersedes the run's completion notice and the updates riding it.
+A failed asynchronous `sendMessage` handoff can lose an update. This is an accepted residual because the SDK returns `void` and offers no delivery acknowledgement.
 
 Accepted forms, all equivalent:
 
@@ -324,6 +327,7 @@ Pi's trust-requiring resource list does not include `.pi/agents/` or `.pi/subage
 Enable the opt-in only if you accept project resources from every repository Pi marks trusted; keep it absent or `false` when you require per-project approval.
 
 Missing operational fields fall back to these defaults: max concurrency `4`, default max turns **`30`**, wrap-up turns `2`, model-message cap `50000` characters, mid-run-update cap `2000` characters, consumed-session retention `10` minutes, unconsumed-session retention `720` minutes, abort-all-on-interrupt `true`, and mid-run updates `true`.
+Numeric turn limits must be finite integers. In a settings file, `defaultMaxTurns` accepts integers from `0` through `10000`.
 An explicit `defaultMaxTurns: 0` means unlimited and is honored only in configuration the operator is allowed to load.
 
 **Example — global defaults with project overrides enabled for trusted projects:**

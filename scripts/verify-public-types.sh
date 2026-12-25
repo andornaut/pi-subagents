@@ -24,7 +24,7 @@ if grep -q '#src' "$DTS"; then
   grep -n '#src' "$DTS" >&2
   exit 1
 fi
-for sym in getSubagentsService WorkspaceProvider SubagentsService LifetimeUsage Workspace WorkspacePrepareContext WorkspaceDisposeOutcome WorkspaceDisposeResult; do
+for sym in getSubagentsService deriveServiceCallerContext ServiceCallerContext ServiceSessionManager WorkspaceProvider SubagentsService LifetimeUsage Workspace WorkspacePrepareContext WorkspaceDisposeOutcome WorkspaceDisposeResult; do
   grep -q "$sym" "$DTS" || { echo "FAIL: '$sym' missing from dist/public.d.ts" >&2; exit 1; }
 done
 echo "OK: dist/public.d.ts is self-contained and exports the public surface"
@@ -48,23 +48,13 @@ cat > "$CONSUMER/package.json" <<'JSON'
 { "name": "consumer", "version": "0.0.0", "private": true, "type": "module" }
 JSON
 
-cat > "$CONSUMER/tsconfig.json" <<'JSON'
-{
-  "compilerOptions": {
-    "target": "ES2024",
-    "module": "ESNext",
-    "moduleResolution": "Bundler",
-    "strict": true,
-    "noEmit": true,
-    "skipLibCheck": true
-  },
-  "include": ["probe.ts"]
-}
-JSON
-
 cat > "$CONSUMER/probe.ts" <<'TS'
 import {
+  deriveServiceCallerContext,
   getSubagentsService,
+  type ServiceCallerContext,
+  type ServiceSessionManager,
+  type SubagentsService,
   type Workspace,
   type WorkspaceDisposeOutcome,
   type WorkspaceDisposeResult,
@@ -87,6 +77,15 @@ const provider: WorkspaceProvider = {
 
 void provider;
 void getSubagentsService;
+
+const sessionManager: ServiceSessionManager = {
+  getSessionId: () => "session",
+  getHeader: () => ({}),
+};
+const caller: ServiceCallerContext = deriveServiceCallerContext(sessionManager);
+declare const service: SubagentsService;
+service.spawn(caller, "Explore", "Check for stale TODOs");
+void service.resume(caller, "agent", "Continue");
 TS
 
 cat > "$CONSUMER/probe-settings.ts" <<'TS'
@@ -119,15 +118,15 @@ void globalConfig;
 void projectConfig;
 TS
 
-# Install the packaged tarball plus the peer deps a real consumer would have.
+# Install the packaged tarball plus the minimum supported peers, matching package.json.
 # --ignore-scripts: a type-check needs no dependency build scripts, and it
 # avoids ERR_PNPM_IGNORED_BUILDS in the isolated (--ignore-workspace) consumer,
 # which does not inherit the workspace allowBuilds approvals.
 pnpm --dir "$CONSUMER" --ignore-workspace --ignore-scripts add \
   "$TARBALL" \
-  "@earendil-works/pi-ai@>=0.75.0" \
-  "@earendil-works/pi-coding-agent@>=0.75.0" \
-  "@earendil-works/pi-tui@>=0.75.0" \
+  "@earendil-works/pi-ai@1.0.0" \
+  "@earendil-works/pi-coding-agent@1.0.0" \
+  "@earendil-works/pi-tui@1.0.0" \
   >/dev/null
 
 # Update the tsconfig to include both probe files.

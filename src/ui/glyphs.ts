@@ -11,20 +11,9 @@
  *
  *   fc-list ":charset=<codepoint>:spacing=100" family | cut -d, -f1 | sort -u | grep -v LastResort
  *
- * Coverage on macOS 15, counted in families:
- *
- *   ↻ U+21BB turns          1  (Menlo)
- *   ⇊ U+21CA compactions    1  (Menlo)
- *   ✓ U+2713 success        6
- *   ✗ U+2717 failure        6
- *   ▸ U+25B8 tool call      6
- *   ■ U+25A0 stopped        9
- *   ● U+25CF agents active  9
- *   ○ U+25CB agents idle    9
- *   ◦ U+25E6 queued         9
- *   ⎿ U+23BF sub-line       0  — pi house style, tracked in #683
- *   ◍ U+25CD streaming      1  (Menlo), tracked in #683
- *   ⠋…⠏ spinner frames      0  — pi house style, tracked in #683
+ * Historical font-coverage counts are in
+ * [the measurement log](../../docs/measurements.md). Coverage exceptions and
+ * house-style choices remain tracked in #683.
  *
  * Glyphs are written here as literal characters rather than `\uXXXX` escapes, so
  * a non-ASCII scan of `src/` (`rg -n '[^\x00-\x7f]' src --glob '*.ts'`) surfaces

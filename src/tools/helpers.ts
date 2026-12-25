@@ -75,8 +75,7 @@ export interface TypeListRegistry extends AgentConfigLookup {
 }
 
 /**
- * Build the full agent-type list text for the Agent tool description.
- * Extracted from index.ts so it can be called inside createAgentTool.
+ * Build the full subagent-type list text for the subagent tool description.
  */
 export function buildTypeListText(registry: TypeListRegistry, agentDir: string): string {
   const defaultNames = registry.getDefaultAgentNames().filter((name) => isEnabledAgent(registry, name));
@@ -94,10 +93,10 @@ export function buildTypeListText(registry: TypeListRegistry, agentDir: string):
   });
 
   return [
-    ...(defaultDescs.length > 0 ? ["Default agents:", ...defaultDescs] : []),
-    ...(customDescs.length > 0 ? ["", "Custom agents:", ...customDescs] : []),
+    ...(defaultDescs.length > 0 ? ["Default subagents:", ...defaultDescs] : []),
+    ...(customDescs.length > 0 ? ["", "Custom subagents:", ...customDescs] : []),
     "",
-    `Custom agents can be defined in ${agentDir}/agents/<name>.md (global) or .pi/agents/<name>.md (project). Global agents load automatically. Project agents require the global allowProjectResources opt-in and Pi project trust; when both are present, project agents override global ones. Creating a .md file with the same name as a default agent overrides it.`,
+    `Custom subagents can be defined in ${agentDir}/agents/<name>.md (global) or .pi/agents/<name>.md (project). Global subagents load automatically. Project subagents require the global allowProjectResources opt-in and Pi project trust; when both are present, project subagents override global ones. Creating a .md file with the same name as a default subagent overrides it.`,
   ].join("\n");
 }
 

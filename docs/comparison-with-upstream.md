@@ -1,5 +1,7 @@
 # Comparison with upstream
 
+> Historical comparison of `@gotgenes/pi-subagents` 16.2.1 and `@tintinweb/pi-subagents` 0.10.3. It does not describe the current `@andornaut/pi-subagents` fork, which requires no companion packages. See [Relationship to upstream](../README.md#relationship-to-upstream) for the current fork scope.
+
 `@gotgenes/pi-subagents` began as a fork of [`tintinweb/pi-subagents`](https://github.com/tintinweb/pi-subagents) by [@tintinweb](https://github.com/tintinweb).
 The original design — autonomous subagent dispatch, the live widget, the conversation viewer, custom agent types — is the foundation everything here builds on.
 

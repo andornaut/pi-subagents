@@ -173,6 +173,20 @@ describe("SubagentManager", () => {
         expect(manager.getRecord(id)!.type).toBe("general-purpose");
       });
 
+      it("throws when an unknown type falls back to disabled general-purpose", () => {
+        ({ manager } = createManager({
+          registry: registryWith("general-purpose", { enabled: false }),
+        }));
+
+        expect(() =>
+          manager.spawn(STUB_SNAPSHOT, "no-such-agent", "test", {
+            description: "d",
+            background: { kind: "explicit", isBackground: true },
+          }),
+        ).toThrow('Subagent type "general-purpose" is disabled');
+        expect(manager.listAgents()).toEqual([]);
+      });
+
       it("throws for a known-but-disabled type", () => {
         ({ manager } = createManager({ registry: registryWith("Plan", { enabled: false }) }));
 
@@ -181,7 +195,7 @@ describe("SubagentManager", () => {
             description: "d",
             background: { kind: "explicit", isBackground: true },
           }),
-        ).toThrow('Agent type "Plan" is disabled');
+        ).toThrow('Subagent type "Plan" is disabled');
       });
 
       it("reports the canonical casing in the disabled-agent error for case-insensitive input", () => {
@@ -192,7 +206,7 @@ describe("SubagentManager", () => {
             description: "d",
             background: { kind: "explicit", isBackground: true },
           }),
-        ).toThrow('Agent type "Plan" is disabled');
+        ).toThrow('Subagent type "Plan" is disabled');
       });
 
       it("does not create a record for a rejected spawn", () => {
@@ -282,6 +296,31 @@ describe("SubagentManager", () => {
     });
   });
 
+  describe("turn-limit validation", () => {
+    let manager: SubagentManager;
+
+    afterEach(() => {
+      manager.abortAll();
+    });
+
+    it.each([NaN, Infinity, -Infinity, 2.5])("rejects invalid maxTurns %s in both spawn doors", async (value) => {
+      ({ manager } = createManager());
+      const expected = `Invalid turn limit ${String(value)}. Expected a finite integer.`;
+      const options = { description: "d", maxTurns: value };
+
+      expect(() =>
+        manager.spawn(STUB_SNAPSHOT, "general-purpose", "test", {
+          ...options,
+          background: { kind: "explicit", isBackground: true },
+        }),
+      ).toThrow(expected);
+      await expect(
+        manager.spawnAndWait(STUB_SNAPSHOT, "general-purpose", "test", options),
+      ).rejects.toThrow(expected);
+      expect(manager.listAgents()).toEqual([]);
+    });
+  });
+
   describe("spawnAndWait", () => {
     let manager: SubagentManager;
 
@@ -303,7 +342,7 @@ describe("SubagentManager", () => {
 
         await expect(
           manager.spawnAndWait(STUB_SNAPSHOT, "Plan", "test", { description: "d" }),
-        ).rejects.toThrow('Agent type "Plan" is disabled');
+        ).rejects.toThrow('Subagent type "Plan" is disabled');
       });
     });
 
@@ -447,9 +486,8 @@ describe("SubagentManager", () => {
         const { manager: mgr, running, queued } = arrangeQueuedPair();
         manager = mgr;
 
-        // A still-queued agent must already expose a settle-on-completion promise,
-        // so waitForAll can await it without relying on a re-poll. (Regression
-        // guard: #374 made the promise lazy; the limiter handle is captured eagerly.)
+        // A still-queued agent already exposes its limiter promise, so waitForAll
+        // can await it without polling for a later handle.
         expect(manager.getRecord(queued)!.status).toBe("queued");
         expect(manager.getRecord(queued)!.promise).toBeInstanceOf(Promise);
 
@@ -511,7 +549,6 @@ describe("SubagentManager", () => {
       });
     });
 
-    // Diagnosis, boundary, and these three cases contributed by @daoguademeng in #665.
     describe("stopping a queued agent", () => {
       let manager: SubagentManager;
 
@@ -1315,8 +1352,6 @@ describe("SubagentManager", () => {
   });
 
   describe("record initialization", () => {
-    // Eager init removes the optional/required asymmetry that previously required
-    // `??=` defaults at the callback sites and `?? 0` / `?? 1` at the read sites.
     describe("lifetime usage and compaction count are eagerly initialized", () => {
       let manager: SubagentManager;
 
@@ -1779,7 +1814,7 @@ describe("SubagentManager", () => {
         const id = spawnBg(manager);
         await manager.getRecord(id)!.promise;
         const record = manager.getRecord(id)!;
-        // The resume's run is born claimed, so the claim is in place before the
+        // The resume's run is claimed at creation, so the claim is in place before the
         // turn loop can reach the terminal edge.
         const { promise, resolve } = Promise.withResolvers<TurnLoopResult>();
         stub.runTurnLoop.mockReturnValue(promise);

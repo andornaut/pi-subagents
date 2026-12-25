@@ -63,8 +63,8 @@ describe("resolveSpawnConfig — type resolution", () => {
       defaultSettings,
     );
     if ("error" in result) return;
-    // general-purpose config has displayName: "Agent"
-    expect(result.identity.displayName).toBe("Agent");
+    // general-purpose config has displayName: "Subagent"
+    expect(result.identity.displayName).toBe("Subagent");
   });
 });
 
@@ -171,6 +171,68 @@ describe("resolveSpawnConfig — max turns normalization", () => {
     if ("error" in result) return;
     expect(result.execution.effectiveMaxTurns).toBeUndefined();
   });
+
+  it("preserves zero from params as unlimited", () => {
+    const result = resolveSpawnConfig(
+      { subagent_type: "general-purpose", prompt: "test", description: "d", max_turns: 0 },
+      testRegistry,
+      makeModelInfo(),
+      { defaultMaxTurns: 25 },
+    );
+    if ("error" in result) throw new Error(result.error);
+    expect(result.execution.effectiveMaxTurns).toBeUndefined();
+  });
+
+  it.each([NaN, Infinity, -Infinity, 2.5])("returns an error for invalid max_turns %s", (value) => {
+    const result = resolveSpawnConfig(
+      { subagent_type: "general-purpose", prompt: "test", description: "d", max_turns: value },
+      testRegistry,
+      makeModelInfo(),
+      defaultSettings,
+    );
+    expect(result).toEqual({
+      error: `Invalid turn limit ${String(value)}. Expected a finite integer.`,
+    });
+  });
+
+  it("returns an error for an invalid agent config limit", () => {
+    const registry = new AgentTypeRegistry(
+      () =>
+        new Map([
+          [
+            "invalid-turns",
+            {
+              name: "invalid-turns",
+              description: "Invalid turns",
+              systemPrompt: "",
+              promptMode: "append" as const,
+              maxTurns: 2.5,
+            },
+          ],
+        ]),
+    );
+    const result = resolveSpawnConfig(
+      { subagent_type: "invalid-turns", prompt: "test", description: "d" },
+      registry,
+      makeModelInfo(),
+      defaultSettings,
+    );
+    expect(result).toEqual({
+      error: "Invalid turn limit 2.5. Expected a finite integer.",
+    });
+  });
+
+  it("returns an error for an invalid settings default", () => {
+    const result = resolveSpawnConfig(
+      { subagent_type: "general-purpose", prompt: "test", description: "d" },
+      testRegistry,
+      makeModelInfo(),
+      { defaultMaxTurns: Number.POSITIVE_INFINITY },
+    );
+    expect(result).toEqual({
+      error: "Invalid turn limit Infinity. Expected a finite integer.",
+    });
+  });
 });
 
 describe("resolveSpawnConfig — invocation fields", () => {
@@ -213,7 +275,7 @@ describe("resolveSpawnConfig — detailBase and tags", () => {
     if ("error" in result) return;
     expect(result.presentation.detailBase.description).toBe("my task");
     expect(result.presentation.detailBase.subagentType).toBe("general-purpose");
-    expect(result.presentation.detailBase.displayName).toBe("Agent");
+    expect(result.presentation.detailBase.displayName).toBe("Subagent");
   });
 
   it("includes thinking tag when thinking is set", () => {
@@ -379,7 +441,7 @@ describe("resolveSpawnConfig — notes", () => {
     );
     if ("error" in result) throw new Error(result.error);
     expect(result.notes).toEqual([
-      'Note: agent "pinned" locks model, max_turns, so those parameters were ignored.',
+      'Note: subagent "pinned" locks model, max_turns, so those parameters were ignored.',
     ]);
   });
 
@@ -408,7 +470,7 @@ describe("resolveSpawnConfig — notes", () => {
     );
     if ("error" in result) throw new Error(result.error);
     expect(result.notes).toEqual([
-      'Note: agent "pinned" locks model, so the model parameter was ignored.',
+      'Note: subagent "pinned" locks model, so the model parameter was ignored.',
     ]);
   });
 
@@ -421,7 +483,7 @@ describe("resolveSpawnConfig — notes", () => {
     );
     if ("error" in result) return;
     expect(result.notes).toEqual([
-      'Note: Unknown agent type "unknown-type" — using general-purpose.',
+      'Note: Unknown subagent type "unknown-type"; using general-purpose.',
     ]);
   });
 
@@ -450,8 +512,8 @@ describe("resolveSpawnConfig — notes", () => {
     );
     if ("error" in result) throw new Error(result.error);
     expect(result.notes).toEqual([
-      'Note: Unknown agent type "unknown-type" — using general-purpose.',
-      'Note: agent "general-purpose" locks max_turns, so the max_turns parameter was ignored.',
+      'Note: Unknown subagent type "unknown-type"; using general-purpose.',
+      'Note: subagent "general-purpose" locks max_turns, so the max_turns parameter was ignored.',
     ]);
   });
 });

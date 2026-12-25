@@ -1,10 +1,11 @@
 /**
- * session-config.ts — Pure configuration assembler for agent sessions.
+ * session-config.ts - Configuration assembler for agent sessions.
  *
- * `assembleSessionConfig()` is the pure assembly core called by
+ * `assembleSessionConfig()` is the synchronous assembly core called by
  * `createSubagentSession()`. It accepts resolved inputs (agent type, narrow
  * context, run options, env info) and returns everything the factory needs to
- * create the SDK session — without importing or constructing any Pi SDK types.
+ * create the SDK session. Model references are passed through; session
+ * construction remains in the factory.
  *
  * The only async IO in the assembly phase (`detectEnv`) is handled by the caller
  * before invoking this function, keeping the assembler synchronous.
@@ -53,9 +54,8 @@ export interface AssemblerIO {
  * Narrow context the assembler reads from the parent session.
  * Tests construct plain objects satisfying this interface — no SDK mocking needed.
  *
- * The assembler never inspects model internals, only passes them through;
- * `resolveDefaultModel` reads `provider`/`id` from `getAvailable()` for the
- * availability check.
+ * The assembler reads model `provider`/`id` metadata for resolution and prompt
+ * inheritance, but does not inspect other model internals.
  */
 export interface AssemblerContext {
   /** Parent working directory (overridable via options.cwd). */
@@ -90,8 +90,8 @@ export interface AssemblerOptions {
 
 /**
  * Assembled configuration returned to `createSubagentSession()`.
- * Contains everything needed to create the SDK session and filter tools —
- * with no SDK object references.
+ * Contains everything needed to create the SDK session and filter tools.
+ * Model references are resolved values passed to the factory.
  */
 export interface SessionConfig {
   /** Resolved working directory (`options.cwd ?? ctx.cwd`). */
@@ -100,10 +100,7 @@ export interface SessionConfig {
   systemPrompt: string;
   /** Built-in tool name allowlist for this agent type. */
   toolNames: string[];
-  /**
-   * Resolved model instance (undefined → use parent model as passed to SDK).
-   * The assembler passes it through without inspection.
-   */
+  /** Resolved model instance (undefined → use parent model as passed to SDK). */
   model: Model<any> | undefined;
   /** Resolved thinking level (undefined → inherit from session). */
   thinkingLevel: ThinkingLevel | undefined;
@@ -150,16 +147,15 @@ function resolveDefaultModel(
 /**
  * Assemble all configuration needed to create an agent session.
  *
- * Synchronous and side-effect-free — all IO is delegated through the `io`
- * parameter. The caller is responsible for resolving `EnvInfo` beforehand
- * via `detectEnv()`.
+ * Synchronous; IO is delegated through the `io` parameter. The caller is
+ * responsible for resolving `EnvInfo` beforehand via `detectEnv()`.
  *
  * @param type       The subagent type name (case-insensitive registry lookup).
  * @param ctx        Narrow context from the parent session.
  * @param options    Per-call overrides (cwd, model, thinkingLevel).
  * @param env        Pre-resolved environment info from `detectEnv()`.
  * @param registry   Agent config lookup — provides resolveAgentConfig and getToolNamesForType.
- * @param io         IO collaborators (skill loader, memory builder, prompt builder).
+ * @param io         IO collaborators (prompt builder and project-context loader).
  */
 export function assembleSessionConfig(
   type: SubagentType,

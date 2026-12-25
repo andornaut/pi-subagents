@@ -96,14 +96,14 @@ export function renderReportBody(report: AgentReport): string {
 /** Assemble the full get_subagent_result report text. */
 export function formatAgentReport(report: AgentReport): string {
 	let output =
-		`Agent: ${report.id}\n` +
+		`Subagent: ${report.id}\n` +
 		`Type: ${report.displayName} | Status: ${report.status}${renderStatusNote(report)} | ${renderStatsParts(report).join(" | ")}\n` +
 		(report.model ? `Model: ${report.model}\n` : "") +
 		(report.progress ? `${renderProgressLine(report.progress)}\n` : "") +
 		`Description: ${report.description}\n\n`;
 	output += renderReportBody(report);
   if (report.conversation) {
-    output += `\n\n--- Agent Conversation ---\n${report.conversation}`;
+    output += `\n\n--- Subagent Conversation ---\n${report.conversation}`;
   }
   // Keep actionable notes and the transcript pointer after the potentially
   // large conversation. The final model-facing bound preserves this tail, so
@@ -111,7 +111,7 @@ export function formatAgentReport(report: AgentReport): string {
   // output was requested. Addenda go last so questions and updates survive.
 	if (report.resumedWhileWaiting) {
 		output +=
-			"\n\nThis agent was resumed before this wait returned and is running again \u2014 " +
+			"\n\nThis subagent was resumed before this wait returned and is running again; " +
 			"call get_subagent_result for that run's outcome.";
 	}
 	if (report.waitExpiredAfter !== undefined) {
@@ -135,14 +135,14 @@ export function formatAgentReport(report: AgentReport): string {
 function renderWaitExpired(seconds: number, status: SubagentStatus): string {
 	if (status === "queued") {
 		return (
-			`\n\nThis wait ended after its ${seconds}s timeout. The agent was not stopped and is still queued: ` +
-			"it has not started, and starts when a running agent finishes and frees a concurrency slot.\n" +
-			"Waiting again is how to collect its result; if the running agents are not making progress, " +
+			`\n\nThis wait ended after its ${seconds}s timeout. The subagent was not stopped and is still queued: ` +
+			"it has not started, and starts when a running subagent finishes and frees a concurrency slot.\n" +
+			"Waiting again is how to collect its result; if the running subagents are not making progress, " +
 			"check on them instead."
 		);
 	}
 	return (
-		`\n\nThis wait ended after its ${seconds}s timeout. The agent was not stopped and is still running.\n` +
+		`\n\nThis wait ended after its ${seconds}s timeout. The subagent was not stopped and is still running.\n` +
 		"If its progress has not changed since your last check, waiting again will not unstick it: " +
 		"read its transcript, steer it with steer_subagent, or tell the user it appears stuck."
 	);

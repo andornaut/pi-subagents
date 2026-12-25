@@ -11,6 +11,14 @@ describe("getAgentConversation", () => {
     expect(result).toBe("[User]: hello world");
   });
 
+  it("trims whitespace around a non-empty user message", () => {
+    const session = createMockSession({
+      messages: [{ role: "user", content: " \n  hello world \t ", timestamp: 1 }],
+    });
+    const result = getAgentConversation(toAgentSession(session));
+    expect(result).toBe("[User]: hello world");
+  });
+
   it("extracts text from user content array", () => {
     const session = createMockSession({
       messages: [

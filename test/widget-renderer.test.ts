@@ -66,8 +66,8 @@ describe("renderFinishedLine", () => {
 
 		// Success icon
 		expect(line).toContain("[success:✓]");
-		// Display name (general-purpose type displayName → "Agent"; tool name is now "subagent")
-		expect(line).toContain("[dim:Agent]");
+		// Display name (general-purpose type displayName → "Subagent"; tool name is now "subagent")
+		expect(line).toContain("[dim:Subagent]");
 		// Description
 		expect(line).toContain("[dim:test task]");
 		// Tool uses
@@ -200,7 +200,7 @@ describe("renderRunningLines", () => {
 
 		// Header contains spinner frame, bold name, description
 		expect(header).toContain("[accent:⠋]");
-		expect(header).toContain("**Agent**");
+		expect(header).toContain("**Subagent**");
 		expect(header).toContain("[muted:test task]");
 		// Stats: turn count
 		expect(header).toContain("↻2≤10");
@@ -265,19 +265,19 @@ describe("model tag", () => {
 	it("follows the running agent's name and mode", () => {
 		const agent = makeAgent({ status: "running", completedAt: undefined, model });
 		const [header] = renderRunningLines(agent, testRegistry, 0, theme);
-		expect(header).toContain("**Agent** [dim:(twin)] [dim:[anthropic/claude-sonnet-5]]  [muted:test task]");
+		expect(header).toContain("**Subagent** [dim:(twin)] [dim:[anthropic/claude-sonnet-5]]  [muted:test task]");
 	});
 
 	it("follows the finished agent's name and mode", () => {
 		const line = renderFinishedLine(makeAgent({ model }), testRegistry, theme);
-		expect(line).toContain("[dim:Agent] [dim:(twin)] [dim:[anthropic/claude-sonnet-5]]  [dim:test task]");
+		expect(line).toContain("[dim:Subagent] [dim:(twin)] [dim:[anthropic/claude-sonnet-5]]  [dim:test task]");
 	});
 
 	it("is absent while the model is unknown", () => {
 		const [header] = renderRunningLines(makeAgent({ status: "running", completedAt: undefined }), testRegistry, 0, theme);
 		const line = renderFinishedLine(makeAgent(), testRegistry, theme);
-		expect(header).toContain("**Agent** [dim:(twin)]  [muted:test task]");
-		expect(line).toContain("[dim:Agent] [dim:(twin)]  [dim:test task]");
+		expect(header).toContain("**Subagent** [dim:(twin)]  [muted:test task]");
+		expect(line).toContain("[dim:Subagent] [dim:(twin)]  [dim:test task]");
 	});
 });
 
@@ -310,10 +310,10 @@ describe("renderWidgetLines", () => {
 
 		// Heading with active indicator
 		expect(lines[0]).toContain("●");
-		expect(lines[0]).toContain("Agents");
+		expect(lines[0]).toContain("Subagents");
 		// Header line with └─ (last item uses └─ not ├─)
 		expect(lines[1]).toContain("└─");
-		expect(lines[1]).toContain("**Agent**");
+		expect(lines[1]).toContain("**Subagent**");
 		// Activity line — uses space indent (not │) since it's the last agent
 		expect(lines[2]).not.toContain("│");
 		expect(lines[2]).toContain("⎿");
@@ -334,13 +334,39 @@ describe("renderWidgetLines", () => {
 		// finished line (1 line)
 		expect(lines[1]).toContain("[success:\u2713]");
 		// running header (1 line) + activity (1 line)
-		expect(lines[2]).toContain("**Agent**");
+		expect(lines[2]).toContain("**Subagent**");
 		expect(lines[3]).toContain("\u23bf");
 		// queued line (last item, uses └─)
 		expect(lines[4]).toContain("\u2514\u2500");
 		expect(lines[4]).toContain("1 queued");
 		// Total: 5 lines
 		expect(lines).toHaveLength(5);
+	});
+
+	it("keeps tree connectors on non-final finished and running rows", () => {
+		const running = makeAgent({ id: "r1", status: "running", completedAt: undefined });
+		const finished = makeAgent({ id: "f1", status: "completed", completedAt: 6000 });
+		const queued = makeAgent({ id: "q1", status: "queued", completedAt: undefined });
+
+		const lines = callRenderWidgetLines({ agents: [running, finished, queued] });
+
+		expect(lines[1]).toContain("\u251C\u2500");
+		expect(lines[2]).toContain("\u251C\u2500");
+		expect(lines[3]).toContain("\u2502");
+		expect(lines[4]).toContain("\u2514\u2500");
+	});
+
+	it("shows the number of agents collapsed into a visible queued row", () => {
+		const lines = callRenderWidgetLines({
+			agents: [
+				makeAgent({ id: "q1", status: "queued", completedAt: undefined }),
+				makeAgent({ id: "q2", status: "queued", completedAt: undefined }),
+			],
+		});
+
+		expect(lines).toHaveLength(2);
+		expect(lines[1]).toContain("\u2514\u2500");
+		expect(lines[1]).toContain("[dim:2 queued]");
 	});
 
 	it("filters finished agents via shouldShowFinished", () => {
@@ -454,6 +480,6 @@ describe("renderWidgetLines", () => {
 
 		// Dim heading with open circle
 		expect(lines[0]).toContain("[dim:\u25cb]");
-		expect(lines[0]).toContain("[dim:Agents]");
+		expect(lines[0]).toContain("[dim:Subagents]");
 	});
 });

@@ -7,8 +7,9 @@
  * core to the command picker and a read-only scrollable pane, and owns the
  * renderer — it mounts Pi's interactive components (`AssistantMessageComponent`,
  * `ToolExecutionComponent`, …) into a `Container`, mirroring Pi's own
- * `renderSessionContext` mapping. Rendering lives here, not in the pure module,
- * because the components require a `TUI`, `cwd`, and markdown theme.
+ * `renderSessionContext` mapping. Rendering lives here, not in the selection
+ * and sourcing module, because the components require a `TUI`, `cwd`, and
+ * markdown theme.
  *
  * Its chrome is two labeled rules in the style of Pi's editor border: the top
  * names the agent, its task, model, and thinking level; the bottom carries the

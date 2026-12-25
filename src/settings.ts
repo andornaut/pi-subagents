@@ -5,8 +5,13 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { type LayeredSettingsSource, loadGlobalSettings, loadProjectSettings } from "#src/layered-settings";
-import { DEFAULT_MAX_TURNS, isBelowMinimumTurns, MIN_MAX_TURNS } from "#src/lifecycle/turn-limits";
 import {
+  DEFAULT_MAX_TURNS,
+  isBelowMinimumTurns,
+  MIN_MAX_TURNS,
+} from "#src/lifecycle/turn-limits";
+import {
+  assertValidMaxTurns,
   DEFAULT_MAX_MODEL_TEXT_CHARS,
   DEFAULT_UPDATE_MESSAGE_MAX_LENGTH,
   MIN_MODEL_TEXT_CHARS,
@@ -17,9 +22,9 @@ import type { PromptInheritance } from "#src/types";
 export interface SubagentsSettings {
   maxConcurrent?: number;
   /**
-   * 0 = unlimited — the extension's single source of truth for that convention:
-   * `normalizeMaxTurns()` in turn-limits.ts treats 0 → `undefined`, and the
-   * `/agents` → Settings input prompt explicitly says "0 = unlimited".
+   * Default turn ceiling. Programmatic values must be finite integers. Zero means
+   * unlimited, undefined restores the bounded default, and nonzero values below 2
+   * raise to 2. `normalizeMaxTurns()` applies the same rules to each run.
    */
   defaultMaxTurns?: number;
   /** Turns left when a subagent is warned about its budget. */
@@ -33,13 +38,13 @@ export interface SubagentsSettings {
    * `load()` warns and strips it, so it is never applied, emitted, or saved.
    */
   legacyGraceTurns?: true;
-  /** Minutes a consumed agent's session is retained after its last relevance event. */
+  /** Minutes a consumed subagent's session is retained after its last relevance event. */
   consumedSessionRetentionMinutes?: number;
-  /** Minutes an unconsumed agent's session is retained (safety cap). */
+  /** Minutes an unconsumed subagent's session is retained (safety cap). */
   unconsumedSessionRetentionMinutes?: number;
   /**
    * When false, a parent interrupt (ESC) leaves background and queued subagents
-   * running. Foreground agents hold the parent's run signal directly, so they
+   * running. Foreground subagents hold the parent's run signal directly, so they
    * abort on ESC either way.
    */
   abortAllOnInterrupt?: boolean;
@@ -118,8 +123,7 @@ const DEFAULT_ABORT_ALL_ON_INTERRUPT = true;
 const DEFAULT_MID_RUN_UPDATES = true;
 
 /**
- * Owns all three in-memory settings values and their load/save/persist cycle.
- * Replaces the scattered free-function + SettingsAppliers callback pattern.
+ * Owns in-memory operational settings and their load/save/persist cycle.
  */
 export class SettingsManager {
   private _defaultMaxTurns: number | undefined = DEFAULT_MAX_TURNS;
@@ -165,6 +169,7 @@ export class SettingsManager {
   }
 
   set defaultMaxTurns(n: number | undefined) {
+    assertValidMaxTurns(n);
     if (n == null) {
       this._defaultMaxTurns = DEFAULT_MAX_TURNS;
     } else if (n === 0) {
@@ -254,7 +259,7 @@ export class SettingsManager {
    * The prompt-inheritance strategy a child on `provider` adopts.
    *
    * Unlisted providers, and a child that resolved no model at all, inherit
-   * `"full"` — the default, which changes no existing child's prompt.
+   * `"full"`.
    */
   promptInheritanceFor(provider: string | undefined): PromptInheritance {
     if (provider === undefined) return "full";
@@ -313,8 +318,8 @@ export class SettingsManager {
   }
 
   /**
-   * Snapshot current in-memory values for persistence.
-   * `defaultMaxTurns` uses 0 as the on-disk marker for unlimited (undefined).
+   * Snapshot current in-memory values for persistence. The on-disk 0 marker means
+   * unlimited and normalizes to an absent per-run ceiling.
    */
   snapshot(): SettingsSnapshot {
     const snapshot: SettingsSnapshot = {
@@ -337,12 +342,9 @@ export class SettingsManager {
     return snapshot;
   }
 
-  /**
-   * Set maxConcurrent, notify interested parties, persist, and return the toast.
-   * Owns the full consequence chain so callers just say what they want.
-   */
+  /** Set maxConcurrent, notify interested parties, persist, and return the toast. */
   applyMaxConcurrent(n: number): { message: string; level: "info" | "warning" } {
-    this.maxConcurrent = n; // setter normalizes: max(1, n)
+    this.maxConcurrent = n;
     this.onMaxConcurrentChanged?.();
     return this.saveAndNotify(`Max concurrency set to ${this.maxConcurrent}`);
   }
@@ -358,7 +360,7 @@ export class SettingsManager {
    * Set wrapUpTurns, persist, and return the toast.
    */
   applyWrapUpTurns(n: number): { message: string; level: "info" | "warning" } {
-    this.wrapUpTurns = n; // setter normalizes: max(1, n)
+    this.wrapUpTurns = n;
     return this.saveAndNotify(`Wrap-up turns set to ${this.wrapUpTurns}`);
   }
 
@@ -376,20 +378,17 @@ export class SettingsManager {
 
   /** Set the consumed-session retention window (minutes), persist, and return the toast. */
   applyConsumedSessionRetentionMinutes(n: number): { message: string; level: "info" | "warning" } {
-    this.consumedSessionRetentionMinutes = n; // setter normalizes: clamp [1, ceiling]
+    this.consumedSessionRetentionMinutes = n;
     return this.saveAndNotify(`Consumed-session retention set to ${this.consumedSessionRetentionMinutes} min`);
   }
 
   /** Set the unconsumed-session retention window (minutes), persist, and return the toast. */
   applyUnconsumedSessionRetentionMinutes(n: number): { message: string; level: "info" | "warning" } {
-    this.unconsumedSessionRetentionMinutes = n; // setter normalizes: clamp [1, ceiling]
+    this.unconsumedSessionRetentionMinutes = n;
     return this.saveAndNotify(`Unconsumed-session retention set to ${this.unconsumedSessionRetentionMinutes} min`);
   }
 
-  /**
-   * Flip whether a parent interrupt (ESC) aborts every subagent, persist, and
-   * return the toast. The manager owns the negation so callers just say "flip it".
-   */
+  /** Flip whether a parent interrupt (ESC) aborts every subagent, persist, and return the toast. */
   toggleAbortAllOnInterrupt(): { message: string; level: "info" | "warning" } {
     this._abortAllOnInterrupt = !this._abortAllOnInterrupt;
     return this.saveAndNotify(
@@ -431,9 +430,9 @@ export class SettingsManager {
   }
 }
 
-// Sanity ceilings — prevent hand-edited configs from asking for values that
-// make no operational sense (e.g. 1e6 concurrent subagents). Permissive enough
-// that any realistic power-user setting passes through.
+// Hand-edited settings accept integers in these ranges:
+// maxConcurrent 1-1024, defaultMaxTurns 0-10000 (0 = unlimited, 1 raises to 2),
+// wrapUpTurns 1-1000, and consumed/unconsumed retention 1-20160 minutes.
 const MAX_CONCURRENT_CEILING = 1024;
 const MAX_TURNS_CEILING = 10_000;
 const WRAP_UP_TURNS_CEILING = 1_000;
@@ -467,7 +466,7 @@ function warnAboutRetiredSettings(settings: SubagentsSettings, hasGraceTurns: bo
   }
 }
 
-/** Drop fields that don't match the expected shape. Silent — garbage becomes absent. */
+/** Drop fields that do not match the expected shape; invalid fields become absent. */
 function sanitize(raw: unknown): GlobalSubagentsSettings {
   if (!raw || typeof raw !== "object") return {};
   const r = raw as Record<string, unknown>;
@@ -542,8 +541,7 @@ function sanitize(raw: unknown): GlobalSubagentsSettings {
 /**
  * Keep only provider entries naming a known strategy, absent when none survive.
  *
- * Settings arrive from JSON, where the declared types are aspirations, so the
- * strategy is checked at run time rather than trusted.
+ * JSON input is untrusted, so each strategy is checked at run time.
  */
 function sanitizePromptInheritance(
   raw: unknown,
@@ -603,9 +601,8 @@ export function loadSettings(
 }
 
 /**
- * Write project-local settings. Global is never touched from code.
- * Returns `true` on success, `false` if the write (or mkdir) failed so the
- * caller can surface a warning — persistence isn't fatal but isn't silent.
+ * Write project-local settings without touching global settings. Returns `true`
+ * on success and `false` when mkdir or write fails so the caller can emit a warning.
  */
 export function saveSettings(s: SubagentsSettings, cwd: string): boolean {
   const path = projectPath(cwd);
@@ -619,9 +616,7 @@ export function saveSettings(s: SubagentsSettings, cwd: string): boolean {
 }
 
 /**
- * Format the user-facing toast for a settings mutation. Pure function —
- * routes the success/failure of `saveSettings` into the right message + level
- * so the UI layer (index.ts) stays a thin wire between input and notification.
+ * Format the success or failure toast for a settings mutation.
  */
 export function persistToastFor(
   successMsg: string,

@@ -60,7 +60,7 @@ interface AgentInvocationParams {
   inherit_context?: boolean;
 }
 
-/** The per-call values the Agent tool door resolved from its caller and the agent file. */
+/** The per-call values the subagent tool door resolved from its caller and the agent file. */
 export interface AgentInvocationConfig {
   modelInput?: string;
   /**
@@ -125,11 +125,12 @@ export function resolveAgentInvocationConfig(
   };
 }
 
-/** One field's precedence outcome; `source` names the side that supplied the value. */
+/** One field's precedence outcome. */
 interface FieldResolution<T> {
   field: LockableField;
   value: T | undefined;
-  source: "caller" | "agent" | "none";
+  /** Present only when the caller supplies the winning value. */
+  source?: "caller";
   /** True when a lock threw away a caller value that differed from the agent's. */
   discarded: boolean;
 }
@@ -145,9 +146,7 @@ function resolveField<T>(
     return { field, value: callerValue, source: "caller", discarded: false };
   }
   const discarded = callerValue !== undefined && callerValue !== agentValue;
-  return agentValue !== undefined
-    ? { field, value: agentValue, source: "agent", discarded }
-    : { field, value: undefined, source: "none", discarded };
+  return { field, value: agentValue, discarded };
 }
 
 /**

@@ -86,7 +86,7 @@ describe("renderQuestionAffordance", () => {
 	describe("when a resume would be accepted", () => {
 		it("names the exact resume call that answers the question", () => {
 			expect(renderQuestionAffordance("b15f500f-314b-49b", "Which config?", undefined)).toBe(
-				"\n\nThis agent is waiting on an answer:\n\n  Which config?\n\n" +
+				"\n\nThis subagent is waiting on an answer:\n\n  Which config?\n\n" +
 					'Answer by calling subagent with resume: "b15f500f-314b-49b" and your answer as the prompt.',
 			);
 		});
@@ -101,9 +101,9 @@ describe("renderQuestionAffordance", () => {
 	describe("when a resume would be refused", () => {
 		it("reports a released session without naming a resume", () => {
 			expect(renderQuestionAffordance("agent-7", "Which config?", "session-released")).toBe(
-				"\n\nThis agent ended its run with a question that can no longer be answered \u2014 " +
+				"\n\nThis subagent ended its run with a question that can no longer be answered; " +
 					"its session was released after its retention window:\n\n  Which config?\n\n" +
-					"Spawn a new agent with the context it needs; this one cannot be resumed.",
+					"Spawn a new subagent with the context it needs; this one cannot be resumed.",
 			);
 		});
 
@@ -149,7 +149,7 @@ describe("renderQuestionAffordance", () => {
 	describe("when the child has not finished running", () => {
 		it("says the question cannot be answered yet and points at the waiting pull", () => {
 			expect(renderQuestionAffordance("agent-7", "Which config?", "still-running")).toBe(
-				"\n\nThis agent asked a question before it finished running, so it cannot be " +
+				"\n\nThis subagent asked a question before it finished running, so it cannot be " +
 					"resumed yet:\n\n  Which config?\n\n" +
 					"Wait for it to settle \u2014 get_subagent_result with wait: true returns when it " +
 					"does \u2014 then answer it.",
@@ -158,7 +158,7 @@ describe("renderQuestionAffordance", () => {
 
 		it("does not tell the parent to spawn a new agent, which a permanent refusal does", () => {
 			expect(renderQuestionAffordance("agent-7", "Which config?", "still-running")).not.toContain(
-				"Spawn a new agent",
+				"Spawn a new subagent",
 			);
 		});
 
@@ -202,20 +202,20 @@ describe("renderWorkspaceNotice", () => {
 describe("renderOutcomeBody", () => {
 	it("points a running agent at the wait option instead of reporting an outcome", () => {
 		expect(renderOutcomeBody(makeOutcome({ status: "running" }))).toBe(
-			"Agent is still running. Use wait: true or check back later.",
+			"Subagent is still running. Use wait: true or check back later.",
 		);
 	});
 
 	it("says a queued agent has not started instead of reporting an outcome", () => {
 		expect(renderOutcomeBody(makeOutcome({ status: "queued", result: undefined }))).toBe(
-			"Agent is queued and has not started; it is waiting for a concurrency slot (maxConcurrent). " +
+			"Subagent is queued and has not started; it is waiting for a concurrency slot (maxConcurrent). " +
 				"Use wait: true or check back later.",
 		);
 	});
 
 	it("says a queued agent has not started even when its result is an empty string", () => {
 		expect(renderOutcomeBody(makeOutcome({ status: "queued", result: "" }))).toBe(
-			"Agent is queued and has not started; it is waiting for a concurrency slot (maxConcurrent). " +
+			"Subagent is queued and has not started; it is waiting for a concurrency slot (maxConcurrent). " +
 				"Use wait: true or check back later.",
 		);
 	});
@@ -227,7 +227,7 @@ describe("renderOutcomeBody", () => {
 	it("says no work was performed for an agent stopped while queued", () => {
 		expect(
 			renderOutcomeBody(makeOutcome({ status: "stopped", stoppedWhileQueued: true, result: undefined })),
-		).toBe("Agent was stopped while queued and never started. No work was performed.");
+		).toBe("Subagent was stopped while queued and never started. No work was performed.");
 	});
 
 	it("returns the trimmed result for a completed agent", () => {
@@ -238,17 +238,15 @@ describe("renderOutcomeBody", () => {
 		expect(renderOutcomeBody(makeOutcome({ result: undefined }))).toBe("No output.");
 	});
 
-	// The empty string is what a child whose provider errored actually carries:
-	// the streamed-text collector holds "" and no earlier assistant message has
-	// text to fall back to. `??` passes it through, rendering the parent a
-	// completion header followed by nothing (#889).
+	// Truthiness, rather than `??`, maps an empty result to the same fallback as
+	// an absent one.
 	it("falls back to No output when the result is an empty string", () => {
 		expect(renderOutcomeBody(makeOutcome({ result: "" }))).toBe("No output.");
 	});
 
 	it("prefers the running note over a result a running agent has already accumulated", () => {
 		expect(renderOutcomeBody(makeOutcome({ status: "running", result: "partial" }))).toBe(
-			"Agent is still running. Use wait: true or check back later.",
+			"Subagent is still running. Use wait: true or check back later.",
 		);
 	});
 
@@ -327,13 +325,13 @@ describe("renderRunUpdates", () => {
 
 	it("introduces a single update and quotes it", () => {
 		expect(renderRunUpdates(["The bug is in the retry wrapper."])).toBe(
-			"\n\nUpdates this agent sent while it worked:\n\n  The bug is in the retry wrapper.",
+			"\n\nUpdates this subagent sent while it worked:\n\n  The bug is in the retry wrapper.",
 		);
 	});
 
 	it("separates several updates with a blank line, in order", () => {
 		expect(renderRunUpdates(["First.", "Second."])).toBe(
-			"\n\nUpdates this agent sent while it worked:\n\n  First.\n\n  Second.",
+			"\n\nUpdates this subagent sent while it worked:\n\n  First.\n\n  Second.",
 		);
 	});
 

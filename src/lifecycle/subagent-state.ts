@@ -15,7 +15,7 @@
  *
  * Subagent holds one of these privately and delegates its getters and mutation
  * methods to it. Extracting it lets the lifecycle state machine and the
- * session-event observer be unit-tested without constructing an executor.
+ * session-event observer be unit-tested without constructing a Subagent.
  */
 
 import type { LifetimeUsage } from "#src/lifecycle/usage";

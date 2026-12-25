@@ -1,8 +1,8 @@
 /**
- * widget-renderer.ts — Pure rendering functions for the agent widget.
+ * widget-renderer.ts - Rendering helpers for the agent widget.
  *
- * All functions are stateless: they receive data and return formatted strings.
- * No timers, no SDK types, no side effects. Consumed by AgentWidget.
+ * Rendering uses supplied snapshots, registry lookups, pi-tui truncation, and
+ * clock reads for durations. Consumed by AgentWidget.
  */
 
 import { truncateToWidth } from "@earendil-works/pi-tui";
@@ -42,7 +42,7 @@ export interface WidgetAgent {
 	readonly error?: string;
 	readonly lifetimeUsage?: Readonly<LifetimeUsage>;
 	readonly compactionCount: number;
-	// Live activity (folded from the former WidgetActivity — precomputed by AgentWidget)
+	// Live activity precomputed by AgentWidget.
 	/** The run's turn budget; absent until its turn loop starts. */
 	readonly turnBudget?: TurnBudget;
 	readonly activeTools: ReadonlyMap<string, string>;
@@ -145,9 +145,10 @@ const MAX_WIDGET_LINES = 12;
 const MIN_WIDGET_LINES = 3;
 /**
  * Dock rows below the widget that the budget must leave alone: Pi's editor plus
- * its footer, measured at 5 (3 + 2) against pi-tui 0.84.4 and reserved at 6 so a
- * taller editor still leaves the widget's first animated line inside the
- * viewport. Pi's differential renderer full-clears the screen and the scrollback
+ * its footer, reserved at 6 so a taller editor still leaves the widget's first
+ * animated line inside the viewport. The historical footer measurement is in
+ * [the measurement log](../../docs/measurements.md). Pi's differential renderer
+ * full-clears the screen and the scrollback
  * whenever the first changed line sits above the previous viewport top, and the
  * widget's spinner is that line on every tick (#864).
  */
@@ -240,10 +241,8 @@ function assembleWithinBudget(heading: string, sections: WidgetSections): string
 		const last = lines.length - 1;
 		lines[last] = lines[last].replace("\u251C\u2500", "\u2514\u2500");
 		if (runningLines.length > 0 && !queuedLine) {
-			if (last >= 2) {
-				lines[last - 1] = lines[last - 1].replace("\u251C\u2500", "\u2514\u2500");
-				lines[last] = lines[last].replace("\u2502  ", "   ");
-			}
+			lines[last - 1] = lines[last - 1].replace("\u251C\u2500", "\u2514\u2500");
+			lines[last] = lines[last].replace("\u2502  ", "   ");
 		}
 	}
 	return lines;
@@ -306,7 +305,7 @@ function assembleOverflow(
 	return lines;
 }
 
-/** Pure rendering of the widget body. Returns lines to display. */
+/** Render the widget body to lines for display. */
 export function renderWidgetLines(params: {
 	agents: readonly WidgetAgent[];
 	registry: AgentConfigLookup;
@@ -329,20 +328,19 @@ export function renderWidgetLines(params: {
 	const headingColor = hasActive ? "accent" : "dim";
 	const headingIcon = hasActive ? GLYPHS.agentsActive : GLYPHS.agentsIdle;
 
-	const { finishedLines, runningLines, queuedLine } = buildSections(
+	const sections = buildSections(
 		{ running, queued, finished },
 		registry,
 		spinnerFrame,
 		theme,
 		truncate,
 	);
+	const { finishedLines, runningLines, queuedLine } = sections;
 
 	// Assemble with overflow cap (heading takes 1 line).
 	const maxBody = widgetLineBudget(terminalHeight) - 1;
 	const totalBody = finishedLines.length + runningLines.length * 2 + (queuedLine ? 1 : 0);
-	const heading = truncate(theme.fg(headingColor, headingIcon) + " " + theme.fg(headingColor, "Agents"));
-
-	const sections = { finishedLines, runningLines, queuedLine, queuedCount: queued.length };
+	const heading = truncate(theme.fg(headingColor, headingIcon) + " " + theme.fg(headingColor, "Subagents"));
 	if (totalBody <= maxBody) {
 		return assembleWithinBudget(heading, sections);
 	}

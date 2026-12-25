@@ -56,10 +56,10 @@ describe("usage", () => {
       expect(getLifetimeTotal({ input: 100, output: 200, cacheWrite: 50 })).toBe(350);
     });
 
-    // getSessionTokens reads upstream session stats (resets at compaction);
-    // getLifetimeTotal reads our independent accumulator (survives compaction).
-    // They agree pre-compaction, diverge after — both legitimate signals.
-    it("agrees with getSessionTokens pre-compaction, diverges after", () => {
+    // getSessionTokens reads upstream billed totals, which include compacted
+    // history; getLifetimeTotal reads our independent accumulator. Both retain
+    // prior usage across compaction.
+    it("keeps billed totals across simulated compaction", () => {
       let sessionStatsTokens = { input: 100, output: 200, cacheWrite: 50 };
       const session = {
         getSessionStats: () => ({ tokens: sessionStatsTokens }),
@@ -69,23 +69,22 @@ describe("usage", () => {
       expect(getSessionTokens(session)).toBe(350);
       expect(getLifetimeTotal(lifetime)).toBe(350);
 
-      // Compaction: upstream replaces session.state.messages, so stats reset.
-      // Our accumulator is independent — it keeps growing.
-      sessionStatsTokens = { input: 0, output: 0, cacheWrite: 0 };
+      // Compaction replaces the session view but retains all billed entries.
+      sessionStatsTokens = { input: 100, output: 200, cacheWrite: 50 };
+      // Our independent accumulator also retains its total.
+      expect(getSessionTokens(session)).toBe(350);
+      expect(getLifetimeTotal(lifetime)).toBe(350);
 
-      expect(getSessionTokens(session)).toBe(0);            // reset
-      expect(getLifetimeTotal(lifetime)).toBe(350);          // preserved
-
-      // Subsequent message_end events feed both: session re-fills, accumulator continues
-      sessionStatsTokens = { input: 80, output: 150, cacheWrite: 30 };
+      // Subsequent message_end events add to both totals.
+      sessionStatsTokens = { input: 180, output: 350, cacheWrite: 80 };
       lifetime.input += 80; lifetime.output += 150; lifetime.cacheWrite += 30;
 
-      expect(getSessionTokens(session)).toBe(260);           // post-compaction window
-      expect(getLifetimeTotal(lifetime)).toBe(610);          // 350 + 260, monotone
+      expect(getSessionTokens(session)).toBe(610);
+      expect(getLifetimeTotal(lifetime)).toBe(610);
     });
 
-    // The accumulator survives compaction because it lives on AgentActivity /
-    // Agent, not on session.state.messages (which compaction replaces).
+    // The accumulator is independent of upstream session entries, so compaction
+    // does not reset it.
     it("stays monotone across simulated compaction when fed via addUsage-style accumulation", () => {
       const usage = { input: 0, output: 0, cacheWrite: 0 };
       const onUsage = (u: { input: number; output: number; cacheWrite: number }) => {
@@ -98,8 +97,7 @@ describe("usage", () => {
       for (let i = 0; i < 5; i++) onUsage({ input: 1000, output: 200, cacheWrite: 50 });
       expect(getLifetimeTotal(usage)).toBe(5 * 1250);
 
-      // Compaction would replace session.state.messages, dropping any sum
-      // re-derived from it. Our accumulator is independent — no reset.
+      // Compaction does not reset this independent accumulator.
       const beforeCompaction = getLifetimeTotal(usage);
 
       // 3 more turns post-"compaction"

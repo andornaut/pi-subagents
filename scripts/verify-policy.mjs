@@ -35,6 +35,21 @@ const model = {
   maxTokens: 8192,
 };
 
+function createVerificationContext(cwd, trusted) {
+  const settingsManager = SettingsManager.create(cwd, agentDir, { projectTrusted: trusted });
+  const resourceLoader = new DefaultResourceLoader({
+    cwd,
+    agentDir,
+    settingsManager,
+    additionalExtensionPaths: [extensionPath],
+    noSkills: true,
+    noPromptTemplates: true,
+    noThemes: true,
+    noContextFiles: true,
+  });
+  return { settingsManager, resourceLoader };
+}
+
 async function verifyCase(name, { trusted, globalOptIn, globalMaxConcurrent, malformedProjectSettings }) {
   const projectDir = join(root, name);
   const originalCwd = process.cwd();
@@ -65,17 +80,7 @@ async function verifyCase(name, { trusted, globalOptIn, globalMaxConcurrent, mal
   };
   let session;
   try {
-    const settingsManager = SettingsManager.create(projectDir, agentDir, { projectTrusted: trusted });
-    const resourceLoader = new DefaultResourceLoader({
-      cwd: projectDir,
-      agentDir,
-      settingsManager,
-      additionalExtensionPaths: [extensionPath],
-      noSkills: true,
-      noPromptTemplates: true,
-      noThemes: true,
-      noContextFiles: true,
-    });
+    const { settingsManager, resourceLoader } = createVerificationContext(projectDir, trusted);
     await resourceLoader.reload();
     ({ session } = await createAgentSession({
       cwd: projectDir,
@@ -129,17 +134,7 @@ async function verifyCrossDirectoryCase() {
     console.warn = (...args) => {
       warnings.push(args.map(String).join(" "));
     };
-    const settingsManager = SettingsManager.create(sessionDir, agentDir, { projectTrusted: true });
-    const resourceLoader = new DefaultResourceLoader({
-      cwd: sessionDir,
-      agentDir,
-      settingsManager,
-      additionalExtensionPaths: [extensionPath],
-      noSkills: true,
-      noPromptTemplates: true,
-      noThemes: true,
-      noContextFiles: true,
-    });
+    const { settingsManager, resourceLoader } = createVerificationContext(sessionDir, true);
     await resourceLoader.reload();
     ({ session } = await createAgentSession({
       cwd: sessionDir,

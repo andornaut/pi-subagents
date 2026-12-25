@@ -1,17 +1,20 @@
 /** usage.ts — Token usage: shapes, accumulator operators, session-stats readers. */
 
 /**
- * Lifetime usage components, accumulated via `message_end` events. Survives
- * compaction (which replaces session.state.messages and would reset any
- * stats-derived sum). cacheRead is excluded because each turn's cacheRead is
- * the cumulative cached prefix re-read on that one call — summing across
- * turns counts the prefix N times. See issue #38.
+ * Lifetime usage components, accumulated via `message_end` events. This
+ * independent accumulator survives compaction. cacheRead is excluded because
+ * each turn's cacheRead is the cumulative cached prefix re-read on that one
+ * call; summing across turns counts the prefix N times. See issue #38.
  */
 export type LifetimeUsage = { input: number; output: number; cacheWrite: number };
 
+function sumUsage(usage: LifetimeUsage): number {
+  return usage.input + usage.output + usage.cacheWrite;
+}
+
 /** Sum of lifetime usage components, or 0 if undefined. */
 export function getLifetimeTotal(u?: LifetimeUsage): number {
-  return u ? u.input + u.output + u.cacheWrite : 0;
+  return u ? sumUsage(u) : 0;
 }
 
 /** Add a usage delta into a target accumulator (mutates target). */
@@ -29,23 +32,21 @@ export type SessionStatsLike = {
 export type SessionLike = { getSessionStats(): SessionStatsLike };
 
 /**
- * Session-scoped token count: input + output + cacheWrite as reported by
- * upstream `getSessionStats().tokens` for the *current* session window.
+ * Billed token total: input + output + cacheWrite as reported by upstream
+ * `getSessionStats().tokens`. Upstream aggregates all session entries,
+ * including history compacted away, so this total does not reset at compaction.
+ * `getLifetimeTotal(lifetimeUsage)` reads the independent accumulator fed by
+ * `message_end` events.
  *
- * RESETS at compaction — upstream replaces `session.state.messages` and the
- * stats are derived from that array. For a lifetime total that survives
- * compaction, use `getLifetimeTotal(lifetimeUsage)` instead, which reads
- * from an independent accumulator fed by `message_end` events.
- *
- * Avoids upstream's `tokens.total` field, which sums per-turn `cacheRead`
- * and so counts the cumulative cached prefix N times across N turns
- * (issue #38).
+ * Avoids upstream's `tokens.total` field, which includes `cacheRead`. Each
+ * turn's `cacheRead` is the cumulative cached prefix re-read on that call, so
+ * summing across turns counts the prefix N times (issue #38).
  */
 export function getSessionTokens(session: SessionLike | undefined): number {
   if (!session) return 0;
   try {
     const t = session.getSessionStats().tokens;
-    return t.input + t.output + t.cacheWrite;
+    return sumUsage(t);
   } catch { return 0; }
 }
 

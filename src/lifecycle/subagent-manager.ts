@@ -26,6 +26,7 @@ import {
 import type { RunKind, RunOutcome } from "#src/lifecycle/subagent-run";
 import type { SubagentSession } from "#src/lifecycle/subagent-session";
 import type { WorkspaceProvider } from "#src/lifecycle/workspace";
+import { assertValidMaxTurns } from "#src/limits";
 
 import type { RunConfig } from "#src/runtime";
 import type { AgentConfig, CompactionInfo, ParentSessionInfo, SubagentType, ThinkingLevel } from "#src/types";
@@ -155,15 +156,13 @@ export interface SubagentManagerObserver {
   onSubagentRunFinished(record: Subagent, run: RunOutcome): void;
   /**
    * Fires when a running child sends its parent a mid-run message.
-   * Optional: the widget has no use for it, and a hook nobody supplies is a
-   * vacant one.
+   * Optional because the widget does not consume this notification.
    */
   onSubagentUpdate?(record: Subagent, run: RunOutcome, message: string): void;
   /**
    * Fires when a teardown after the record's result was delivered reported
    * where its work went.
-   * Optional for the same reason as `onSubagentUpdate`: the widget has no use
-   * for it, and a hook nobody supplies is a vacant one.
+   * Optional for the same reason as `onSubagentUpdate`.
    */
   onSubagentWorkspaceNotice?(record: Subagent, notice: string): void;
   onSubagentCompacted(record: Subagent, info: CompactionInfo): void;
@@ -172,7 +171,7 @@ export interface SubagentManagerObserver {
 }
 
 export interface SubagentManagerOptions {
-  /** Assembly factory that produces a born-complete SubagentSession per spawn. */
+  /** Assembly factory that creates a SubagentSession per spawn. */
   createSubagentSession: (params: CreateSubagentSessionParams) => Promise<SubagentSession>;
   /** Concurrency limiter — schedules background run thunks FIFO against the limit. */
   limiter: ConcurrencyLimiter;
@@ -206,7 +205,7 @@ export interface AgentSpawnConfig {
   bypassQueue?: boolean;
   /** Parent abort signal - when aborted, the subagent is also stopped. */
   signal?: AbortSignal;
-  /** Per-subagent lifecycle observer — replaces onSessionCreated callback. */
+  /** Optional spawn-specific observer for the session-created callback. */
   observer?: SubagentLifecycleObserver;
   /** Parent session identity - grouped fields that travel together from the tool boundary. */
   parentSession?: ParentSessionInfo;
@@ -346,11 +345,10 @@ export class SubagentManager {
    * rejection for a disabled one, and the effective background mode.
    */
   private resolveSpawn(type: string, background: BackgroundRequest): ResolvedSpawn {
-    const canonical = this.registry.resolveType(type);
-    if (canonical !== undefined && !this.registry.isValidType(canonical)) {
-      throw new Error(`Agent type "${canonical}" is disabled`);
+    const resolvedType = this.registry.resolveType(type) ?? "general-purpose";
+    if (!this.registry.isValidType(resolvedType)) {
+      throw new Error(`Subagent type "${resolvedType}" is disabled`);
     }
-    const resolvedType = canonical ?? "general-purpose";
     const agentConfig = this.registry.resolveAgentConfig(resolvedType);
     return { type: resolvedType, isBackground: resolveBackgroundMode(agentConfig, background) };
   }
@@ -362,6 +360,7 @@ export class SubagentManager {
     prompt: string,
     options: AgentSpawnConfig,
   ): string {
+    assertValidMaxTurns(options.maxTurns);
     const { type, isBackground } = resolved;
     const id = randomUUID().slice(0, 17);
     const record = new Subagent({
@@ -410,8 +409,9 @@ export class SubagentManager {
    * words the answer. Delegates to Subagent.resume(), which owns the observer
    * subscription lifecycle.
    *
-   * Resolves when the resumed run reaches a terminal state, so a background
-   * resume's wait spans any time it spends queued for a concurrency slot.
+   * Waits for the resumed run to settle, including any concurrency queue wait.
+   * Turn-loop failures are recorded on the record; scheduler and observer
+   * failures can reject the wait.
    */
   async resume(id: string, prompt: string, options: ResumeCallOptions): Promise<ResumeOutcome> {
     const start = this.startResume(id, prompt, options);
@@ -434,10 +434,9 @@ export class SubagentManager {
     const refusal = agent.resumeRefusal;
     if (refusal) return { kind: "refused", reason: refusal };
     // Each resume's caller decides who carries its outcome: the resume's run is
-    // born claimed when the caller asks, and unclaimed otherwise, whatever
+    // claimed at creation when the caller asks, and unclaimed otherwise, whatever
     // carriers held the runs before it.
-    // Published as agent.promise, which always resolves; it rejects only for a
-    // missing session, which resumeRefusal has already refused as no-session.
+    // Published as agent.promise; scheduler and observer failures can reject it.
     void agent.resume(
       prompt,
       {

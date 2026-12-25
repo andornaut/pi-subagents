@@ -30,6 +30,7 @@ function makeSessionCtx(overrides?: Partial<SessionContext>): SessionContext {
       getSessionFile: () => "/sessions/test.jsonl",
       getSessionId: () => "test-session-id",
       getBranch: () => [],
+      getHeader: () => ({}),
     },
     ...overrides,
   };
@@ -126,6 +127,19 @@ describe("SubagentRuntime context query methods", () => {
       expect(mockBuildParentSnapshot).toHaveBeenCalledWith(ctx, false, options);
     });
 
+    it("does not carry captured options into a new session", () => {
+      const runtime = createSubagentRuntime();
+      runtime.setSessionContext(makeSessionCtx({ cwd: "/first" }));
+      runtime.setSystemPromptOptions({ customPrompt: "first session prompt" });
+      const next = makeSessionCtx({ cwd: "/second" });
+
+      runtime.setSessionContext(next);
+      mockBuildParentSnapshot.mockReturnValueOnce(STUB_SNAPSHOT);
+      runtime.buildSnapshot(false);
+
+      expect(mockBuildParentSnapshot).toHaveBeenCalledWith(next, false, undefined);
+    });
+
     it("keeps only the most recent capture", () => {
       const runtime = createSubagentRuntime();
       const ctx = makeSessionCtx();
@@ -158,6 +172,35 @@ describe("SubagentRuntime context query methods", () => {
     runtime.setSessionContext(ctx);
     const info = runtime.getModelInfo();
     expect(info.parentModel).toBeUndefined();
+  });
+
+  it("getCallerContext derives a top-level identity", () => {
+    const runtime = createSubagentRuntime();
+    runtime.setSessionContext(makeSessionCtx());
+
+    expect(runtime.getCallerContext()).toEqual({ sessionId: "test-session-id" });
+  });
+
+  it("getCallerContext includes the parent session from the header", () => {
+    const runtime = createSubagentRuntime();
+    const ctx = makeSessionCtx({
+      sessionManager: {
+        getSessionFile: () => "/sessions/child.jsonl",
+        getSessionId: () => "child-session",
+        getBranch: () => [],
+        getHeader: () => ({ parentSession: "parent-session" }),
+      },
+    });
+    runtime.setSessionContext(ctx);
+
+    expect(runtime.getCallerContext()).toEqual({
+      sessionId: "child-session",
+      parentSessionId: "parent-session",
+    });
+  });
+
+  it("getCallerContext fails closed without an active session", () => {
+    expect(() => createSubagentRuntime().getCallerContext()).toThrow(/no active session/i);
   });
 
   it("getSessionInfo returns session file and id from sessionManager", () => {

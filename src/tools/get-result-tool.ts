@@ -70,7 +70,7 @@ export class GetResultTool {
 		const record = this.manager.getRecord(params.agent_id);
 		if (!record) {
       return textResult<GetResultDetails>(
-        `Agent not found: "${params.agent_id}". Records are cleared at session start/switch, so it may be from a previous session.`,
+        `Subagent not found: "${params.agent_id}". Records are cleared at session start/switch, so it may be from a previous session.`,
         undefined,
         undefined,
         this.bounds,
@@ -202,34 +202,34 @@ export class GetResultTool {
 	toToolDefinition() {
 		return defineTool({
 			name: "get_subagent_result" as const,
-			label: "Get Agent Result",
+			label: "Get Subagent Result",
 			promptSnippet:
-				"Check status and retrieve results from a background agent.",
+				"Check status and retrieve results from a background subagent.",
 			description:
-				"Check status and retrieve results from a background agent. Use the agent ID returned by Agent with run_in_background. " +
-				"With wait: true and a timeout, the wait ends at the timeout and returns the agent's current progress; " +
-				"this does not stop or abort the agent, unlike bash's timeout.",
+				"Check status and retrieve results from a background subagent. Use the subagent ID returned by the subagent tool with run_in_background: true. " +
+				"With wait: true and a timeout, the wait ends at the timeout and returns the subagent's current progress; " +
+				"this does not stop or abort the subagent, unlike bash's timeout.",
 			parameters: Type.Object({
 				agent_id: Type.String({
-					description: "The agent ID to check.",
+					description: "The subagent ID to check.",
 				}),
 				wait: Type.Optional(
 					Type.Boolean({
 						description:
-							"If true, wait for the agent to complete before returning. Default: false.",
+							"If true, wait for the subagent to complete before returning. Default: false.",
 					}),
 				),
 				verbose: Type.Optional(
 					Type.Boolean({
 						description:
-							"If true, include the agent's full conversation (messages + tool calls). Default: false.",
+							"If true, include the subagent's full conversation (messages + tool calls). Default: false.",
 					}),
 				),
 				timeout: Type.Optional(
 					Type.Number({
 						description:
-							"Seconds to wait when wait is true (optional, no default: wait until the agent finishes). " +
-							"An expired wait does not stop the agent; if its progress is unchanged since your last check, do not simply wait again.",
+							"Seconds to wait when wait is true (optional, no default: wait until the subagent finishes). " +
+							"An expired wait does not stop the subagent; if its progress is unchanged since your last check, do not simply wait again.",
 					}),
 				),
 			}),
@@ -241,7 +241,7 @@ export class GetResultTool {
 					.join(", ");
 				return new Text(
 					`${GLYPHS.toolCall} ` +
-						theme.fg("toolTitle", theme.bold("Get Agent Result")) +
+						theme.fg("toolTitle", theme.bold("Get Subagent Result")) +
 						"  " +
 						theme.fg("muted", args.agent_id) +
 						(notes ? " " + theme.fg("muted", `(${notes})`) : ""),
@@ -272,7 +272,7 @@ export class GetResultTool {
 	}
 }
 
-/** Throws on a timeout setTimeout cannot honor, worded as Pi's bash tool words it. */
+/** Throws when the timeout is non-finite, non-positive, or exceeds setTimeout's ceiling. */
 function validateTimeout(timeout: number | undefined): void {
 	if (timeout === undefined) return;
 	if (!Number.isFinite(timeout) || timeout <= 0) {

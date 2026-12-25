@@ -163,7 +163,7 @@ describe("TranscriptPane", () => {
     it("never paints a row wider than it was given", () => {
       const source = fakeSource({ sessionModel: () => SONNET_HIGH });
       for (const width of [6, 20, 57, 80]) {
-        const pane = makePane({ source, heading: { name: "Agent", modeLabel: "twin", description: "Refactor the auth module" } });
+        const pane = makePane({ source, heading: { name: "Subagent", modeLabel: "twin", description: "Refactor the auth module" } });
         for (const line of pane.render(width)) expect(visibleWidth(line), `width ${width}`).toBeLessThanOrEqual(width);
       }
     });
@@ -171,7 +171,7 @@ describe("TranscriptPane", () => {
     it("spends only two rows on chrome, leaving the rest to the transcript", () => {
       // 40 rows * 70% = 28 for the pane. A header and a footer leave a 26-row
       // viewport, of which 25 carry numbered text and one is the user-message
-      // component's own trailing row. The box cost four more and showed 21.
+      // component's own trailing row.
       const pane = makePane({
         tui: mockTui(40, 80),
         source: fakeSource({ getMessages: () => numbered }),
@@ -182,12 +182,12 @@ describe("TranscriptPane", () => {
   });
 
   describe("header rule", () => {
-    const heading: EntryHeading = { name: "Agent", modeLabel: "twin", description: "Refactor auth" };
+    const heading: EntryHeading = { name: "Subagent", modeLabel: "twin", description: "Refactor auth" };
     const headerAt = (width: number, sessionModel: SessionModel = SONNET_HIGH): string =>
       stripAnsi(makePane({ heading, source: fakeSource({ sessionModel: () => sessionModel }) }).render(width)[0] ?? "");
 
     it("names the agent, its mode, its task, its model, and its thinking level", () => {
-      expect(headerAt(80)).toBe(`── Agent (twin)  Refactor auth · anthropic/claude-sonnet-5 • high ${"─".repeat(14)}`);
+      expect(headerAt(80)).toBe(`── Subagent (twin)  Refactor auth · anthropic/claude-sonnet-5 • high ${"─".repeat(11)}`);
     });
 
     it("says 'thinking off' rather than a bare 'off'", () => {
@@ -199,11 +199,11 @@ describe("TranscriptPane", () => {
     });
 
     it("drops the task first as the width shrinks", () => {
-      expect(headerAt(55)).toBe(`── Agent (twin) · anthropic/claude-sonnet-5 • high ${"─".repeat(4)}`);
+      expect(headerAt(55)).toBe(`── Subagent (twin) · anthropic/claude-sonnet-5 • high ${"─".repeat(1)}`);
     });
 
     it("drops the model next, keeping the agent's name", () => {
-      expect(headerAt(30)).toBe(`── Agent (twin) ${"─".repeat(14)}`);
+      expect(headerAt(30)).toBe(`── Subagent (twin) ${"─".repeat(11)}`);
     });
   });
 
@@ -639,7 +639,7 @@ describe("SessionNavigatorHandler", () => {
     const [label] = (() => {
       // The handler labels entries identically to listNavigableAgents.
       return [
-        "Agent (Test task) · 2 tools · completed · 3.0s",
+        "Subagent (Test task) · 2 tools · completed · 3.0s",
       ];
     })();
     const ui = makeUI(label);
@@ -647,24 +647,23 @@ describe("SessionNavigatorHandler", () => {
     await handleWith(ui, [record]);
 
     expect(mountedPaneFactory(ui)).toEqual(expect.any(Function));
-    // Invariant #423: the handler is a reactive consumer — it sources the
-    // transcript and never reads tool definitions off the record itself; only
+    // The handler is a reactive consumer: it sources the transcript and never
+    // reads tool definitions off the record itself; only
     // the pane does, lazily, through the TranscriptSource at render time.
     expect(record.getToolDefinition).not.toHaveBeenCalled();
-    // Invoke the captured component factory and render to confirm it is sourced from the picked record.
     expect(renderCapturedPane(ui).some((l) => l.includes("picked agent reply"))).toBe(true);
   });
 
   it("heads the pane with the picked agent's name and task", async () => {
-    const ui = makeUI("Agent (Test task) · 2 tools · completed · 3.0s");
+    const ui = makeUI("Subagent (Test task) · 2 tools · completed · 3.0s");
     await handleWith(ui, [makeNavigable()]);
-    expect(stripAnsi(renderCapturedPane(ui)[0] ?? "").startsWith("── Agent (twin)  Test task ")).toBe(true);
+    expect(stripAnsi(renderCapturedPane(ui)[0] ?? "").startsWith("── Subagent (twin)  Test task ")).toBe(true);
   });
 
   it("mounts the transcript outside Pi's overlay compositor", async () => {
     // Regular-mode overlays are composited into the buffer that backs scrollback,
-    // so an overlay mount bakes the pane's chrome into terminal history (#733).
-    const ui = makeUI("Agent (Test task) · 2 tools · completed · 3.0s");
+    // so an overlay mount would bake the pane's chrome into terminal history.
+    const ui = makeUI("Subagent (Test task) · 2 tools · completed · 3.0s");
 
     await handleWith(ui, [makeNavigable()]);
 
@@ -736,7 +735,7 @@ describe("SessionNavigatorHandler", () => {
       id: "e1", description: "Old task", status: "completed", startedAt: 1000, completedAt: 4000, toolUses: 5,
       isSessionReady: () => false, outputFile: "/tasks/e1.jsonl",
     });
-    const ui = makeUI("Agent (Old task) · 5 tools · completed · 3.0s · session released (snapshot)");
+    const ui = makeUI("Subagent (Old task) · 5 tools · completed · 3.0s · session released (snapshot)");
 
     await handleWith(ui, [released], { readFile });
 
@@ -754,7 +753,7 @@ describe("SessionNavigatorHandler", () => {
         result: "done", startedAt: 1000, completedAt: 4000, outputFile: "/tasks/e1.jsonl", toolUses: 5,
       },
     };
-    const label = "Agent (Old task) · 5 tools · completed · 3.0s · session released (snapshot)";
+    const label = "Subagent (Old task) · 5 tools · completed · 3.0s · session released (snapshot)";
 
     it("offers the runs the session recorded", async () => {
       const ui = makeUI(undefined);
@@ -779,7 +778,7 @@ describe("SessionNavigatorHandler", () => {
       const ui = makeUI(undefined);
       await handleWith(ui, [], { sessionEntries: [stoppedWhileQueued] });
       expect(ui.select).toHaveBeenCalledWith("Subagent sessions", [
-        "Agent (Old task) · 5 tools · stopped · queued 3.0s · session released (snapshot)",
+        "Subagent (Old task) · 5 tools · stopped · queued 3.0s · session released (snapshot)",
       ]);
     });
   });
@@ -792,7 +791,7 @@ describe("SessionNavigatorHandler", () => {
       id: "e1", description: "Old task", status: "completed", startedAt: 1000, completedAt: 4000, toolUses: 5,
       isSessionReady: () => false, outputFile: "/tasks/e1.jsonl",
     });
-    const ui = makeUI("Agent (Old task) · 5 tools · completed · 3.0s · session released (snapshot)");
+    const ui = makeUI("Subagent (Old task) · 5 tools · completed · 3.0s · session released (snapshot)");
 
     await handleWith(ui, [released], { readFile });
 
