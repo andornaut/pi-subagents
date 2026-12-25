@@ -1,28 +1,10 @@
-# @andornaut/pi-subagents
+# Subagents
 
-[![CI](https://img.shields.io/github/actions/workflow/status/andornaut/pi-subagents/ci.yml?style=flat&logo=github&label=CI)](https://github.com/andornaut/pi-subagents/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg?style=flat)](https://opensource.org/licenses/MIT) [![TypeScript](https://img.shields.io/badge/TypeScript-6.x-3178C6?style=flat&logo=typescript&logoColor=white)](https://www.typescriptlang.org/) [![pnpm](https://img.shields.io/badge/pnpm-%3E%3D11-F69220?style=flat&logo=pnpm&logoColor=white)](https://pnpm.io/) [![Pi Package](https://img.shields.io/badge/Pi-Package-6366F1?style=flat)](https://pi.mariozechner.at/)
+[![Test](https://github.com/andornaut/pi-subagents/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/andornaut/pi-subagents/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/license/MIT)
 
-A user-owned [Pi](https://pi.dev) extension providing a focused, in-process sub-agent core.
+Pi extension that runs subagents in-process, with trusted project resources and bounded execution.
+Fork of @gotgenes/pi-subagents.
 Agents run inside the same Pi runtime with isolated sessions, their own tools, prompts, models, and thinking levels.
-
-> Imported from `@gotgenes/pi-subagents` 27.0.0 at upstream commit `2d621365b4b25892e9286837da81d74a0572f752`; itself a hard fork of `tintinweb/pi-subagents`.
-> See [NOTICE.md](./NOTICE.md) for exact provenance and the preserved MIT notice.
-
-## Hardening in this fork
-
-- **Project resources are denied by default.**
-  `.pi/agents/` and `.pi/subagents.json` require both the global `allowProjectResources: true` opt-in and Pi's project-trust decision.
-  A project cannot opt itself in.
-  The opt-in is machine-wide, not per-project.
-  Pi does not classify these paths as trust-requiring, so a repository containing only them may be trusted without a prompt.
-  Enable the opt-in only if you accept project resources from every repository Pi marks trusted; keep it false when you need per-project approval.
-- **Bounded execution:** normal spawns default to 30 turns with wrap-up warning.
-  Explicit `0` remains an operator-controlled unlimited option.
-- **Bounded context injection:** each model-facing tool result or notification is capped at 50,000 characters by default, preserving the head and a bounded tail for questions, updates, workspace notices, and transcript routes.
-  The cap is configurable through `/subagents:settings`.
-  Overlong paths use the session-viewer fallback, and full session records remain available.
-- **Standalone reproducibility:** committed lockfile, frozen-install CI, unit and composition tests, packaged public-type consumer checks, and isolated real-SDK project-policy checks.
-- **No companion plugin requirement:** this fork does not install or require Gotgenes permission, worktree, or other third-party packages.
 
 ## Features
 
@@ -46,16 +28,104 @@ Agents run inside the same Pi runtime with isolated sessions, their own tools, p
   Expandable to show the bounded report
 - **Event bus** — lifecycle events (`subagents:created`, `started`, `completed`, `failed`, `resuming`, `resumed`, `steered`, `compacted`) emitted via `pi.events`, enabling other extensions to react to sub-agent activity
 
-## Install
+### Hardening in this fork
 
-This fork is **not published to npm**.
-Installation is a separate approved action performed through `ansible-ctrl` on the controller only; the development workflow does not install it.
-Do not substitute the upstream Gotgenes npm package.
+- **Project resources are denied by default.**
+  `.pi/agents/` and `.pi/subagents.json` require both the global `allowProjectResources: true` opt-in and Pi's project-trust decision.
+  A project cannot opt itself in.
+  The opt-in is machine-wide, not per-project.
+  Pi does not classify these paths as trust-requiring, so a repository containing only them may be trusted without a prompt.
+  Enable the opt-in only if you accept project resources from every repository Pi marks trusted; keep it false when you need per-project approval.
+- **Bounded execution:** normal spawns default to 30 turns with wrap-up warning.
+  Explicit `0` remains an operator-controlled unlimited option.
+- **Bounded context injection:** each model-facing tool result or notification is capped at 50,000 characters by default, preserving the head and a bounded tail for questions, updates, workspace notices, and transcript routes.
+  The cap is configurable through `/subagents:settings`.
+  Overlong paths use the session-viewer fallback, and full session records remain available.
+- **Standalone reproducibility:** committed lockfile, frozen-install CI, unit and composition tests, packaged public-type consumer checks, and isolated real-SDK project-policy checks.
+- **No companion plugin requirement:** this fork does not install or require Gotgenes permission, worktree, or other third-party packages.
 
-For isolated development only, `pi -e ./src/index.ts` loads the extension directly.
-Use a disposable agent directory and synthetic fixtures; never point development at real credentials or secret-bearing configuration.
+## Requirements
 
-## Quick Start
+- [Pi](https://pi.dev) 1.0.0 or later
+- Node.js 22 or later
+
+## Installation
+
+```bash
+pi install npm:@andornaut/pi-subagents
+```
+
+Or from the repository:
+
+```bash
+pi install git:github.com/andornaut/pi-subagents
+```
+
+Do not install it together with `@gotgenes/pi-subagents`: both register the same tools.
+
+## Configuration
+
+Change settings with `/subagents:settings`.
+[Configuration](./docs/configuration.md) describes the agent types, custom agent files and the `subagents.json` settings file.
+
+### Turn Budget
+
+`max_turns` is the ceiling on a run: no turn after turn `max_turns` runs.
+Normal spawns default to **30 turns** when the call and agent declare no limit; trusted operator configuration can set another value or explicit `0` for unlimited.
+An agent is told its remaining budget while it still has room to finish:
+
+1. Once `wrapUpTurns` turns remain (a `/subagents:settings` value, default 2), the agent gets a context message stating how many turns it has left and that the harness stops it after that.
+   It reads that message on its next turn, and the message never forces an extra turn.
+   When every turn is a wrap-up turn, the budget is stated before the first one.
+2. If the agent is still calling tools on turn `max_turns`, the harness stops it and the run ends `aborted`.
+   An agent that gives its final answer on that turn finishes normally.
+
+Only successful turns count: a response that errored and was retried does not spend budget.
+The minimum `max_turns` is 2, one turn to work and one to answer; a smaller value runs with 2, and the spawn result says so.
+A resumed agent gets a fresh budget with its original ceiling.
+
+| Status      | Meaning                                   | Icon       |
+| ----------- | ----------------------------------------- | ---------- |
+| `completed` | Finished naturally                        | `✓` green  |
+| `completed` | Finished after the turn-budget warning    | `✓` yellow |
+| `aborted`   | Still working at the ceiling; stopped     | `✗` red    |
+| `stopped`   | User-initiated abort                      | `■` dim    |
+
+The budget itself is the `turnBudget` field (`{ used, maxTurns, phase }`) on the subagent record, tool-result details, notifications, and the terminal events.
+It is live while the agent runs: `used` counts the run's successful turns, `maxTurns` is absent for an unlimited run, and `phase` is `within`, then `warned` once the warning was sent, then `exhausted` when the harness stopped the run (always paired with `aborted`).
+The widget shows a warned agent's turn count in the warning color.
+
+### Model Text Bounds
+
+Every model-facing tool result and notification is capped at **50,000 UTF-16 code units** by default.
+Set **Model message cap** (`maxModelTextChars`) in `/subagents:settings` to any integer from 1,024 through 1,000,000; new results and notifications use the current value immediately.
+This covers foreground results, resumes, `get_subagent_result` (including verbose conversations), completion notifications, mid-run updates, workspace notices, and shutdown notices.
+Truncation preserves the head and a bounded tail, so short questions, updates, workspace notices, and transcript pointers remain actionable.
+A usable transcript path is included when available; an overlong path or a missing path uses `/subagents:sessions` rather than a truncated path presented as usable.
+The underlying session transcript and cross-extension service record are not truncated.
+
+Each child's `notify_parent` update has a separate **2,000 UTF-16 code unit** cap by default.
+Set **Mid-run update cap** (`maxUpdateMessageChars`) in `/subagents:settings` to any integer from 1 through 1,000,000; children created afterwards use the current value, and the child is told when its update is cut.
+The parent-side model-message cap still applies to the resulting notification.
+
+### Concurrency
+
+Background agents are subject to a configurable concurrency limit (default: 4).
+Excess agents are automatically queued and start as running agents complete.
+A background resume counts as well: at the limit it queues behind the agents already waiting, and while it waits, another resume of the same agent is refused as `resume-queued`.
+The widget shows queued agents as a collapsed count.
+It also bounds its own height to the terminal's, collapsing the agents that do not fit into a `+N more` summary, so a short pane keeps its conversation visible.
+
+Foreground agents bypass the queue, and so does a foreground resume.
+The `subagent` tool runs the tool calls of one assistant message one at a time, so several foreground spawns or resumes in a message run in call order rather than at once.
+That applies to every other tool call in a message that includes a `subagent` call too (a `read` or `bash` beside it waits its turn); issue parallel work with `run_in_background: true`, whose launch returns at once.
+
+Stopping a still-queued agent produces the same completion notification a running agent's stop does.
+Because that agent never started, the notification says so and offers no result to collect.
+
+## Usage
+
+### Quick Start
 
 The parent agent spawns sub-agents using the `subagent` tool:
 
@@ -71,7 +141,7 @@ subagent({
 Foreground agents block until complete and return results inline.
 Background agents return an ID immediately and notify you on completion.
 
-## UI
+### UI
 
 The extension renders a persistent widget above the editor showing the agents whose current run is in the background (foreground runs, resumes included, are rendered inline by the `subagent` tool's progress stream):
 
@@ -122,9 +192,9 @@ Background agent completion notifications render as styled boxes:
 
 The LLM receives structured `<task-notification>` XML for parsing, while the user sees the themed visual.
 
-## Tools
+### Tools
 
-### `subagent`
+#### `subagent`
 
 Launch a sub-agent.
 
@@ -148,7 +218,7 @@ Only the call's own flag does this; an agent file's `run_in_background` default 
 A background resume shows in the widget regardless of the mode the agent was spawned in, and a foreground resume streams its progress inline.
 Like a background spawn, a background resume waits for a slot when the [concurrency limit](#concurrency) is reached, and its result says it was queued.
 
-### `get_subagent_result`
+#### `get_subagent_result`
 
 Check status and retrieve results from a background agent.
 
@@ -167,7 +237,7 @@ The result renders as a compact three-line summary — status, stats, descriptio
 Press `Ctrl+O` to expand it to the full report, bounded so a long result cannot fill the terminal; the expanded view names the transcript path when it withholds anything.
 The complete report, including the conversation `verbose` requests, always reaches the model regardless of what the terminal shows.
 
-### `steer_subagent`
+#### `steer_subagent`
 
 Send a steering message to a running agent.
 The message interrupts after the current tool execution.
@@ -177,20 +247,20 @@ The message interrupts after the current tool execution.
 | `agent_id` | string | yes      | Agent ID to steer                         |
 | `message`  | string | yes      | Message to inject into agent conversation |
 
-## Commands
+### Commands
 
 | Command               | Description                                                                                     |
 | --------------------- | ----------------------------------------------------------------------------------------------- |
 | `/subagents:settings` | Configure subagent settings (concurrency, turn and message limits, retention, interrupt policy) |
 | `/subagents:sessions` | View a subagent's session transcript (read-only)                                                |
 
-### `/subagents:settings`
+#### `/subagents:settings`
 
 Interactive list to tune runtime settings — max concurrency, default max turns, wrap-up turns, model-message and mid-run-update character caps, the two session-retention windows, and whether ESC aborts every subagent.
 The numeric settings open an input prompt; the abort-on-ESC and mid-run-update entries are direct flips.
 Changes persist across Pi restarts only when project resources are enabled; otherwise they remain session-only and the command returns a warning (see [Persistent Settings](./docs/configuration.md#persistent-settings)).
 
-### `/subagents:sessions`
+#### `/subagents:sessions`
 
 Pick any subagent — running, or completed with its live session already released — and read its full session transcript in pi's native per-entry viewer.
 Read-only: no steering, no session takeover (steering lives in the `steer_subagent` tool and the background widget).
@@ -216,62 +286,7 @@ On a narrower terminal the footer drops that key first and then the other key hi
 
 Creating and editing agent definitions is not a command — write an agent `.md` file in your editor, or ask a pi session to generate one (see [Custom Agents](./docs/configuration.md#custom-agents)).
 
-## Turn Budget
-
-`max_turns` is the ceiling on a run: no turn after turn `max_turns` runs.
-Normal spawns default to **30 turns** when the call and agent declare no limit; trusted operator configuration can set another value or explicit `0` for unlimited.
-An agent is told its remaining budget while it still has room to finish:
-
-1. Once `wrapUpTurns` turns remain (a `/subagents:settings` value, default 2), the agent gets a context message stating how many turns it has left and that the harness stops it after that.
-   It reads that message on its next turn, and the message never forces an extra turn.
-   When every turn is a wrap-up turn, the budget is stated before the first one.
-2. If the agent is still calling tools on turn `max_turns`, the harness stops it and the run ends `aborted`.
-   An agent that gives its final answer on that turn finishes normally.
-
-Only successful turns count: a response that errored and was retried does not spend budget.
-The minimum `max_turns` is 2, one turn to work and one to answer; a smaller value runs with 2, and the spawn result says so.
-A resumed agent gets a fresh budget with its original ceiling.
-
-| Status      | Meaning                                   | Icon       |
-| ----------- | ----------------------------------------- | ---------- |
-| `completed` | Finished naturally                        | `✓` green  |
-| `completed` | Finished after the turn-budget warning    | `✓` yellow |
-| `aborted`   | Still working at the ceiling; stopped     | `✗` red    |
-| `stopped`   | User-initiated abort                      | `■` dim    |
-
-The budget itself is the `turnBudget` field (`{ used, maxTurns, phase }`) on the subagent record, tool-result details, notifications, and the terminal events.
-It is live while the agent runs: `used` counts the run's successful turns, `maxTurns` is absent for an unlimited run, and `phase` is `within`, then `warned` once the warning was sent, then `exhausted` when the harness stopped the run (always paired with `aborted`).
-The widget shows a warned agent's turn count in the warning color.
-
-## Model Text Bounds
-
-Every model-facing tool result and notification is capped at **50,000 UTF-16 code units** by default.
-Set **Model message cap** (`maxModelTextChars`) in `/subagents:settings` to any integer from 1,024 through 1,000,000; new results and notifications use the current value immediately.
-This covers foreground results, resumes, `get_subagent_result` (including verbose conversations), completion notifications, mid-run updates, workspace notices, and shutdown notices.
-Truncation preserves the head and a bounded tail, so short questions, updates, workspace notices, and transcript pointers remain actionable.
-A usable transcript path is included when available; an overlong path or a missing path uses `/subagents:sessions` rather than a truncated path presented as usable.
-The underlying session transcript and cross-extension service record are not truncated.
-
-Each child's `notify_parent` update has a separate **2,000 UTF-16 code unit** cap by default.
-Set **Mid-run update cap** (`maxUpdateMessageChars`) in `/subagents:settings` to any integer from 1 through 1,000,000; children created afterwards use the current value, and the child is told when its update is cut.
-The parent-side model-message cap still applies to the resulting notification.
-
-## Concurrency
-
-Background agents are subject to a configurable concurrency limit (default: 4).
-Excess agents are automatically queued and start as running agents complete.
-A background resume counts as well: at the limit it queues behind the agents already waiting, and while it waits, another resume of the same agent is refused as `resume-queued`.
-The widget shows queued agents as a collapsed count.
-It also bounds its own height to the terminal's, collapsing the agents that do not fit into a `+N more` summary, so a short pane keeps its conversation visible.
-
-Foreground agents bypass the queue, and so does a foreground resume.
-The `subagent` tool runs the tool calls of one assistant message one at a time, so several foreground spawns or resumes in a message run in call order rather than at once.
-That applies to every other tool call in a message that includes a `subagent` call too (a `read` or `bash` beside it waits its turn); issue parallel work with `run_in_background: true`, whose launch returns at once.
-
-Stopping a still-queued agent produces the same completion notification a running agent's stop does.
-Because that agent never started, the notification says so and offers no result to collect.
-
-## When the parent session ends
+### When the parent session ends
 
 Reloading (`/reload`), quitting, starting or switching to another session, and forking all stop every running and queued subagent, and Pi gives extensions no way to defer or cancel them.
 When that stops anything, the parent session gets one message listing each stopped agent: its ID, type, and description, whether it was running or still queued, and its transcript path when it has one.
@@ -280,7 +295,7 @@ The message starts no turn; the parent agent reads it on its next one, so neithe
 Pi refuses `/reload` only while the parent itself is responding, so a background agent is still exposed to it.
 Let background agents finish, or collect their results, before reloading.
 
-## Child session lifecycle
+### Child session lifecycle
 
 A child session runs in the parent's process but is a full Pi session with its own extension set.
 It receives the standard pair of session lifecycle events:
@@ -298,9 +313,8 @@ Each child's shutdown is bounded: a handler that never resolves is abandoned aft
 
 If you author an extension that runs in children, note that its `session_shutdown` handler now fires **once per child session** in addition to once for the parent.
 A handler that flushes a log, writes a summary, or closes a shared resource should be safe to run repeatedly within one process.
-Before this behavior existed, children fired `session_start` with no matching shutdown, so extension-owned resources accumulated for the life of the parent process.
 
-## Events
+### Events
 
 Agent lifecycle events are emitted via `pi.events.emit()` so other extensions can react:
 
@@ -321,44 +335,11 @@ Agent lifecycle events are emitted via `pi.events.emit()` so other extensions ca
 `cacheRead` is excluded — each turn's `cacheRead` is the cumulative cached prefix re-read on that one API call, so summing per-message would over-count it.
 Use `contextUsage.percent` (surfaced as `(NN%)` in the widget) for current context size.
 
-## Worktree Isolation
-
-Worktree isolation is not included in this fork, and no companion package is required.
-The `WorkspaceProvider` seam remains available for a reviewed, user-owned provider that needs an isolated working directory.
-The earlier `isolation: "worktree"` spawn flag and `isolation:` frontmatter key were removed from the core.
-
-## Removed: agent memory and skill preloading
-
-Persistent agent memory (the `memory:` frontmatter key) and skill preloading (the `skills:` frontmatter key) were removed when the core was slimmed down.
-Children inherit the parent's skills and extensions by default, so the `isolated`, `extensions`, and `skills` frontmatter keys no longer exist.
-They inherit the parent's [project-trust decision](./docs/configuration.md#project-trust-in-child-sessions) too: a child of an untrusted parent loads none of the project's own extensions, skills, or settings.
-Package-level extension opt-outs live in the [`excludedExtensionPackages`](./docs/configuration.md#excluding-package-extensions-from-children) setting rather than agent frontmatter.
-
-## Migrating from `disallowed_tools`
-
-The `disallowed_tools` frontmatter field has been removed.
-Use the agent's explicit `tools:` allowlist instead; no permission plugin is required:
-
-```yaml
-# Before (no longer supported)
-disallowed_tools: bash
-
-# After: read-only tools only
-tools: read, grep, find, ls
-```
-
-## Permission and child policy
-
-This fork does not install or require a third-party permission system.
-Agent `tools:` frontmatter provides the capability allowlist, children inherit the parent's project-trust decision, and `excludedExtensionPackages` can keep selected parent packages out of child sessions.
-Review the resulting child tool set whenever an exclusion is used: an excluded extension contributes no tools, which can leave a child less restricted or less capable than intended.
-Lifecycle events remain available for reviewed, user-owned policy extensions.
-
-## For Extension Authors
+### For Extension Authors
 
 This package exposes two public subpath exports for companion extensions to import from the published tarball.
 
-### `@andornaut/pi-subagents` — cross-extension service contract
+#### `@andornaut/pi-subagents` — cross-extension service contract
 
 Access the subagent service from another extension at runtime:
 
@@ -371,7 +352,7 @@ svc?.spawn("Explore", "Check for stale TODOs");
 Declare this package as an optional peer dependency.
 See `src/service/service.ts` for the full `SubagentsService` interface and the `WorkspaceProvider` seam.
 
-#### `spawn` contract
+##### `spawn` contract
 
 `spawn` returns the new agent's id immediately — it never waits for the run.
 Use `getRecord(id)` to poll, `steer` to send a message, and the `subagents:completed` event to learn when it finished.
@@ -396,7 +377,7 @@ Pass `foreground` explicitly and it wins outright, whatever the frontmatter says
 
 A spawned agent is a first-class citizen of the runtime: it appears in the background widget, carries its parent's session identity so permission prompts route correctly, and nests its session file under the parent's.
 
-#### `getRecord` / `listAgents` contract
+##### `getRecord` / `listAgents` contract
 
 Both return `SubagentRecord`, a by-value snapshot: nothing in it changes after you receive it, and writing to it cannot reach the agent.
 Poll again for fresh data.
@@ -413,7 +394,7 @@ A pulled snapshot of momentary state would be stale on arrival; [decision 0005](
 `SubagentRecord` and `SubagentsService` are types this package produces and you read — not contracts to implement.
 A new field is therefore a minor release; use a cast or a `Partial<>` for a test double rather than implementing either type.
 
-#### `resume` contract
+##### `resume` contract
 
 `resume(id, prompt, options?)` continues a settled agent's session, and is the one service call that waits: it resolves when the resumed run reaches a terminal state, carrying the terminal snapshot.
 A caller that does not need the outcome can ignore the promise.
@@ -444,7 +425,7 @@ Pass `signal` to cancel the resumed turn loop.
 It is wired through the record's own lever, so it ends the resume exactly as `abort(id)` does — either cancel reaches the same run, and the record reads `stopped`.
 A signal that has already fired stops the resume before its first turn.
 
-### `@andornaut/pi-subagents/settings` — layered config loader
+#### `@andornaut/pi-subagents/settings` — layered config loader
 
 Extensions that store configuration in JSON files can use the shared loaders.
 The global file (`<agentDir>/<filename>`) is always available.
@@ -491,7 +472,7 @@ const projectConfig = loadProjectSettings(source, true);
 All return `Partial<T>` (all fields optional), so apply your defaults after the call.
 Missing files are silent; malformed files in an authorized layer warn and fall back to `{}` for that layer.
 
-### Extensions that append to the system prompt
+#### Extensions that append to the system prompt
 
 If your extension appends to the system prompt from a `before_agent_start` handler, your parent-session block does **not** ride into child sessions.
 A child inherits only the stable part of the parent's prompt — everything Pi assembled ahead of the skills catalogue, and ahead of `<project_context>` too for a child running in its own workspace — so anything appended after that is dropped.
@@ -513,7 +494,24 @@ An extension that states something **per session** — which tools this session 
 Editing that region rewrites bytes the child inherited from its parent, which ends the prefix the two share ([#890](https://github.com/gotgenes/pi-packages/issues/890)).
 Pi's own `<tools>` and `<rules>` sections are the exception: they describe one session's tools, so a child drops its parent's copies, and a per-session tool statement belongs after `<cwd>` ([ADR 0011](./docs/decisions/0011-tool-surface-sections-are-session-resolved.md)).
 
-## Scope and non-goals
+## Privacy and safety
+
+This fork does not install or require a third-party permission system.
+Agent `tools:` frontmatter provides the capability allowlist, children inherit the parent's project-trust decision, and `excludedExtensionPackages` can keep selected parent packages out of child sessions.
+Review the resulting child tool set whenever an exclusion is used: an excluded extension contributes no tools, which can leave a child less restricted or less capable than intended.
+Lifecycle events remain available for reviewed, user-owned policy extensions.
+
+Children inherit the parent's skills and extensions by default, and the parent's [project-trust decision](./docs/configuration.md#project-trust-in-child-sessions): a child of an untrusted parent loads none of the project's own extensions, skills, or settings.
+Package-level extension opt-outs live in the [`excludedExtensionPackages`](./docs/configuration.md#excluding-package-extensions-from-children) setting.
+
+## Limitations
+
+### Worktree Isolation
+
+Worktree isolation is not included in this fork, and no companion package is required.
+The `WorkspaceProvider` seam remains available for a reviewed, user-owned provider that needs an isolated working directory.
+
+### Scope and non-goals
 
 **Purpose.**
 A minimal, in-process sub-agent core.
@@ -529,7 +527,7 @@ Anything attaching to the core either subscribes to a lifecycle event, or regist
 - _Capability the fork deliberately left behind._
   Scheduling, cross-extension RPC, model-scope enforcement, and a built-in tool denylist belong to upstream — see [Relationship to upstream](#relationship-to-upstream).
 - _Policy about what a child may do._
-  Capability allowlists belong to reviewed agent configuration and operator policy, not to an untrusted project file — see [Migrating from `disallowed_tools`](#migrating-from-disallowed_tools).
+  Capability allowlists belong to reviewed agent configuration and operator policy, not to an untrusted project file.
 - _Widening a child's tool allowlist with **capability** tools on the agent's behalf._
   An agent's `tools:` frontmatter is the only thing that admits a capability tool, and no settings key may name one, because a settings-level list would hand a read-only `Explore` agent write-capable tools from a file its author never saw.
   The core does install its own protocol in every child — the `<active_agent>` tag, the parent-context prefix, and the `ask_parent` / `notify_parent` tools — none of which reaches the filesystem, the shell, or the network.
@@ -546,7 +544,21 @@ Worktree isolation → a reviewed, user-owned `WorkspaceProvider`.
 Timed dispatch, telemetry, and alternate UIs → a consumer over the lifecycle events and the typed service.
 Upstream comparison and history → [`NOTICE.md`](./NOTICE.md) and [Comparison with upstream](./docs/comparison-with-upstream.md).
 
-## Documentation
+## Developing
+
+Requires Node.js 22 or later and pnpm.
+
+```bash
+pnpm install --frozen-lockfile --ignore-scripts
+pnpm check:all
+pi -e ./src/index.ts  # Load the extension for one run
+```
+
+### Architecture
+
+This extension is a minimal, composable core: it owns agent spawning, execution, and result retrieval, and exposes a typed `SubagentsService` plus lifecycle events that other extensions build on.
+
+### Documentation
 
 | Document                                                       | Contents                                                                                                       |
 | -------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
@@ -554,18 +566,14 @@ Upstream comparison and history → [`NOTICE.md`](./NOTICE.md) and [Comparison w
 | [Architecture](./docs/architecture/architecture.md)            | Design principles, domain decomposition, module dependency flow, Mermaid diagrams, and the improvement roadmap |
 | [Comparison with upstream](./docs/comparison-with-upstream.md) | Feature-by-feature comparison against the current upstream release                                             |
 
-## Architecture
-
-This extension is a minimal, composable core: it owns agent spawning, execution, and result retrieval, and exposes a typed `SubagentsService` plus lifecycle events that other extensions build on.
-
-## Relationship to upstream
-
-This package is an Andornaut hardening fork of `@gotgenes/pi-subagents` 27.0.0, itself a hard fork of `tintinweb/pi-subagents`.
-It preserves the minimal core, typed service API, and lifecycle events while adding fail-closed project-resource policy, bounded turns, bounded model text, and a standalone reproducible build.
-It does not install upstream companion packages or publish an npm alternative.
-
-See [NOTICE.md](./NOTICE.md) for exact provenance and [Comparison with upstream](./docs/comparison-with-upstream.md) for the inherited architectural comparison.
-
 ## License
 
-MIT — [tintinweb](https://github.com/tintinweb) (upstream) and [Chris Lasher](https://github.com/gotgenes) (fork)
+[MIT](./LICENSE), by [tintinweb](https://github.com/tintinweb) and [Chris Lasher](https://github.com/gotgenes), whose packages this one is based on.
+
+### Relationship to upstream
+
+This package is a hardening fork of `@gotgenes/pi-subagents` 27.0.0, itself a hard fork of `tintinweb/pi-subagents`.
+It preserves the minimal core, typed service API, and lifecycle events while adding fail-closed project-resource policy, bounded turns, bounded model text, and a standalone reproducible build.
+It does not install upstream companion packages.
+
+See [NOTICE.md](./NOTICE.md) for exact provenance and [Comparison with upstream](./docs/comparison-with-upstream.md) for the inherited architectural comparison.

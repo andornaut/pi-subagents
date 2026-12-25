@@ -1,7 +1,6 @@
 {
   "name": "@andornaut/pi-subagents",
-  "version": "27.0.0-andornaut.1",
-  "private": true,
+  "version": "27.1.0",
   "type": "module",
   "packageManager": "pnpm@12.21.0",
   "exports": {
@@ -18,21 +17,22 @@
     "src",
     "dist",
     "docs/*.md",
-    "docs/architecture",
-    "docs/assets",
-    "docs/decisions",
-    "CHANGELOG.md",
     "NOTICE.md"
   ],
   "imports": {
     "#src/*": "./src/*",
     "#test/*": "./test/*"
   },
-  "description": "Private user-owned hardening fork of the focused in-process Pi sub-agent core, with trusted project-resource policy and bounded execution.",
-  "author": {
-    "name": "Chris Lasher"
-  },
+  "description": "Pi extension that runs subagents in-process, with trusted project resources and bounded execution. Fork of @gotgenes/pi-subagents.",
+  "author": "andornaut",
+  "contributors": [
+    "Chris Lasher (https://github.com/gotgenes)",
+    "tintinweb (https://github.com/tintinweb)"
+  ],
   "license": "MIT",
+  "publishConfig": {
+    "access": "public"
+  },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/andornaut/pi-subagents.git"
@@ -43,11 +43,9 @@
   },
   "keywords": [
     "pi-package",
-    "pi",
     "pi-extension",
-    "subagent",
-    "agent",
-    "autonomous"
+    "subagents",
+    "agents"
   ],
   "peerDependencies": {
     "@earendil-works/pi-ai": ">=1.0.0",
