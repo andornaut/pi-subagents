@@ -17,6 +17,10 @@ overrides:
   "@earendil-works/pi-mcp": "1.0.0"
   "@earendil-works/pi-telemetry": "1.0.0"
   "@earendil-works/pi-tui": "1.0.0"
+  # Patched releases of development-only transitive dependencies.
+  cross-spawn: "7.1.2"
+  minimatch: "11.0.23"
+  undici: "8.14.1"
 
 catalog:
   "@biomejs/biome": "^2.6.8"
@@ -26,7 +30,10 @@ catalog:
   globals: "^17.14.0"
   rollup: "^4.68.8"
   rollup-plugin-dts: "^6.5.1"
-  rumdl: "0.3.5"
   typescript: "npm:@typescript/typescript6@^6.0.2"
   typescript-eslint: "^8.73.0"
   vitest: "^5.1.1"
+
+minimumReleaseAgeExclude:
+  - "@isaacs/nonrecursive-glob-match@1.1.11"
+  - minimatch@11.0.23

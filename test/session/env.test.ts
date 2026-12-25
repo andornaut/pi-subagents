@@ -24,10 +24,16 @@ function mockExec(): ShellExec {
 }
 
 describe("detectEnv", () => {
-  it("detects git repo in current project", async () => {
-    const env = await detectEnv(mockExec(), process.cwd());
-    expect(env.isGitRepo).toBe(true);
-    expect(env.platform).toBe(process.platform);
+  it("detects a git repo", async () => {
+    const tmpDir = mkdtempSync(join(tmpdir(), "pi-env-repo-"));
+    try {
+      execSync("git init", { cwd: tmpDir, stdio: "pipe" });
+      const env = await detectEnv(mockExec(), tmpDir);
+      expect(env.isGitRepo).toBe(true);
+      expect(env.platform).toBe(process.platform);
+    } finally {
+      rmSync(tmpDir, { recursive: true, force: true });
+    }
   });
 
   it("returns branch name when on a branch", async () => {

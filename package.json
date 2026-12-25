@@ -1,6 +1,35 @@
 {
   "name": "@andornaut/pi-subagents",
   "version": "27.1.0",
+  "description": "Pi extension that runs subagents in-process, with trusted project resources and bounded execution. Fork of @gotgenes/pi-subagents.",
+  "license": "MIT",
+  "author": "andornaut",
+  "contributors": [
+    "Chris Lasher (https://github.com/gotgenes)",
+    "tintinweb (https://github.com/tintinweb)"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/andornaut/pi-subagents.git"
+  },
+  "bugs": {
+    "url": "https://github.com/andornaut/pi-subagents/issues"
+  },
+  "homepage": "https://github.com/andornaut/pi-subagents#readme",
+  "publishConfig": {
+    "access": "public"
+  },
+  "keywords": [
+    "pi-package",
+    "pi-extension",
+    "subagents",
+    "agents"
+  ],
+  "pi": {
+    "extensions": [
+      "./src/index.ts"
+    ]
+  },
   "type": "module",
   "packageManager": "pnpm@12.21.0",
   "exports": {
@@ -13,60 +42,24 @@
       "default": "./src/layered-settings.ts"
     }
   },
+  "imports": {
+    "#src/*": "./src/*",
+    "#test/*": "./test/*"
+  },
   "files": [
     "src",
     "dist",
     "docs/*.md",
     "NOTICE.md"
   ],
-  "imports": {
-    "#src/*": "./src/*",
-    "#test/*": "./test/*"
+  "engines": {
+    "node": ">=22"
   },
-  "description": "Pi extension that runs subagents in-process, with trusted project resources and bounded execution. Fork of @gotgenes/pi-subagents.",
-  "author": "andornaut",
-  "contributors": [
-    "Chris Lasher (https://github.com/gotgenes)",
-    "tintinweb (https://github.com/tintinweb)"
-  ],
-  "license": "MIT",
-  "publishConfig": {
-    "access": "public"
-  },
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/andornaut/pi-subagents.git"
-  },
-  "homepage": "https://github.com/andornaut/pi-subagents#readme",
-  "bugs": {
-    "url": "https://github.com/andornaut/pi-subagents/issues"
-  },
-  "keywords": [
-    "pi-package",
-    "pi-extension",
-    "subagents",
-    "agents"
-  ],
   "peerDependencies": {
     "@earendil-works/pi-ai": ">=1.0.0",
     "@earendil-works/pi-coding-agent": ">=1.0.0",
     "@earendil-works/pi-tui": ">=1.0.0",
     "typebox": "*"
-  },
-  "engines": {
-    "node": ">=22"
-  },
-  "scripts": {
-    "check": "tsc --noEmit",
-    "check:all": "pnpm run check && pnpm run lint && pnpm run test && pnpm run verify:public-types && pnpm run verify:policy",
-    "build:types": "rollup -c rollup.dts.config.mjs",
-    "prepack": "pnpm run build:types",
-    "verify:public-types": "bash scripts/verify-public-types.sh",
-    "verify:policy": "node scripts/verify-policy.mjs",
-    "test": "vitest run",
-    "test:watch": "vitest",
-    "lint:md": "rumdl check *.md docs/**/*.md",
-    "lint": "biome check . && eslint . && pnpm run lint:md"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.8",
@@ -79,15 +72,20 @@
     "globals": "17.14.0",
     "rollup": "4.68.8",
     "rollup-plugin-dts": "6.5.1",
-    "rumdl": "0.3.5",
     "typebox": "1.3.7",
     "typescript": "npm:@typescript/typescript6@6.0.2",
     "typescript-eslint": "8.73.0",
     "vitest": "5.1.1"
   },
-  "pi": {
-    "extensions": [
-      "./src/index.ts"
-    ]
+  "scripts": {
+    "check": "tsc --noEmit",
+    "check:all": "pnpm run check && pnpm run lint && pnpm run test && pnpm run verify:public-types && pnpm run verify:policy",
+    "build:types": "rollup -c rollup.dts.config.mjs",
+    "prepack": "pnpm run build:types",
+    "verify:public-types": "bash scripts/verify-public-types.sh",
+    "verify:policy": "node scripts/verify-policy.mjs",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "lint": "biome check . && eslint ."
   }
 }
