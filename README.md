@@ -1,10 +1,11 @@
 # Subagents
 
-[![Test](https://github.com/andornaut/pi-subagents/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/andornaut/pi-subagents/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/license/MIT)
+[![Test](https://github.com/andornaut/pi-subagents/actions/workflows/test.yml/badge.svg?branch=main&event=push)](https://github.com/andornaut/pi-subagents/actions/workflows/test.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/license/MIT)
 
-Pi extension that runs subagents in-process, with trusted project resources and bounded execution.
-Fork of @gotgenes/pi-subagents.
-Agents run inside the same Pi runtime with isolated sessions, their own tools, prompts, models, and thinking levels.
+Pi extension that runs subagents in-process, with trusted project resources and bounded execution. Agents run inside the same Pi runtime with isolated sessions, their own tools, prompts, models, and thinking levels.
+
+Fork of [`@gotgenes/pi-subagents`](https://github.com/gotgenes/pi-packages/tree/main/packages/pi-subagents).
 
 ## Features
 
@@ -546,12 +547,20 @@ Upstream comparison and history → [`NOTICE.md`](./NOTICE.md) and [Comparison w
 
 ## Developing
 
-Requires Node.js 22 or later and pnpm.
+Requires Node.js `22` or later, pnpm, GNU Make, Bash, Git, GNU coreutils/findutils, POSIX awk and Docker. CI uses Docker `29.10.2`. Container checks follow the [container check contract](./docs/container-checks.md).
+
+```bash
+make check  # Static checks, all tests, Markdown lint, ShellCheck and package checks
+make lint   # Static checks, Markdown lint and ShellCheck
+make test   # Unit, composition and project-policy tests
+make build  # Public type check and package dry run
+```
+
+To load a local checkout for one run:
 
 ```bash
 pnpm install --frozen-lockfile --ignore-scripts
-pnpm check:all
-pi -e ./src/index.ts  # Load the extension for one run
+pi -e ./src/index.ts
 ```
 
 ### Architecture

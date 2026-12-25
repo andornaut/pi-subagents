@@ -1,0 +1,28 @@
+#!/bin/sh
+set -eu
+action=${1:?Expected check, lint, test or build}
+case "$action" in check|lint|test|build) ;; *) exit 2 ;; esac
+if [ "$action" = check ] || [ "$action" = lint ]; then
+    for script in tests/container/stock tests/container/check-stock scripts/verify-public-types.sh; do
+        bash -n "$script"
+    done
+    for script in tests/container/checks tests/container/markdown; do
+        sh -n "$script"
+    done
+fi
+npm install --global --prefix "$HOME/pnpm" --no-audit --no-fund pnpm@12.21.0 >&2
+PATH="$HOME/pnpm/bin:$PATH"
+export PATH
+pnpm install --frozen-lockfile --ignore-scripts >&2
+if [ "$action" = check ] || [ "$action" = lint ]; then
+    pnpm run check >&2
+    pnpm run lint >&2
+fi
+if [ "$action" = check ] || [ "$action" = test ]; then
+    pnpm run test >&2
+    pnpm run verify:policy >&2
+fi
+if [ "$action" = check ] || [ "$action" = build ]; then
+    pnpm run verify:public-types >&2
+    npm pack --dry-run --ignore-scripts >&2
+fi
