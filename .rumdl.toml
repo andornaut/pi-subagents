@@ -1,5 +1,4 @@
 [global]
-exclude = ["**/CHANGELOG.md"]
 disable = ["MD041"]
 extend-enable = ["MD060"]
 

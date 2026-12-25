@@ -1,6 +1,6 @@
 # Upstream provenance
 
-This user-owned Andornaut fork imported `@gotgenes/pi-subagents` **27.0.0** from:
+This fork imported `@gotgenes/pi-subagents` **27.0.0** from:
 
 - Repository: `gotgenes/pi-packages`
 - Package directory: `packages/pi-subagents`
@@ -15,8 +15,7 @@ Subtree filtering rewrote commit hashes; it did not change the imported source t
 
 The Gotgenes package describes itself as a hard fork of `tintinweb/pi-subagents`.
 The original MIT license and its `Copyright (c) 2026 tintinweb` notice are preserved in `LICENSE`.
-Upstream package history, changelog, and historical design documents are retained for attribution and auditability.
+Upstream package history and historical design documents are retained for attribution and auditability.
 
 Andornaut's changes are tracked separately from `upstream-v27.0.0`.
-The source repository is public; the package remains marked `private: true`, and no npm publication is planned.
-Installation uses only an approved, reviewed Andornaut Git revision through `ansible-ctrl`, not the upstream npm package.
+They are published to npm as `@andornaut/pi-subagents`.
