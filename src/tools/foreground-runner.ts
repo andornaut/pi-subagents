@@ -111,7 +111,7 @@ export async function runForeground(
       ? `\nFull transcript available at: ${record.outputFile}`
       : "";
     return textResult(
-      `${noteText}Agent failed: ${record.error}\nAgent ID: ${record.id}${transcriptLine}` +
+      `${noteText}Subagent failed: ${record.error}\nSubagent ID: ${record.id}${transcriptLine}` +
         renderRunUpdates(record.runUpdates) +
         renderWorkspaceNotice(record.workspaceNotice),
       details,
@@ -124,8 +124,8 @@ export async function runForeground(
   const statsParts = [`${record.toolUses} tool uses`];
   if (tokenText) statsParts.push(tokenText);
   return textResult(
-    `${noteText}Agent completed in ${formatMs(durationMs)} (${statsParts.join(", ")})${renderStatusNote(record)}.\n` +
-      `Agent ID: ${record.id}\n\n` +
+    `${noteText}Subagent completed in ${formatMs(durationMs)} (${statsParts.join(", ")})${renderStatusNote(record)}.\n` +
+      `Subagent ID: ${record.id}\n\n` +
       renderOutcomeBody(record) +
       renderOutcomeAddenda(record),
     details,

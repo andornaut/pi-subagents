@@ -1,5 +1,5 @@
 /**
- * result-renderer.ts — Pure per-status rendering functions for Agent tool results.
+ * result-renderer.ts - Pure per-status rendering functions for subagent tool results.
  *
  * All functions are stateless: they receive AgentDetails and a Theme, returning
  * formatted strings. No SDK types, no timers, no side effects.
@@ -11,8 +11,6 @@ import { type TurnBudget, wrappedUpAtTurnLimit } from "#src/lifecycle/turn-limit
 import type { AgentDetails, Theme } from "#src/ui/display";
 import { formatMs, formatTurnBudget } from "#src/ui/display";
 import { GLYPHS, SPINNER } from "#src/ui/glyphs";
-
-// ---- Dispatcher ----
 
 /** Dispatch to the per-status renderer based on details.status and isPartial. */
 export function renderAgentResult(
@@ -29,8 +27,6 @@ export function renderAgentResult(
 	if (details.status === "stopped") return renderStopped(details, theme);
 	return renderFailed(details, theme);
 }
-
-// ---- Per-status renderers ----
 
 /** Render running/partial status: spinner + stats + activity line. */
 export function renderRunning(details: AgentDetails, theme: Theme): string {
@@ -62,11 +58,11 @@ export function renderCompleted(
 
 	if (expanded) {
 		if (resultText) {
-			const lines = resultText.split("\n").slice(0, 50);
-			for (const l of lines) {
+			const lines = resultText.split("\n");
+			for (const l of lines.slice(0, 50)) {
 				line += "\n" + theme.fg("dim", `  ${l}`);
 			}
-			if (resultText.split("\n").length > 50) {
+			if (lines.length > 50) {
 				line +=
 					"\n" +
 					theme.fg(
@@ -106,8 +102,6 @@ export function renderFailed(details: AgentDetails, theme: Theme): string {
 	}
 	return line;
 }
-
-// ---- Shared helpers ----
 
 /**
  * The themed glyph for an outcome: its status glyph, drawn in the warning color

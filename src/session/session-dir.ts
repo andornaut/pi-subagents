@@ -1,5 +1,5 @@
 /**
- * session-dir.ts — Pure function for deriving subagent session directories.
+ * session-dir.ts - Derive subagent session directories.
  *
  * Subagent sessions are nested under the parent session's basename so they are
  * discoverable via the parent session path without cluttering the main session list.
@@ -30,8 +30,8 @@ export function deriveSubagentSessionDir(
     return join(dir, base, "tasks");
   }
 
-  // Fallback: use a temp directory keyed by uid and cwd so different
-  // projects don't collide when the parent session is not persisted.
+  // Fallback: derive a temp directory from uid and cwd when the parent session
+  // is not persisted.
   const encoded = cwd.replace(/[/\\]/g, "-").replace(/^[A-Za-z]:-/, "").replace(/^-+/, "");
   const root = join(tmpdir(), `pi-subagents-${process.getuid?.() ?? 0}`);
   return join(root, encoded, "tasks");

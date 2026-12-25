@@ -1,9 +1,7 @@
 /**
- * conversation.ts — Render a subagent session's messages as formatted text.
+ * conversation.ts - Render a subagent session's messages as formatted text.
  *
- * Extracted from agent-runner.ts (issue #265) into the session domain, where the
- * other message-extraction helpers (content-items, context) live. Consumed by
- * the get_subagent_result tool's verbose output.
+ * Consumed by the get_subagent_result tool's verbose output.
  */
 
 import type { AgentSession } from "@earendil-works/pi-coding-agent";
@@ -22,7 +20,8 @@ export function getAgentConversation(session: AgentSession): string {
         typeof msg.content === "string"
           ? msg.content
           : extractText(msg.content);
-      if (text.trim()) parts.push(`[User]: ${text.trim()}`);
+      const trimmed = text.trim();
+      if (trimmed) parts.push(`[User]: ${trimmed}`);
     } else if (msg.role === "assistant") {
       const { textParts, toolNames } = extractAssistantContent(msg.content);
       const attribution = formatAttribution(msg);

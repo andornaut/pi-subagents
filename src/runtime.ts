@@ -1,11 +1,14 @@
 /**
- * runtime.ts — SubagentRuntime: composition root for all mutable extension state.
+ * runtime.ts - Session state and parent-context access for subagent execution.
  *
- * Eliminates module-scope state in agent-runner.ts and closure-scoped state
- * in index.ts by consolidating them into a single, testable object.
- * Follows the same pattern as pi-permission-system's ExtensionRuntime.
+ * SubagentRuntime centralizes the active session context and latest prompt
+ * options. Service publication and transition batching remain in index.ts.
  */
 
+import {
+  deriveServiceCallerContext,
+  type ServiceCallerContext,
+} from "#src/caller-context";
 import {
   buildParentSnapshot,
   type ParentPromptOptions,
@@ -15,7 +18,7 @@ import type { ModelInfo } from "#src/tools/spawn-config";
 import type { SessionContext } from "#src/types";
 
 /**
- * Narrow config subset read by Agent when driving the turn loop (defaultMaxTurns, wrapUpTurns).
+ * Narrow run configuration read when creating and executing a subagent session.
  * Kept separate so callers can satisfy it without depending on the full runtime.
  */
 export interface RunConfig {
@@ -26,13 +29,13 @@ export interface RunConfig {
 }
 
 /**
- * All mutable state owned by the pi-subagents extension.
+ * Mutable session context and latest parent prompt options.
  *
- * Created once inside `piSubagentsExtension()` via `createSubagentRuntime()`.
- * Tests construct a fresh runtime per test for full isolation.
+ * Created once by the extension composition root in `index.ts`. Tests construct
+ * fresh instances for isolation.
  */
 export class SubagentRuntime {
-  // ── Session state (was closure-scoped in index.ts) ───────────────────────
+  // ── Session state ────────────────────────────────────────────────────────
   /** Active Pi session context — set on session_start, cleared on session_shutdown. */
   currentCtx: SessionContext | undefined = undefined;
 
@@ -44,14 +47,16 @@ export class SubagentRuntime {
 
   // ── Session-context methods ──────────────────────────────────────────────
 
-  /** Store the active Pi session context (called from session_start). */
+  /** Store the active Pi session context and invalidate prompt state from earlier sessions. */
   setSessionContext(ctx: SessionContext): void {
     this.currentCtx = ctx;
+    this.lastPromptOptions = undefined;
   }
 
-  /** Clear the session context (called from session_shutdown). */
+  /** Clear the session context and its captured prompt parts (called from session_shutdown). */
   clearSessionContext(): void {
     this.currentCtx = undefined;
+    this.lastPromptOptions = undefined;
   }
 
   /**
@@ -80,6 +85,14 @@ export class SubagentRuntime {
       parentModel: this.currentCtx?.model,
       modelRegistry: this.currentCtx?.modelRegistry,
     };
+  }
+
+  /** Derive the active session's service caller identity, including child lineage. */
+  getCallerContext(): ServiceCallerContext {
+    if (!this.currentCtx) {
+      throw new Error("No active session: caller identity is unavailable.");
+    }
+    return deriveServiceCallerContext(this.currentCtx.sessionManager);
   }
 
   /** Extract session identity from the current session context. */

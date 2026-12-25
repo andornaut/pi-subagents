@@ -32,9 +32,7 @@ import type { ParentSessionInfo, Subagent } from "#src/types";
 import { type AgentDetails, getDisplayName, type Theme } from "#src/ui/display";
 import { GLYPHS } from "#src/ui/glyphs";
 
-// ---- Deps interfaces ----
-
-/** Narrow manager interface — only the methods the Agent tool calls. */
+/** Narrow manager interface - only the methods the subagent tool calls. */
 export interface AgentToolManager {
 	spawn: (snapshot: ParentSnapshot, type: string, prompt: string, opts: AgentSpawnConfig) => string;
 	spawnAndWait: (snapshot: ParentSnapshot, type: string, prompt: string, opts: Omit<AgentSpawnConfig, "background">) => Promise<Subagent>;
@@ -42,20 +40,18 @@ export interface AgentToolManager {
 	getRecord: (id: string) => Subagent | undefined;
 }
 
-/** Narrow runtime interface — the Agent tool's slice of SubagentRuntime. */
+/** Narrow runtime interface - the subagent tool's slice of SubagentRuntime. */
 export interface AgentToolRuntime {
 	buildSnapshot(inheritContext: boolean): ParentSnapshot;
 	getModelInfo(): ModelInfo;
 	getSessionInfo(): { parentSessionFile: string; parentSessionId: string };
 }
 
-/** Narrow settings accessor — only the fields the Agent tool reads. */
+/** Narrow settings accessor - only the fields the subagent tool reads. */
 export type AgentToolSettings = {
 	readonly defaultMaxTurns: number | undefined;
 	readonly maxConcurrent: number;
 } & ModelTextBounds;
-
-// ---- Class ----
 
 export class AgentTool {
 	private readonly typeListText: string;
@@ -84,7 +80,6 @@ export class AgentTool {
 		// Reload custom agents so new .pi/agents/*.md files are picked up without restart
 		this.registry.reload();
 
-		// ---- Config resolution (pure) ----
 		const config = resolveSpawnConfig(
 			params,
 			this.registry,
@@ -95,12 +90,11 @@ export class AgentTool {
       return textResult(config.error, undefined, undefined, this.settings);
     }
 
-		// ---- Boundary extraction (after config so inheritContext is resolved) ----
+		// Build the snapshot after config resolves inheritContext.
 		const snapshot = this.runtime.buildSnapshot(config.execution.inheritContext);
 		const { parentSessionFile, parentSessionId } = this.runtime.getSessionInfo();
 		const parentSession: ParentSessionInfo = { parentSessionFile, parentSessionId, toolCallId };
 
-		// ---- Resume existing agent ----
 		if (params.resume) {
 			const id = params.resume as string;
 			const prompt = params.prompt as string;
@@ -112,7 +106,6 @@ export class AgentTool {
 			return this.resumeExisting(id, prompt, signal, onUpdate, config.presentation.detailBase);
 		}
 
-		// ---- Background execution ----
 		if (config.execution.runInBackground) {
 			return spawnBackground(
 				this.manager,
@@ -120,7 +113,6 @@ export class AgentTool {
 			);
 		}
 
-		// ---- Foreground execution — stream progress via onUpdate ----
 		return runForeground(
 			this.manager,
       { config, snapshot, parentSession, bounds: this.settings },
@@ -162,7 +154,7 @@ export class AgentTool {
 		// Resume-return delivery edge: the resumed outcome is returned directly.
 		record.markConsumed();
 		return textResult(
-			`Agent ID: ${record.id}${renderStatusNote(record)}\n\n` +
+			`Subagent ID: ${record.id}${renderStatusNote(record)}\n\n` +
 				renderOutcomeBody(record) +
 				renderOutcomeAddenda(record),
 			buildDetails(detailBase, record),
@@ -184,7 +176,7 @@ export class AgentTool {
 		}
 		const queued = start.record.status === "queued";
 		return renderBackgroundLaunch({
-			headline: queued ? "Agent resume queued in background." : "Agent resumed in background.",
+			headline: queued ? "Subagent resume queued in background." : "Subagent resumed in background.",
 			id: start.record.id,
 			displayName: config.identity.displayName,
 			description: config.execution.description,
@@ -206,28 +198,28 @@ export class AgentTool {
       : configuredDefaultTurns ?? DEFAULT_MAX_TURNS;
 
 		const guidelines = [
-			"- Tool calls in a message that includes a subagent call run one at a time, so foreground agents never overlap. For parallel work, use run_in_background: true on each agent.",
+			"- Tool calls in a message that includes a subagent call run one at a time, so foreground subagents never overlap. For parallel work, use run_in_background: true on each subagent.",
 			...this.agentGuidelines,
-			"- Provide clear, detailed prompts so the agent can work autonomously.",
+			"- Provide clear, detailed prompts so the subagent can work autonomously.",
 			"- Subagent results are returned as text — summarize them for the user.",
 			"- Use run_in_background for work you don't need immediately. You will be notified when it completes.",
-			"- Use resume with an agent ID to continue a previous agent's work, or to answer an agent that ended its turn with a question.",
-			"- Use steer_subagent to send mid-run messages to a running background agent.",
+			"- Use resume with a subagent ID to continue a previous subagent's work, or to answer a subagent that ended its turn with a question.",
+			"- Use steer_subagent to send mid-run messages to a running background subagent.",
 			'- Use model to specify a different model (as "provider/modelId", or fuzzy e.g. "haiku", "sonnet").',
 			"- Use thinking to control extended thinking level.",
-			"- Use inherit_context if the agent needs the parent conversation history.",
+			"- Use inherit_context if the subagent needs the parent conversation history.",
 		].join("\n");
 
 		return defineTool({
 			name: "subagent" as const,
 			label: "Subagent",
 			executionMode: "sequential",
-			promptSnippet: "Launch a specialized agent for complex, multi-step tasks.",
-			description: `Launch a new agent to handle complex, multi-step tasks autonomously.
+			promptSnippet: "Launch a specialized subagent for complex, multi-step tasks.",
+			description: `Launch a new subagent to handle complex, multi-step tasks autonomously.
 
-The subagent tool launches specialized agents that autonomously handle complex tasks. Each agent type has specific capabilities and tools available to it.
+The subagent tool launches specialized subagents that autonomously handle complex tasks. Each subagent type has specific capabilities and tools available to it.
 
-Available agent types:
+Available subagent types:
 ${typeListText}
 
 Guidelines:
@@ -235,54 +227,52 @@ ${guidelines}
 `,
 			parameters: Type.Object({
 				prompt: Type.String({
-					description: "The task for the agent to perform.",
+					description: "The task for the subagent to perform.",
 				}),
 				description: Type.String({
 					description: "A short (3-5 word) description of the task (shown in UI).",
 				}),
 				subagent_type: Type.String({
-          description: `The type of specialized agent to use. Available types: ${availableTypesText}. Global custom agents from ${agentDir}/agents/<name>.md are available. Project agents from .pi/agents/<name>.md require both the global allowProjectResources opt-in and Pi project trust.`,
+          description: `The type of specialized subagent to use. Available types: ${availableTypesText}. Global custom subagents from ${agentDir}/agents/<name>.md are available. Project subagents from .pi/agents/<name>.md require both the global allowProjectResources opt-in and Pi project trust.`,
 				}),
 				model: Type.Optional(
 					Type.String({
 						description:
-							'Optional model override. Accepts "provider/modelId" or fuzzy name (e.g. "haiku", "sonnet"). Omit to use the agent type\'s default. An agent that locks this field keeps its own model and says so in the result.',
+							'Optional model override. Accepts "provider/modelId" or fuzzy name (e.g. "haiku", "sonnet"). Omit to use the subagent type\'s default. A subagent that locks this field keeps its own model and says so in the result.',
 					}),
 				),
 				thinking: Type.Optional(
 					Type.String({
 						description:
-							"Thinking level: off, minimal, low, medium, high, xhigh, max. Overrides the agent's default unless the agent locks this field.",
+							"Thinking level: off, minimal, low, medium, high, xhigh, max. Overrides the subagent's default unless the subagent locks this field.",
 					}),
 				),
 				max_turns: Type.Optional(
 					Type.Number({
 						description:
-              `Maximum number of agentic turns before stopping. Omit to use the agent's own limit, then the operator-configured default (${defaultTurnsText}). This parameter must be at least 1; unlimited is set only in authorized agent or operator configuration.`,
+              `Maximum number of agentic turns before stopping. Must be a finite integer greater than or equal to 1; NaN, infinities, and fractional values are rejected. Omit to use the subagent's own limit, then the operator-configured default (${defaultTurnsText}). Nonzero values below 2 normalize to 2 (one turn to work, one to answer), so 1 runs with 2. This tool does not accept zero; unlimited is set only in authorized subagent or operator configuration.`,
 						minimum: 1,
 					}),
 				),
 				run_in_background: Type.Optional(
 					Type.Boolean({
 						description:
-							"Set to true to run in background. Returns agent ID immediately. You will be notified when it completes. Omit to use the agent's own default.",
+							"Set to true to run in background. Returns subagent ID immediately. You will be notified when it completes. Omit to use the subagent's own default.",
 					}),
 				),
 				resume: Type.Optional(
 					Type.String({
 						description:
-							"Optional agent ID to resume from. Continues from previous context. Combine with run_in_background: true to resume without waiting.",
+							"Optional subagent ID to resume from. Continues from previous context. Combine with run_in_background: true to resume without waiting.",
 					}),
 				),
 				inherit_context: Type.Optional(
 					Type.Boolean({
 						description:
-							"If true, fork parent conversation into the agent. Omit to use the agent's own default, which is fresh context unless it declares otherwise.",
+							"If true, fork parent conversation into the subagent. Omit to use the subagent's own default, which is fresh context unless it declares otherwise.",
 					}),
 				),
 			}),
-
-			// ---- Custom rendering: inline subagent results ----
 
 			renderCall(args: Record<string, unknown>, theme: Theme) {
 				const displayName = args.subagent_type
@@ -304,11 +294,10 @@ ${guidelines}
 				theme: Theme,
 			) {
 				const details = result.details;
-				if (!details) {
-					const text = result.content[0]?.type === "text" ? result.content[0].text : "";
-					return new Text(text, 0, 0);
-				}
 				const resultText = result.content[0]?.type === "text" ? result.content[0].text : "";
+				if (!details) {
+					return new Text(resultText, 0, 0);
+				}
 				return new Text(
 					renderAgentResult(details, resultText, expanded, isPartial, theme),
 					0,
@@ -336,26 +325,26 @@ ${guidelines}
 function resumeRefusalMessage(refusal: ResumeRefusalReason, id: string): string {
 	switch (refusal) {
 		case "unknown-agent":
-			return `Agent not found: "${id}". Records are cleared at session start/switch, so it may be from a previous session.`;
+			return `Subagent not found: "${id}". Records are cleared at session start/switch, so it may be from a previous session.`;
 		case "still-running":
 			return (
-				`Agent "${id}" is still running; wait for it to finish before resuming. ` +
+				`Subagent "${id}" is still running; wait for it to finish before resuming. ` +
 				"Use steer_subagent to send it a message while it runs."
 			);
 		case "resume-queued":
 			return (
-				`Agent "${id}" already has a resume waiting for a concurrency slot; wait for that run ` +
+				`Subagent "${id}" already has a resume waiting for a concurrency slot; wait for that run ` +
 				"to finish before resuming it again (get_subagent_result with wait: true returns when it does)."
 			);
 		case "session-released":
-			return `Agent "${id}" had its session released after its retention window; resume is unavailable, but its result is still retrievable via get_subagent_result.`;
+			return `Subagent "${id}" had its session released after its retention window; resume is unavailable, but its result is still retrievable via get_subagent_result.`;
 		case "no-session":
-			return `Agent "${id}" has no active session to resume.`;
+			return `Subagent "${id}" has no active session to resume.`;
 		case "workspace-disposed":
 			return (
-				`Agent "${id}" ran in an isolated workspace that no longer ` +
-				"exists; resume is unavailable because the agent would re-enter a directory that " +
-				"has been removed. Spawn a new agent instead — the agent's result records where " +
+				`Subagent "${id}" ran in an isolated workspace that no longer ` +
+				"exists; resume is unavailable because the subagent would re-enter a directory that " +
+				"has been removed. Spawn a new subagent instead; the subagent's result records where " +
 				"any work was saved."
 			);
 	}

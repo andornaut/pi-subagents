@@ -55,7 +55,7 @@ describe("getDisplayName", () => {
   });
 
   it("uses registry to resolve general-purpose displayName", () => {
-    expect(getDisplayName("general-purpose", testRegistry)).toBe("Agent");
+    expect(getDisplayName("general-purpose", testRegistry)).toBe("Subagent");
   });
 });
 

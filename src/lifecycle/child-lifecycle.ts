@@ -1,5 +1,5 @@
 /**
- * child-lifecycle.ts — Child-execution lifecycle event contract and publisher.
+ * child-lifecycle.ts - Child-execution lifecycle event contract and publisher.
  *
  * The core publishes its child-execution lifecycle as ordered events on the Pi
  * event bus; reactive consumers (permissions, telemetry, UI) subscribe rather
@@ -23,7 +23,7 @@ export const SUBAGENT_CHILD_SPAWNING = "subagents:child:spawning";
 /**
  * Emitted after the child session is created, immediately before
  * `bindExtensions()`. Carries the child session id consumers need to register
- * the session in `SubagentSessionRegistry`. Subscribers must register
+ * the session in the consumer's registry. Subscribers must register
  * synchronously so the entry lands before binding proceeds (see ADR 0002 /
  * the event-bus synchronous-dispatch guarantee).
  */
@@ -38,10 +38,16 @@ export const SUBAGENT_CHILD_SESSION_CREATED = "subagents:child:session-created";
  */
 export const SUBAGENT_CHILD_BOUND = "subagents:child:bound";
 
-/** Emitted after the child's prompt resolves, whether it finished or the harness stopped it. */
+/**
+ * Emitted after the first run's prompt completes without throwing, whether the
+ * child finished or the harness stopped it. Later runs do not emit it.
+ */
 export const SUBAGENT_CHILD_COMPLETED = "subagents:child:completed";
 
-/** Emitted in the run's `finally` — always fires, on success and error. */
+/**
+ * Emitted by `SubagentSession.dispose()` after shutdown and session disposal.
+ * The run loop does not emit it.
+ */
 export const SUBAGENT_CHILD_DISPOSED = "subagents:child:disposed";
 
 /** Payload for `subagents:child:spawning`. */

@@ -34,9 +34,10 @@ export function extractText(content: unknown[]): string {
 function formatMessageEntry(entry: MessageEntry): string | undefined {
   const msg = entry.message;
   const text = typeof msg.content === "string" ? msg.content : extractText(msg.content);
-  if (!text.trim()) return undefined;
-  if (msg.role === "user") return `[User]: ${text.trim()}`;
-  if (msg.role === "assistant") return `[Assistant]: ${text.trim()}`;
+  const trimmed = text.trim();
+  if (!trimmed) return undefined;
+  if (msg.role === "user") return `[User]: ${trimmed}`;
+  if (msg.role === "assistant") return `[Assistant]: ${trimmed}`;
   return undefined; // skip toolResult and other roles
 }
 

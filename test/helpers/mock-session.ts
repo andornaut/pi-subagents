@@ -38,8 +38,8 @@ export function emitResumeUsageAndCompaction(session: MockSession): void {
  * Cast a MockSession to AgentSession for use as a SubagentSession's session.
  *
  * AgentSession is a class with private fields — no plain object satisfies it
- * without a type bridge. Centralising the cast here keeps test files free of
- * SDK imports and makes the intent explicit.
+ * without a type bridge. Centralising the cast here keeps the type bridge in one
+ * place and makes the intent explicit.
  */
 export function toAgentSession(session: MockSession): AgentSession {
 	return session as unknown as AgentSession;
@@ -48,7 +48,7 @@ export function toAgentSession(session: MockSession): AgentSession {
 /**
  * Build a SubagentSession-shaped stub wrapping a MockSession.
  *
- * For tests that only need an Agent to own a `.session` / `.outputFile`: the
+ * For tests that only need a Subagent to own a `.session` / `.outputFile`: the
  * turn-driving methods are inert vi.fn() spies, and `steer`/`dispose` delegate
  * to the underlying MockSession so existing session-spy assertions keep working.
  * `dispose` resolves a promise, mirroring the real teardown that awaits the
@@ -83,7 +83,7 @@ export function createSubagentSessionStub(
 }
 
 /**
- * Cast a SubagentSession stub to SubagentSession for assignment to Agent.
+ * Cast a SubagentSession stub to SubagentSession for assignment to Subagent.
  *
  * SubagentSession is a class with private fields — no plain object satisfies it
  * without a type bridge. Centralising the cast keeps test files explicit.

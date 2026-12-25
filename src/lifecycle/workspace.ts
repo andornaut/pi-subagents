@@ -1,10 +1,10 @@
 /**
- * workspace.ts — The single generative extension seam (ADR 0002, Phase 16 Step 2).
+ * workspace.ts - The single generative extension seam (ADR 0002, Phase 16 Step 2).
  *
  * "Where does a child run, and what brackets the run?" is a strategy (git
  * worktree, container, tmpdir, remote sandbox), not core behavior. The core
- * needs only a working directory plus a disposal hook; the default — the
- * parent's cwd, with no setup/teardown — is always correct.
+ * needs only a working directory plus a disposal hook. When no provider is
+ * registered, the core uses the parent's cwd with no setup or teardown.
  *
  * Unlike the observational lifecycle events in child-lifecycle.ts, this is a
  * *generative* seam: a registered provider returns a value the core consumes
@@ -33,7 +33,7 @@ export interface WorkspaceDisposeResult {
   resultAddendum?: string;
 }
 
-/** A prepared working directory plus its bracketed teardown. Born complete. */
+/** A prepared working directory and its disposal hook. */
 export interface Workspace {
   /** The working directory — already exists when the workspace is handed back. */
   readonly cwd: string;

@@ -18,16 +18,19 @@ Fork of [`@gotgenes/pi-subagents`](https://github.com/gotgenes/pi-packages/tree/
 - **Session resume** — pick up where an agent left off, preserving full conversation context.
   An agent given an isolated workspace by a `WorkspaceProvider` is resumable while that workspace is live — which, for an agent that ended its turn with a question, lasts until you answer it
 - **Ask-back** — an agent that needs information only you have calls `ask_parent` and ends its turn, and every result surfaces the question with the exact `resume` call that answers it; once that agent can no longer be resumed, the result says so and why instead of naming a call that would be refused
-- **Mid-run updates** — an agent that finds something material calls `notify_parent` and keeps working; the message arrives on its own while you are idle and that agent is still running, and otherwise rides that agent's own result, so you never hear it twice and never as a stale prompt to steer an agent that has finished (resuming an agent before collecting its result supersedes that result, updates included)
+- **Mid-run updates**: an agent that finds something material calls `notify_parent` and keeps working; the message arrives on its own while you are idle and that agent is still running, and otherwise rides that agent's own result.
+  Exactly-once latching keeps outcome carriers from repeating an update already handed to `sendMessage`, and only a still-running child gets a live announcement.
+  Resuming an agent before collecting its result supersedes that result, updates included.
+  A failed asynchronous `sendMessage` handoff can lose an update, an accepted residual because the SDK returns `void` and offers no delivery acknowledgement.
 - **Turn budgets** — `max_turns` is a hard ceiling with a 30-turn default, and an agent is told how many turns it has left while it still has room to wrap up, so it answers instead of being cut off
 - **Bounded model text** — tool results and notifications are capped at 50,000 characters with a transcript pointer; underlying session records are not truncated
 - **Case-insensitive agent types** — `"explore"`, `"Explore"`, `"EXPLORE"` all work.
   Unknown types fall back to general-purpose with a note
 - **Fuzzy model selection** — specify models by name (`"haiku"`, `"sonnet"`) instead of full IDs, with automatic filtering to only available/configured models
-- **Context inheritance** — optionally fork the parent conversation into a sub-agent so it knows what's been discussed
+- **Context inheritance**: optionally fork the parent conversation into a subagent so it knows what's been discussed
 - **Styled completion notifications** — background agent results render as themed, compact notification boxes (icon, stats, result preview) instead of raw XML.
   Expandable to show the bounded report
-- **Event bus** — lifecycle events (`subagents:created`, `started`, `completed`, `failed`, `resuming`, `resumed`, `steered`, `compacted`) emitted via `pi.events`, enabling other extensions to react to sub-agent activity
+- **Event bus**: lifecycle events (`subagents:created`, `started`, `completed`, `failed`, `resuming`, `resumed`, `steered`, `compacted`) emitted via `pi.events`, enabling other extensions to react to subagent activity
 
 ### Hardening in this fork
 
@@ -38,7 +41,8 @@ Fork of [`@gotgenes/pi-subagents`](https://github.com/gotgenes/pi-packages/tree/
   Pi does not classify these paths as trust-requiring, so a repository containing only them may be trusted without a prompt.
   Enable the opt-in only if you accept project resources from every repository Pi marks trusted; keep it false when you need per-project approval.
 - **Bounded execution:** normal spawns default to 30 turns with wrap-up warning.
-  Explicit `0` remains an operator-controlled unlimited option.
+  Explicit `0` remains an operator-controlled unlimited option in authorized agent or operator configuration.
+  A trusted top-level extension can also pass `maxTurns: 0` to `SubagentsService.spawn` as the explicit service API exception.
 - **Bounded context injection:** each model-facing tool result or notification is capped at 50,000 characters by default, preserving the head and a bounded tail for questions, updates, workspace notices, and transcript routes.
   The cap is configurable through `/subagents:settings`.
   Overlong paths use the session-viewer fallback, and full session records remain available.
@@ -72,6 +76,7 @@ Change settings with `/subagents:settings`.
 ### Turn Budget
 
 `max_turns` is the ceiling on a run: no turn after turn `max_turns` runs.
+Numeric turn limits must be finite integers; NaN, infinities, and fractional values are rejected at the tool and service boundaries.
 Normal spawns default to **30 turns** when the call and agent declare no limit; trusted operator configuration can set another value or explicit `0` for unlimited.
 An agent is told its remaining budget while it still has room to finish:
 
@@ -82,7 +87,10 @@ An agent is told its remaining budget while it still has room to finish:
    An agent that gives its final answer on that turn finishes normally.
 
 Only successful turns count: a response that errored and was retried does not spend budget.
-The minimum `max_turns` is 2, one turn to work and one to answer; a smaller value runs with 2, and the spawn result says so.
+The `subagent` tool accepts values of at least 1.
+Its effective minimum `max_turns` is 2, one turn to work and one to answer; a tool value of 1 runs with 2, and the spawn result says so.
+Explicit `0` is not an accepted `subagent` tool value.
+It remains available in authorized agent or operator configuration and as the explicit `maxTurns: 0` exception for a trusted top-level `SubagentsService.spawn` caller.
 A resumed agent gets a fresh budget with its original ceiling.
 
 | Status      | Meaning                                   | Icon       |
@@ -128,7 +136,7 @@ Because that agent never started, the notification says so and offers no result 
 
 ### Quick Start
 
-The parent agent spawns sub-agents using the `subagent` tool:
+The parent agent spawns subagents using the `subagent` tool:
 
 ```text
 subagent({
@@ -144,22 +152,22 @@ Background agents return an ID immediately and notify you on completion.
 
 ### UI
 
-The extension renders a persistent widget above the editor showing the agents whose current run is in the background (foreground runs, resumes included, are rendered inline by the `subagent` tool's progress stream):
+The extension renders a persistent widget above the editor showing the subagents whose current run is in the background (foreground runs, resumes included, are rendered inline by the `subagent` tool's progress stream):
 
-![The agents widget: four running Explore agents, each with its model, turn count, tool uses, tokens and context use, and current activity, above a line reading 2 queued](./docs/assets/widget.png)
+![The subagent widget: four running Explore subagents, each with its model, turn count, tool uses, tokens and context use, and current activity, above a line reading 2 queued](./docs/assets/widget.png)
 
 ```text
-● Agents
-├─ ⠹ Agent [anthropic/claude-sonnet-5]  Refactor auth module · ↻5≤30 · 5 tool uses · 33.8k token (62%) · 12.3s
+● Subagents
+├─ ⠹ Subagent [anthropic/claude-sonnet-5]  Refactor auth module · ↻5≤30 · 5 tool uses · 33.8k token (62%) · 12.3s
 │    ⎿  editing 2 files…
 ├─ ⠹ Explore [anthropic/claude-haiku-5]  Find auth files · ↻3 · 3 tool uses · 12.4k token (8%) · 4.1s
 │    ⎿  searching…
-├─ ⠹ Agent [openai/gpt-6]  Long-running task · ↻42 · 38 tool uses · 91.0k token (84% · ⇊2) · 2m17s
+├─ ⠹ Subagent [openai/gpt-6]  Long-running task · ↻42 · 38 tool uses · 91.0k token (84% · ⇊2) · 2m17s
 │    ⎿  reading…
 └─ 2 queued
 ```
 
-Each agent line names the provider and model the agent is running, read from its live session, so a model switched mid-run shows as the one actually in use.
+Each subagent line names the provider and model the subagent is running, read from its live session, so a model switched mid-run shows as the one actually in use.
 The tag is omitted until the model is known.
 
 The token field is annotated with two optional signals inside parens:
@@ -188,8 +196,11 @@ Background agent completion notifications render as styled boxes:
 ✓ Find auth files completed
   ↻3 · 3 tool uses · 12.4k token · 4.1s
   ⎿  Found 5 files related to authentication...
-  transcript: .pi/output/agent-abc123.jsonl
+  transcript: <parent-dir>/<parent-basename>/tasks/<child-session>.jsonl
 ```
+
+Child transcripts nest under the parent session's basename in `tasks/`.
+The composition root sets that package-owned directory to mode `0700`, including the temporary fallback used when the parent has no persisted session.
 
 The LLM receives structured `<task-notification>` XML for parsing, while the user sees the themed visual.
 
@@ -197,42 +208,42 @@ The LLM receives structured `<task-notification>` XML for parsing, while the use
 
 #### `subagent`
 
-Launch a sub-agent.
+Launch a subagent.
 
 | Parameter           | Type         | Required | Description                                                      |
 | ------------------- | ------------ | -------- | ---------------------------------------------------------------- |
-| `prompt`            | string       | yes      | The task for the agent                                           |
+| `prompt`            | string       | yes      | The task for the subagent                                        |
 | `description`       | string       | yes      | Short 3-5 word summary (shown in UI)                             |
-| `subagent_type`     | string       | yes      | Agent type (built-in or custom)                                  |
+| `subagent_type`     | string       | yes      | Subagent type (built-in or custom)                               |
 | `model`             | string       | no       | Model — `provider/modelId` or fuzzy name (`"haiku"`, `"sonnet"`) |
 | `thinking`          | string       | no       | Thinking level: off, minimal, low, medium, high, xhigh, max      |
-| `max_turns`         | number       | no       | Turn ceiling (minimum 2). Omit for the agent's own limit         |
+| `max_turns`         | number       | no       | Finite integer >= 1; 1 runs with 2. Omit for the agent limit     |
 | `run_in_background` | boolean      | no       | Run without blocking                                             |
-| `resume`            | string       | no       | Agent ID to resume a previous session                            |
-| `inherit_context`   | boolean      | no       | Fork parent conversation into agent                              |
+| `resume`            | string       | no       | Subagent ID to resume a previous session                         |
+| `inherit_context`   | boolean      | no       | Fork parent conversation into subagent                           |
 
 These five parameters win over the agent file's own values, which fill whichever the call leaves unset.
 An agent file can withhold one with [`locked`](./docs/configuration.md#locking-fields-against-callers); the result then names the agent and the parameters it ignored.
 
-A call with `resume` and `run_in_background: true` resumes the agent without waiting: it returns the agent ID at once, and you are notified when the resumed run finishes.
+A call with `resume` and `run_in_background: true` resumes the subagent without waiting: it returns the subagent ID at once, and you are notified when the resumed run finishes.
 Only the call's own flag does this; an agent file's `run_in_background` default does not apply to a resume.
 A background resume shows in the widget regardless of the mode the agent was spawned in, and a foreground resume streams its progress inline.
 Like a background spawn, a background resume waits for a slot when the [concurrency limit](#concurrency) is reached, and its result says it was queued.
 
 #### `get_subagent_result`
 
-Check status and retrieve results from a background agent.
+Check status and retrieve results from a background subagent.
 
 | Parameter  | Type    | Required | Description                   |
 | ---------- | ------- | -------- | ----------------------------- |
-| `agent_id` | string  | yes      | Agent ID to check             |
+| `agent_id` | string  | yes      | Subagent ID to check          |
 | `wait`     | boolean | no       | Wait for completion           |
 | `verbose`  | boolean | no       | Include full conversation log |
 | `timeout`  | number  | no       | Seconds to bound a `wait`     |
 
-Without `timeout`, a wait lasts until the agent finishes.
-With one, the wait ends at the bound and returns the current report; the agent is not stopped, and its outcome is still delivered when it finishes.
-A report on a running agent names what it is doing, the turns it has used, and how long since it last made progress, so a parent can tell a stalled agent from a long one.
+Without `timeout`, a wait lasts until the subagent finishes.
+With one, the wait ends at the bound and returns the current report; the subagent is not stopped, and its outcome is still delivered when it finishes.
+A report on a running subagent names what it is doing, the turns it has used, and how long since it last made progress, so a parent can tell a stalled subagent from a long one.
 
 The result renders as a compact three-line summary — status, stats, description, and a one-line preview.
 Press `Ctrl+O` to expand it to the full report, bounded so a long result cannot fill the terminal; the expanded view names the transcript path when it withholds anything.
@@ -240,13 +251,13 @@ The complete report, including the conversation `verbose` requests, always reach
 
 #### `steer_subagent`
 
-Send a steering message to a running agent.
+Send a steering message to a running subagent.
 The message interrupts after the current tool execution.
 
 | Parameter  | Type   | Required | Description                               |
 | ---------- | ------ | -------- | ----------------------------------------- |
-| `agent_id` | string | yes      | Agent ID to steer                         |
-| `message`  | string | yes      | Message to inject into agent conversation |
+| `agent_id` | string | yes      | Subagent ID to steer                      |
+| `message`  | string | yes      | Message for the subagent conversation     |
 
 ### Commands
 
@@ -271,19 +282,19 @@ Tool calls, compaction and branch summaries, skill blocks, and bash runs open th
 The same key expands or collapses every block in the viewer without changing the main conversation, and in fullscreen mode a left click toggles a single block, as it does in the conversation.
 A released agent's calls to Pi's built-in tools (`read`, `bash`, `edit`, and the rest) draw with Pi's own renderers; calls to an extension's tools show their full output, as Pi draws any tool it has no renderer for.
 
-The viewer is framed by two rules in the style of pi's editor border, coloured for the agent's thinking level:
+The viewer is framed by two rules in the style of pi's editor border, coloured for the subagent's thinking level:
 
 ```text
-── Agent (twin)  Refactor auth module · anthropic/claude-sonnet-5 • high ───────
+── Subagent (twin)  Refactor auth module · anthropic/claude-sonnet-5 • high ───────
 … transcript …
 ── 142 lines · 87% ──────── ↑↓ scroll · PageUp/PageDown · Home/End · Esc close ──
 ```
 
-The top rule names the agent, its task, model, and thinking level; the bottom carries the scroll position and key hints.
+The top rule names the subagent, its task, model, and thinking level; the bottom carries the scroll position and key hints.
 Paging and jumping to the top or bottom follow Pi's viewport keybindings (`tui.altScreen.pageUp`, `pageDown`, `top`, `bottom`), so a remap applies here too, and the footer names the keys you bound; the mouse wheel scrolls the transcript as well.
 In fullscreen mode the viewer floats over the bottom of the screen, above Pi's footer, so those keys reach it instead of scrolling the conversation behind it.
 The footer also names the `app.tools.expand` key when the terminal is wide enough.
-On a narrower terminal the footer drops that key first and then the other key hints, and the header drops the task and then the model before it shortens the agent's name.
+On a narrower terminal the footer drops that key first and then the other key hints, and the header drops the task and then the model before it shortens the subagent's name.
 
 Creating and editing agent definitions is not a command — write an agent `.md` file in your editor, or ask a pi session to generate one (see [Custom Agents](./docs/configuration.md#custom-agents)).
 
@@ -328,6 +339,7 @@ Agent lifecycle events are emitted via `pi.events.emit()` so other extensions ca
 | `subagents:resuming`         | Resume started (a queued resume, once admitted)            | `id`, `type`, `description`                                                                                              |
 | `subagents:resumed`          | Resumed run ended (including one stopped while queued)     | same as completed + `error`, `status` (`buildEventData` shape) — `status`/`error` discriminate                           |
 | `subagents:steered`          | Steering message sent                                      | `id`, `message`                                                                                                          |
+| `subagents:update`           | A running child sent a mid-run update (`notify_parent`)    | `id`, `type`, `description`, `message`                                                                                   |
 | `subagents:compacted`        | Agent's session successfully compacted                     | `id`, `type`, `description`, `reason` (`"manual"` / `"threshold"` / `"overflow"`), `tokensBefore`, `compactionCount`     |
 | `subagents:settings_loaded`  | Persisted settings applied at extension init/session start | `settings` (global plus authorized project overrides)                                                                    |
 | `subagents:settings_changed` | `/subagents:settings` mutation was applied                 | `settings`, `persisted` (`false` on write failure or when project resources are disabled)                                |
@@ -342,31 +354,49 @@ This package exposes two public subpath exports for companion extensions to impo
 
 #### `@andornaut/pi-subagents` — cross-extension service contract
 
-Access the subagent service from another extension at runtime:
+Access the subagent service from a top-level session handler after `session_start`:
 
 ```typescript
-const { getSubagentsService } = await import("@andornaut/pi-subagents");
+const { deriveServiceCallerContext, getSubagentsService } = await import("@andornaut/pi-subagents");
+const caller = deriveServiceCallerContext(ctx.sessionManager);
 const svc = getSubagentsService();
-svc?.spawn("Explore", "Check for stale TODOs");
+if (svc) {
+  svc.spawn(caller, "Explore", "Check for stale TODOs");
+}
 ```
 
+After a different agent settles, the same caller resumes it: `await svc?.resume(caller, settledAgentId, "Continue the investigation")`.
+
+`deriveServiceCallerContext` reads the active session's ID and lineage.
+The service is published at `session_start` with an owner record.
+Only a top-level owner can publish or replace its service; child sessions and different owners cannot replace it, and unpublication requires both the same service instance and owner.
+`getSubagentsService()` returns `undefined` before publication and after the owner's shutdown.
+
+`spawn` and `resume` fail closed for missing, child, unknown, or mismatched caller identity.
+Derive the caller from the same active top-level session rather than constructing an identity for another session.
+
 Declare this package as an optional peer dependency.
-See `src/service/service.ts` for the full `SubagentsService` interface and the `WorkspaceProvider` seam.
+See `src/service/service.ts` for the full `SubagentsService` interface and `src/caller-context.ts` for identity derivation.
 
 ##### `spawn` contract
 
-`spawn` returns the new agent's id immediately — it never waits for the run.
+`spawn(caller, type, prompt, options?)` returns the new agent's id immediately; it never waits for the run.
 Use `getRecord(id)` to poll, `steer` to send a message, and the `subagents:completed` event to learn when it finished.
 
 The agent type is canonicalized, so `"explore"` and `"Explore"` reach the same agent.
 An unrecognized type falls back to `general-purpose` rather than throwing, matching the `subagent` tool's behavior.
 
-It throws in four cases:
+Identity and input failures throw before the manager starts a run:
 
-- there is no active session, so there is no parent to spawn from;
+- there is no active session, or the caller is missing, child, unknown, or mismatched;
+- `maxTurns` is NaN, infinite, or fractional;
 - a `model` string does not resolve against the session's model registry;
 - a `thinkingLevel` is not one of `off`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`;
 - the named agent type exists but is disabled (`enabled: false`).
+
+`maxTurns` must be a finite integer.
+Explicit `maxTurns: 0` means unlimited for this trusted top-level service caller, the explicit service API exception to the `subagent` tool's bounded parameter.
+Other values below 2 run with 2.
 
 Agent frontmatter never overrides an option you pass.
 It fills `model`, `thinkingLevel`, and `maxTurns` when you omit them; `inheritContext` is the exception, and defaults to `false` whatever the agent file declares.
@@ -397,13 +427,13 @@ A new field is therefore a minor release; use a cast or a `Partial<>` for a test
 
 ##### `resume` contract
 
-`resume(id, prompt, options?)` continues a settled agent's session, and is the one service call that waits: it resolves when the resumed run reaches a terminal state, carrying the terminal snapshot.
+`resume(caller, id, prompt, options?)` continues a settled agent's session, and is the one service call that waits: it resolves when the resumed run reaches a terminal state, carrying the terminal snapshot.
 A caller that does not need the outcome can ignore the promise.
 The resumed run is in the background, as a service spawn is by default: it shows in the widget, and the record's `isBackground` reads `true` regardless of the mode the agent was spawned in.
 Like a background spawn, it waits for a slot when the [concurrency limit](#concurrency) is reached, reading `queued` until one frees, and the promise spans that wait.
 
-It never throws and never rejects.
-A resume that could not start resolves to `{ kind: "refused", reason }` instead, promptly — the checks are synchronous and no turn loop runs:
+Caller identity failures reject before the manager is called.
+A resume that the record state refuses resolves to `{ kind: "refused", reason }` instead, promptly; those checks are synchronous and no turn loop runs:
 
 | `reason`             | Meaning                                                         |
 | -------------------- | --------------------------------------------------------------- |
@@ -414,7 +444,7 @@ A resume that could not start resolves to `{ kind: "refused", reason }` instead,
 | `session-released`   | Its session was released after the retention window             |
 | `workspace-disposed` | Its isolated workspace is gone, so a resume cannot re-enter it  |
 
-Every record's `resumeRefusal` field predicts this answer before the call, minus `unknown-agent`, which no record can carry.
+Every record's `resumeRefusal` field predicts this record-state answer before the call, minus `unknown-agent`, which no record can carry.
 
 A resumed run that _fails_ is still `{ kind: "resumed" }`; the snapshot carries `status: "error"` and the message.
 Refused means nothing started.
@@ -515,7 +545,7 @@ The `WorkspaceProvider` seam remains available for a reviewed, user-owned provid
 ### Scope and non-goals
 
 **Purpose.**
-A minimal, in-process sub-agent core.
+A minimal, in-process subagent core.
 It spawns a child session derived from the parent, runs the turn loop, streams and collects the result, gates concurrency, supports resume, and publishes its lifecycle.
 Everything else is a consumer.
 
@@ -573,7 +603,7 @@ This extension is a minimal, composable core: it owns agent spawning, execution,
 | -------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
 | [Configuration](./docs/configuration.md)                       | Default agent types, custom agent files and their frontmatter fields, and the `subagents.json` settings file   |
 | [Architecture](./docs/architecture/architecture.md)            | Design principles, domain decomposition, module dependency flow, Mermaid diagrams, and the improvement roadmap |
-| [Comparison with upstream](./docs/comparison-with-upstream.md) | Feature-by-feature comparison against the current upstream release                                             |
+| [Comparison with upstream](./docs/comparison-with-upstream.md) | Historical comparison of Gotgenes 16.2.1 and tintinweb 0.10.3; not the current Andornaut fork                  |
 
 ### Releasing
 

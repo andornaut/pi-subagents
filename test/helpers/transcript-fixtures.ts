@@ -14,8 +14,8 @@ export function mockTui(rows = 40, columns = 80, mode: TuiMode = "regular"): TUI
 
 /**
  * A `TranscriptSource` double with a single user message; override any method.
- * Shared by the overlay and transcript-content suites, which both consume the
- * source seam rather than a live record.
+ * Shared by the session-navigator and transcript-content suites, which both
+ * consume the source seam rather than a live record.
  */
 export function fakeSource(overrides: Partial<TranscriptSource> = {}): TranscriptSource {
   return {

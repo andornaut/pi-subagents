@@ -1,10 +1,9 @@
 /**
- * subagent-session.ts — The born-complete child-session value object (issue #265).
+ * subagent-session.ts - Child-session turn driving and teardown.
  *
- * A SubagentSession wraps one SDK AgentSession plus its turn-driving and teardown.
- * It is born complete: `createSubagentSession()` returns a fully usable instance
- * (session created, extensions bound, recursion guard applied), so the only thing
- * left for `Subagent` to do is coordinate — drive the turn loop, steer, dispose.
+ * A SubagentSession wraps one SDK AgentSession. `createSubagentSession()` creates
+ * the session, binds extensions, and applies the recursion guard; SubagentSession
+ * drives turns and disposal, while Subagent coordinates runs.
  *
  * Turn driving lives here, on the object that owns the AgentSession, rather than
  * reaching through `subagentSession.session` from `Subagent` (Law of Demeter).
@@ -60,9 +59,7 @@ export interface SubagentSessionMeta {
   lifecycle: ChildLifecyclePublisher;
 }
 
-/**
- * One child AgentSession plus its turn-driving and teardown — born complete.
- */
+/** One child AgentSession plus its turn-driving and teardown. */
 export class SubagentSession {
   private disposed = false;
 
@@ -79,7 +76,7 @@ export class SubagentSession {
    * Per call is not enough: a `prompt()` can resolve without running a turn at
    * all, and the failure a *previous* call observed may never have reached
    * `session.messages` for a later one to re-derive — Pi's overflow recovery
-   * strips it and restores nothing when its compaction fails (#898).
+   * strips it and restores nothing when its compaction fails.
    */
   private readonly turnFailure: ReturnType<typeof collectTurnFailure>;
 
@@ -371,7 +368,7 @@ function turnOutcome(event: Extract<AgentSessionEvent, { type: "turn_end" }>): T
 
 /**
  * Subscribe to a session and collect the last assistant message text.
- * Returns an object with a `getText()` getter and an `unsubscribe` function.
+ * Returns an object with a `getText` function property and an `unsubscribe` function.
  */
 function collectResponseText(session: AgentSession) {
   let text = "";

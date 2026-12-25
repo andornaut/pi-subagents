@@ -341,9 +341,9 @@ describe("SubagentEventsObserver", () => {
 			({ observer, emit, appendEntry, notifications } = makeObserver());
 		});
 
-		it("does not import or reference pi SDK directly", () => {
-			// If the class was constructed and four methods called with no SDK errors,
-			// it holds no SDK dependency — verified structurally by this test running at all.
+		it("uses injected collaborators across lifecycle callbacks", () => {
+			// Exercise every observer callback with injected collaborators and verify the
+			// emitted events and notification side effects.
 			observer.onSubagentRunStarted(createTestSubagent(), "initial");
 			const finished = createTestSubagent({ status: "completed" });
 			observer.onSubagentRunFinished(finished, finished.latestRun);

@@ -127,8 +127,9 @@ describe("buildParentSnapshot", () => {
     });
 
     it("wraps an appended prompt alone in the addendum section", () => {
-      // pi 0.86 and later render appendSystemPrompt as an <addendum> section; the
-      // portable identity leaves out the base preamble Pi would put first.
+      // The pinned and tested @earendil-works/pi-coding-agent 1.0.0 renders
+      // appendSystemPrompt as an <addendum> section; the portable identity leaves
+      // out the base preamble Pi would put first.
       const snapshot = buildParentSnapshot(makeCtx(), false, {
         appendSystemPrompt: "Extra instructions.",
       });

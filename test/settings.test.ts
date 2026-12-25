@@ -106,7 +106,7 @@ describe("settings persistence", () => {
     writeProject({ maxConcurrent: 2, futureField: "ignored" });
     const loaded = loadSettings(globalDir, projectDir, { projectTrusted: true });
     expect(loaded.maxConcurrent).toBe(2);
-    // Unknown fields are stripped by the sanitizer — old versions won't persist garbage
+    // The sanitizer omits unknown fields from the loaded settings.
     expect((loaded as Record<string, unknown>).futureField).toBeUndefined();
   });
 
@@ -535,6 +535,14 @@ describe("SettingsManager", () => {
       expect(sm.defaultMaxTurns).toBe(2);
       sm.defaultMaxTurns = 1;
       expect(sm.defaultMaxTurns).toBe(2);
+    });
+
+    it.each([NaN, Infinity, -Infinity, 2.5])("rejects invalid numeric input %s", (value) => {
+      const sm = new SettingsManager({ emit: vi.fn(), cwd: "/tmp", agentDir: globalDir });
+      expect(() => {
+        sm.defaultMaxTurns = value;
+      }).toThrow(`Invalid turn limit ${String(value)}. Expected a finite integer.`);
+      expect(sm.defaultMaxTurns).toBe(30);
     });
   });
 

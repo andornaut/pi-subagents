@@ -1,5 +1,5 @@
 /**
- * prompts.ts — System prompt builder for agents.
+ * prompts.ts - System prompt builder for agents.
  */
 
 import type { EnvInfo } from "#src/session/env";
@@ -29,28 +29,23 @@ export interface InheritedPrompt {
 /**
  * Build the system prompt for an agent from its config.
  *
- * Both modes place the shared/stable parent prompt (or `genericBase` when no
- * parent is available) first, so the inherited identity is a leading prefix the
- * child shares with its parent across all subagent invocations. What that is
- * worth is host-dependent — see ADR 0008.
+ * Both modes place the adopted identity (or `genericBase` when no parent is
+ * available) first, followed by child project context and the per-call header.
+ * Only the identity region can match the parent; later sections vary by child.
+ * What that is worth is host-dependent; see ADR 0008.
  *
- * - "replace" mode: parent/genericBase + active_agent tag + env header +
- *   config.systemPrompt.  No `<agent_instructions>` wrapper — the custom
- *   prompt has full control and the final say.
- * - "append" mode: parent/genericBase + active_agent tag + env header +
- *   config.systemPrompt (wrapped in `<agent_instructions>` when non-empty).
- * - "append" with empty systemPrompt: pure parent clone.
+ * - "replace" mode: identity + child project context + active_agent tag + env
+ *   header + config.systemPrompt, without an `<agent_instructions>` wrapper.
+ * - "append" mode: the same prefix, with non-empty config.systemPrompt wrapped
+ *   in `<agent_instructions>`. An empty prompt adds no custom section.
  *
- * The two modes now differ only in the `<agent_instructions>` wrapper. The
- * `<sub_agent_context>` bridge append mode used to carry was removed in #890:
- * its tool bullets duplicated the `promptGuidelines` Pi's own tools contribute
- * to every child's prompt, and it asserted them unconditionally — telling a
- * read-only child to use `edit` and `write` when it has neither.
+ * For non-empty custom prompts, the modes differ only in that wrapper. With an
+ * empty prompt, append adds no separator while replace retains its separator.
  *
  * Both modes include an `<active_agent name="${config.name}"/>` tag so
  * downstream extensions (e.g. `@gotgenes/pi-permission-system`) can resolve
  * per-agent policy inside the child session by parsing the system prompt.
- * The tag follows the cacheable parent prefix in both modes.
+ * The tag follows the adopted identity and child project context in both modes.
  *
  * Only the parent prompt's identity is inherited — see `inheritedIdentity`.
  *
@@ -69,24 +64,21 @@ export function buildAgentPrompt(
 
   const identity = inherited ? adoptedIdentity(inherited, cwd) : genericBase;
   const projectContext = ownProjectContext(inherited, cwd, loadProjectContext);
+  const prefix = identity + projectContext + "\n\n" + header;
 
   if (config.promptMode === "append") {
     const customSection = config.systemPrompt.trim()
       ? `\n\n<agent_instructions>\n${config.systemPrompt}\n</agent_instructions>`
       : "";
 
-    // Place the inherited identity first so it forms a shared leading prefix
-    // with the parent session, which prefix-reusing inference engines reuse
-    // instead of reprocessing. The <active_agent> tag and env block vary per
-    // call and are placed after that prefix.
-    return identity + projectContext + "\n\n" + header + customSection;
+    // Keep the adopted identity before child-specific project context and the
+    // per-call header. Only this identity region can match the parent's prompt.
+    return prefix + customSection;
   }
 
-  // "replace" mode — identity prefix first, then the active_agent tag, env
-  // block, and the config's full system prompt. Unlike append mode, no
-  // <agent_instructions> wrapper is injected — the custom prompt retains full
-  // control.
-  return identity + projectContext + "\n\n" + header + "\n\n" + config.systemPrompt;
+  // "replace" mode adds the custom prompt after the same identity, project
+  // context, and header prefix, without an agent_instructions wrapper.
+  return prefix + "\n\n" + config.systemPrompt;
 }
 
 /**
@@ -119,8 +111,8 @@ function ownProjectContext(
 /**
  * The parent contribution the child adopts, per the strategy its provider set.
  *
- * `full` takes the assembled prompt's identity region, which stays a leading
- * prefix shared with the parent (ADR 0008). `portable` takes the parent's
+ * `full` takes the assembled prompt's leading identity region (ADR 0008).
+ * `portable` takes the parent's
  * operator-authored parts instead, for a provider that re-homes the prompt into
  * a harness supplying its own base (ADR 0009).
  *
@@ -141,10 +133,10 @@ function adoptedIdentity(inherited: InheritedPrompt, cwd: string): string {
 }
 
 /**
- * The per-call header both prompt modes share: the `<active_agent>` tag and the
- * environment block. Both vary per invocation, so both sit after the cacheable
- * identity prefix — and both modes need any content added here, which is why it
- * has one home rather than being composed at each `return`.
+ * The header both prompt modes share: the `<active_agent>` tag and environment
+ * block. These child-specific values follow the adopted identity and project
+ * context. Both modes need the header, so it has one home rather than being
+ * composed at each `return`.
  */
 function buildPromptHeader(agentName: string, cwd: string, env: EnvInfo): string {
   const activeAgentTag = `<active_agent name="${agentName}"/>\n\n`;
@@ -451,14 +443,9 @@ function toPromptPath(cwd: string): string {
  * The identity a child adopts when no parent contribution is usable, in both
  * prompt modes.
  *
- * Every agent type reaches this constant, so it can assert nothing about the
- * child's tools, domain, or task — a role sentence here described one built-in
- * agent type to all of them, and its capability list told a read-only child it
- * could write files (#904, the claim [ADR 0008] removed one constant above).
- * What it omits is supplied more accurately downstream: the `<active_agent>`
- * tag names the agent, the agent's own prompt states its role, and the tool
- * array — plus `@gotgenes/pi-permission-system`'s per-session block, when
- * installed — states its tools.
+ * Shared by every agent type, so it asserts no tools, domain, or task. The
+ * `<active_agent>` tag names the agent, its own prompt states its role, and the
+ * tool array plus any permission-system block states its tools.
  */
 const genericBase = `# Instructions
 Do what has been asked; nothing more, nothing less.`;

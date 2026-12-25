@@ -1,12 +1,12 @@
 /**
- * subagent-run.ts — One run of a subagent: its outcome, and the handles it holds until it ends.
+ * subagent-run.ts - One run of a subagent: its outcome and held handles.
  *
  * A subagent is a sequence of runs: the initial run, then one per resume. Each
- * run is born with its own abort lever, wires the caller's signal when it
+ * run has its own abort lever, wires the caller's signal when it
  * starts, and keeps the record observer's unsubscribe until it ends, so nothing
  * a run wires outlives it on the per-agent record.
  *
- * A run exists before it starts: the initial run is born with its agent, and
+ * A run exists before it starts: the initial run is created with its agent, and
  * waits in the queue for a concurrency slot as that agent's run.
  *
  * Each run's outcome is its own, so a resume starts a new run rather than
@@ -189,9 +189,9 @@ export class SubagentRun implements RunOutcome {
 	 * Start the run: transition to running, and wire the caller's signal, when
 	 * there is one, so firing it calls onCallerAbort.
 	 *
-	 * A signal that has already fired never fires again, so a listener on it would
-	 * be dead on arrival: the run is aborted at its start instead. onCallerAbort is
-	 * not called for it — the owner reads `aborted` once the run has started.
+	 * A signal that has already fired never fires again, so listening would not
+	 * deliver it. The run is aborted at its start instead. onCallerAbort is not
+	 * called for it; the owner reads `aborted` once the run has started.
 	 */
 	start(startedAt: number, callerSignal: AbortSignal | undefined, onCallerAbort: () => void): void {
 		this._status = "running";
@@ -245,10 +245,7 @@ export class SubagentRun implements RunOutcome {
 	 */
 	markCompleted(result: string, completedAt?: number): void {
 		this._result = result;
-		this._completedAt ??= completedAt ?? Date.now();
-		if (this._status !== "stopped") {
-			this._status = "completed";
-		}
+		this.markTerminal("completed", completedAt);
 	}
 
 	/**
@@ -257,10 +254,7 @@ export class SubagentRun implements RunOutcome {
 	 */
 	markAborted(result: string, completedAt?: number): void {
 		this._result = result;
-		this._completedAt ??= completedAt ?? Date.now();
-		if (this._status !== "stopped") {
-			this._status = "aborted";
-		}
+		this.markTerminal("aborted", completedAt);
 	}
 
 	/**
@@ -269,9 +263,13 @@ export class SubagentRun implements RunOutcome {
 	 */
 	markError(error: unknown, completedAt?: number): void {
 		this._error = error instanceof Error ? error.message : String(error);
+		this.markTerminal("error", completedAt);
+	}
+
+	private markTerminal(status: "completed" | "aborted" | "error", completedAt?: number): void {
 		this._completedAt ??= completedAt ?? Date.now();
 		if (this._status !== "stopped") {
-			this._status = "error";
+			this._status = status;
 		}
 	}
 

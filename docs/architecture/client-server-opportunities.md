@@ -4,6 +4,8 @@ This note is forward-looking.
 Pi's client-server split is **not on the near-term roadmap** — it is a long-term vision recorded in Mario Zechner's [pi session sync unification][session-sync] plan.
 This document captures what that architecture would let pi-subagents do, so the opportunity is on record alongside the existing [Architecture direction](./architecture.md#architecture-direction) section.
 
+> Historical design note: the "today" comparisons below describe the codebase when this note was written, not the current module layout.
+
 It assumes the session-sync plan's shape:
 
 - `AgentSession` owns all authoritative intra-session state and emits all sync events.

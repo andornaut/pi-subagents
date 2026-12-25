@@ -1,16 +1,20 @@
 /**
- * spawn-config.ts — Pure config resolution for the Agent tool.
+ * spawn-config.ts - Config resolution for the subagent tool.
  *
- * Extracts all config resolution logic from execute: type resolution,
- * invocation config merge, model resolution, max-turns normalization,
- * tag building, and detail-base construction.
+ * Resolves type, invocation, model, turn limits, tags, and display details.
  */
 
 import type { Model } from "@earendil-works/pi-ai";
 import type { AgentTypeRegistry } from "#src/config/agent-types";
 import { type LockableField, resolveAgentInvocationConfig } from "#src/config/invocation-config";
 import { parseThinkingLevel, thinkingLevelError } from "#src/config/thinking-level";
-import { DEFAULT_MAX_TURNS, isBelowMinimumTurns, MIN_MAX_TURNS, normalizeMaxTurns } from "#src/lifecycle/turn-limits";
+import {
+  DEFAULT_MAX_TURNS,
+  isBelowMinimumTurns,
+  MIN_MAX_TURNS,
+  normalizeMaxTurns,
+} from "#src/lifecycle/turn-limits";
+import { invalidMaxTurnsError } from "#src/limits";
 import type { ModelRegistry } from "#src/session/model-resolver";
 import { resolveInvocationModel } from "#src/session/model-resolver";
 import type { AgentInvocation, SubagentType, ThinkingLevel } from "#src/types";
@@ -69,9 +73,8 @@ export interface SpawnConfigError {
 }
 
 /**
- * Resolve all config for an Agent tool invocation.
+ * Resolve all config for a subagent tool invocation.
  *
- * Pure function — no SDK types, no side effects.
  * Returns either a fully resolved config or an error.
  */
 export function resolveSpawnConfig(
@@ -88,6 +91,11 @@ export function resolveSpawnConfig(
     return { error: thinkingLevelError(thinkingParam) };
   }
 
+  const maxTurnsParamError = invalidMaxTurnsError(params.max_turns);
+  if (maxTurnsParamError !== undefined) return { error: maxTurnsParamError };
+  const defaultMaxTurnsError = invalidMaxTurnsError(settings.defaultMaxTurns);
+  if (defaultMaxTurnsError !== undefined) return { error: defaultMaxTurnsError };
+
   const rawType = params.subagent_type as SubagentType;
   const resolved = registry.resolveType(rawType);
 
@@ -100,6 +108,8 @@ export function resolveSpawnConfig(
 
   // Merge agent config defaults with tool-call params
   const customConfig = registry.resolveAgentConfig(subagentType);
+  const agentMaxTurnsError = invalidMaxTurnsError(customConfig.maxTurns);
+  if (agentMaxTurnsError !== undefined) return { error: agentMaxTurnsError };
   const resolvedConfig = resolveAgentInvocationConfig(customConfig, {
     ...params,
     thinking: thinkingFromParams,
@@ -167,7 +177,7 @@ export function resolveSpawnConfig(
 
 /** Advise that the named type does not exist, so general-purpose ran instead. */
 export function buildFallbackNote(rawType: SubagentType, fellBack: boolean): string[] {
-  return fellBack ? [`Note: Unknown agent type "${rawType}" — using general-purpose.`] : [];
+  return fellBack ? [`Note: Unknown subagent type "${rawType}"; using general-purpose.`] : [];
 }
 
 /**
@@ -186,8 +196,8 @@ function buildMinimumTurnsNote(maxTurns: number | undefined): string[] {
 /**
  * Advise that the agent's `locked:` frontmatter threw away parameters this call passed.
  *
- * The caller cannot see an agent file, so a silent discard reads as the tool ignoring
- * a parameter its own schema documents — which is the defect #829 reports.
+ * The caller cannot see the agent file, so report discarded parameters rather
+ * than letting the tool appear to ignore its own schema.
  */
 function buildLockNote(agentName: string, discarded: readonly LockableField[]): string[] {
   if (discarded.length === 0) return [];
@@ -195,5 +205,5 @@ function buildLockNote(agentName: string, discarded: readonly LockableField[]): 
     discarded.length === 1
       ? `so the ${discarded[0]} parameter was ignored`
       : "so those parameters were ignored";
-  return [`Note: agent "${agentName}" locks ${discarded.join(", ")}, ${tail}.`];
+  return [`Note: subagent "${agentName}" locks ${discarded.join(", ")}, ${tail}.`];
 }

@@ -118,7 +118,7 @@ function makeReadySubagent(): { agent: Subagent } {
 	return { agent };
 }
 
-/** Create a complete Agent ready for run(). */
+/** Create a complete Subagent ready for run(). */
 function createRunnableAgent(overrides?: {
 	createSubagentSession?: SessionFactory;
 	observer?: SubagentLifecycleObserver;
@@ -229,7 +229,7 @@ const RUN_KIND_DRIVERS: readonly RunKindDriver[] = [
 	},
 ];
 
-/** Create an Agent with a SubagentSession already attached, ready for resume(). */
+/** Create a Subagent with a SubagentSession already attached, ready for resume(). */
 function createResumableAgent(overrides?: {
 	observer?: SubagentLifecycleObserver;
 	session?: ReturnType<typeof createMockSession>;
@@ -1478,16 +1478,15 @@ describe("Subagent", () => {
 	// Every other rejection test here stubs runTurnLoop with a vi.fn, so it pins
 	// how a throw is routed but nothing about what produces one. These wire a real
 	// SubagentSession over a mock AgentSession so the provider-error read and the
-	// failure routing are exercised as one path (#889).
+	// failure routing are exercised as one path.
 	describe("provider failures reach the record", () => {
 		/**
 		 * Settle a turn the way the SDK does: append the assistant message to agent
 		 * state and emit the `message_end` the session's listeners see.
 		 *
-		 * `usage` is mandatory rather than decorative — `subscribeSubagentObserver`,
-		 * which a real Subagent wires over this session, reads `message.usage.input`
-		 * unguarded. `Agent.handleRunFailure` gives its synthetic failure message
-		 * `EMPTY_USAGE`, which is what these zeros model.
+		 * `usage` is required by `subscribeSubagentObserver`, which reads `input`,
+		 * `output`, and `cacheWrite` unguarded. `Agent.handleRunFailure` gives its
+		 * synthetic failure message `EMPTY_USAGE`, which these zeros model.
 		 */
 		function settleWith(session: ReturnType<typeof createMockSession>, message: Record<string, unknown>): void {
 			session.messages.push(message);
@@ -1552,7 +1551,7 @@ describe("Subagent", () => {
 		// Pi's overflow recovery removes the failed assistant message from agent state
 		// before attempting compaction and restores nothing when that attempt fails, so
 		// the record must be driven by what the session emitted, not by what survived
-		// in its history (#898).
+		// in its history.
 		it("lands the provider's error even when overflow recovery stripped the errored turn", async () => {
 			const session = createMockSession();
 			session.messages.push({
@@ -1715,6 +1714,20 @@ describe("Subagent", () => {
 				expect(agent.pendingSteerCount).toBe(1);
 				await agent.run();
 				expect(agent.pendingSteerCount).toBe(0);
+			});
+
+			it("fails before the turn loop when a pending steer cannot be delivered", async () => {
+				const { factory, stub } = createFactory();
+				stub.steer.mockRejectedValue(new Error("steer failed"));
+				const agent = createRunnableAgent({ createSubagentSession: factory, status: "running" });
+				void agent.steer("hurry up");
+
+				await agent.run();
+
+				expect(agent.status).toBe("error");
+				expect(agent.error).toBe("Failed to deliver buffered steering message: steer failed");
+				expect(agent.pendingSteerCount).toBe(0);
+				expect(stub.runTurnLoop).not.toHaveBeenCalled();
 			});
 		});
 
@@ -2036,7 +2049,7 @@ describe("Subagent", () => {
 				expect(agent.claimed).toBe(false);
 			});
 
-			it("is born claimed when its caller carries the outcome", () => {
+			it("claims a foreground resume immediately when claimOutcome is true", () => {
 				const { agent, stub } = createResumableAgent();
 				const loop = Promise.withResolvers<TurnLoopResult>();
 				stub.runTurnLoop.mockReturnValue(loop.promise);
@@ -2073,7 +2086,7 @@ describe("Subagent", () => {
 				expect(started).toEqual(["resume"]);
 			});
 
-			it("is born claimed while it waits, when the caller claims it", async () => {
+			it("marks a queued resume claimed when claimOutcome is true", async () => {
 				const { agent } = createResumableAgent();
 				const { schedule, openSlot } = gatedScheduler();
 

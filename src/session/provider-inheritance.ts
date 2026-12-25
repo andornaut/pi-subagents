@@ -1,5 +1,5 @@
 /**
- * Provider inheritance — replay a parent session's runtime provider
+ * Provider inheritance - replay a parent session's runtime provider
  * registrations onto a child session's model runtime.
  *
  * Pi builds a fresh ModelRuntime for every session that is not handed one, and
@@ -9,10 +9,10 @@
  * "No API key found for <provider>" (Refs #812).
  *
  * The collaborators are narrow structural contracts rather than the SDK's
- * ModelRegistry: the concrete class carries a private field, which would force
- * test doubles to cast or replicate internals. Provider and config values are
- * pass-through only — this module never inspects them — so they stay generic,
- * which also avoids naming SDK types the package entry does not export.
+ * concrete ModelRegistry, so test doubles implement only the registration reads
+ * used here. Provider and config values are pass-through only; this module never
+ * inspects them, and the generic parameters avoid naming SDK types that the
+ * package entry does not export.
  */
 
 /** Enumerates the providers registered on a session at runtime. */

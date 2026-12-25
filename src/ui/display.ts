@@ -1,8 +1,9 @@
 /**
- * display.ts — Pure formatting helpers and display utilities for agent UI.
+ * display.ts - Formatting helpers and display utilities for agent UI.
  *
- * All functions are stateless and dependency-free (no SDK runtime imports, no widget lifecycle).
- * Consumed by the widget, the menu, tool modules, and the notification renderer.
+ * Duration helpers read the current clock, and registry-backed helpers call the
+ * supplied registry. Consumed by the widget, the menu, tool modules, and the
+ * notification renderer.
  */
 
 import type { ThemeColor } from "@earendil-works/pi-coding-agent";
@@ -25,7 +26,7 @@ export type Theme = {
   bold(text: string): string;
 };
 
-/** Metadata attached to Agent tool results for custom rendering. */
+/** Metadata attached to subagent tool results for custom rendering. */
 export interface AgentDetails {
   displayName: string;
   description: string;
@@ -64,7 +65,7 @@ const TOOL_DISPLAY: Record<string, string> = {
   ls: "listing",
 };
 
-// ---- Pure formatters ----
+// ---- Formatters ----
 
 /** Format a token count compactly: "33.8k token", "1.2M token". */
 export function formatTokens(count: number): string {
@@ -115,7 +116,7 @@ export function formatMs(ms: number): string {
   return `${(ms / 1000).toFixed(1)}s`;
 }
 
-/** A model as `provider/id`, the syntax the Agent tool's `model` argument accepts. */
+/** A model as `provider/id`, the syntax the subagent tool's `model` argument accepts. */
 export function formatModel(model: ModelIdentity): string {
   return `${model.provider}/${model.id}`;
 }

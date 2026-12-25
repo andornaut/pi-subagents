@@ -76,15 +76,12 @@ export type UICtx = {
  * How often the widget re-renders while a subagent animates, per TUI mode.
  *
  * The widget is the only thing asking Pi for a frame while the parent idles,
- * and every frame walks the whole component tree, transcript included. Measured
- * against real session transcripts mounted on Pi's own renderers (pi-tui 1.0.0):
- *
- * - Fullscreen diffs only the visible rows and Pi's components cache their
- *   lines, so a frame costs under 1 ms even at 18k transcript lines (~1% of a
- *   core at 80 ms). It ticks at Pi's own `Loader` cadence.
- * - Regular mode's frame cost scales with the transcript (~9 ms at 18k lines),
- *   so 80 ms would cost ~11% of a core for as long as an agent runs; it keeps
- *   250 ms (~3.5%).
+ * and every frame walks the whole component tree, transcript included.
+ * Fullscreen mode diffs only the visible rows, Pi's components cache their
+ * lines, and the widget ticks at Pi's own `Loader` cadence. Regular mode's
+ * frame cost scales with the transcript, so the widget ticks slower there.
+ * Historical performance figures are in
+ * [the measurement log](../../docs/measurements.md).
  *
  * An unknown mode (no TUI captured yet) takes the conservative regular cadence.
  */
@@ -204,9 +201,7 @@ export class AgentWidget implements SubagentManagerObserver {
    *
    * The predicate reads the mode of the record's current run, so an agent
    * resumed in the background shows in the widget regardless of the mode it was
-   * spawned in, and one resumed in the foreground streams inline instead. It
-   * formerly re-derived it from a per-call display snapshot only the tool door
-   * ever built — so every SDK-spawned agent was filtered out permanently (#724).
+   * spawned in, and one resumed in the foreground streams inline instead.
    */
   private listBackgroundAgents(): Subagent[] {
     return this.manager.listAgents().filter(record => record.isBackground);
@@ -278,7 +273,7 @@ export class AgentWidget implements SubagentManagerObserver {
       if (state.runningCount > 0) statusParts.push(`${state.runningCount} running`);
       if (state.queuedCount > 0) statusParts.push(`${state.queuedCount} queued`);
       const total = state.runningCount + state.queuedCount;
-      newStatusText = `${statusParts.join(", ")} agent${total === 1 ? "" : "s"}`;
+      newStatusText = `${statusParts.join(", ")} subagent${total === 1 ? "" : "s"}`;
     }
     if (newStatusText !== this.lastStatusText) {
       this.uiCtx!.setStatus("subagents", newStatusText);
@@ -349,10 +344,9 @@ export class AgentWidget implements SubagentManagerObserver {
    * Release everything the widget acquired: the animation timer and both
    * registrations on the session's `UICtx`.
    *
-   * Disposal is final. Dropping the `UICtx` makes `update()` return at its
-   * first line, so a notification arriving afterwards — the terminal transition
-   * an abort drives synchronously — cannot re-register what this released.
-   * `setUICtx()` re-arms the widget if a context ever arrives again.
+   * The current context is released. Dropping `UICtx` makes `update()` return at
+   * its first line, so a notification arriving afterwards cannot re-register on
+   * that context. `setUICtx()` can arm the widget again with a later context.
    */
   dispose() {
     this.setTimerRunning(false);

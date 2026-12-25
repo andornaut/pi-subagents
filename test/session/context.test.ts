@@ -67,6 +67,18 @@ describe("buildParentContext", () => {
     expect(result).toContain("[User]: Hello");
   });
 
+  it("trims whitespace around a non-empty user message", () => {
+    const result = buildParentContext(
+      makeCtx([
+        {
+          type: "message",
+          message: { role: "user", content: " \n  hello world \t " },
+        },
+      ]),
+    );
+    expect(result).toContain("\n\n[User]: hello world\n\n---");
+  });
+
   it("formats a user message with array content", () => {
     const result = buildParentContext(
       makeCtx([

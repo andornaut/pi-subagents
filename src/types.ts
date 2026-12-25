@@ -24,8 +24,8 @@ export type ThinkingLevel = SubagentThinkingLevel;
 /**
  * How a child adopts its parent's prompt as its own identity.
  *
- * `full` embeds the parent's assembled prompt minus Pi's per-session layers —
- * a leading prefix the child shares with its parent (ADR 0006, ADR 0008).
+ * `full` embeds the parent's assembled prompt minus Pi's per-session layers,
+ * retaining its leading identity region (ADR 0006, ADR 0008).
  * `portable` embeds only the parent's operator-authored parts, for a child
  * whose provider re-homes the prompt into another harness that supplies its
  * own base (ADR 0009).
@@ -35,9 +35,8 @@ export type PromptInheritance = "full" | "portable";
 /**
  * One message in a child session's history, typed from Pi's `SessionContext`.
  *
- * Derived from the barrel-exported `SessionContext` (whose `messages` field is
- * `AgentMessage[]`) so the package needs no direct dependency on
- * `@earendil-works/pi-agent-core`, which is not re-exported from the public barrel.
+ * Derived from the `SessionContext` exported by `@earendil-works/pi-coding-agent`,
+ * whose `messages` field supplies the message union.
  */
 export type SessionMessage = SdkSessionContext["messages"][number];
 
@@ -84,7 +83,7 @@ export interface AgentConfig extends AgentIdentity, AgentPromptConfig {
   toolGuideline?: string;
   /** true = this is an embedded default agent (informational) */
   isDefault?: boolean;
-  /** false = agent is hidden from the registry */
+  /** false = agent is retained but disabled for spawning and available-type listings */
   enabled?: boolean;
   /** Where this agent was loaded from */
   source?: "default" | "project" | "global";
@@ -112,6 +111,7 @@ export interface SessionContext {
     getSessionFile(): string | undefined;
     getSessionId(): string;
     getBranch(): unknown[];
+    getHeader?(): { readonly parentSession?: string } | null;
   };
 }
 

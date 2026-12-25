@@ -52,7 +52,7 @@ describe("createSubagentSession — assembly", () => {
     io.createSession.mockResolvedValue({ session });
   });
 
-  it("returns a born-complete SubagentSession wrapping the created session", async () => {
+  it("wraps the created session in a SubagentSession", async () => {
     const sub = await createSubagentSession(
       { snapshot: STUB_SNAPSHOT, type: "Explore" },
       createSubagentSessionDeps({ io, exec, registry: mockAgentLookup }),
@@ -328,6 +328,41 @@ describe("createSubagentSession — dispose on creation failure", () => {
     expect(lifecycle.disposed).toHaveBeenCalledOnce();
     expect(lifecycle.disposed).toHaveBeenCalledWith({ sessionId: "child-session-id" });
     expect(session.dispose).toHaveBeenCalledOnce();
+  });
+
+  it("disposes after a lifecycle subscriber fails and preserves the original error", async () => {
+    const session = createFactorySession();
+    io.createSession.mockResolvedValue({ session });
+    const lifecycle = createChildLifecycleMock();
+    lifecycle.sessionCreated.mockImplementation(() => { throw new Error("subscriber failed"); });
+    lifecycle.disposed.mockImplementation(() => { throw new Error("cleanup failed"); });
+
+    await expect(
+      createSubagentSession(
+        { snapshot: STUB_SNAPSHOT, type: "Explore" },
+        createSubagentSessionDeps({ io, exec, registry: mockAgentLookup, lifecycle }),
+      ),
+    ).rejects.toThrow("subscriber failed");
+
+    expect(session.dispose).toHaveBeenCalledOnce();
+    expect(lifecycle.disposed).toHaveBeenCalledOnce();
+  });
+
+  it("disposes when the bound subscriber fails", async () => {
+    const session = createFactorySession();
+    io.createSession.mockResolvedValue({ session });
+    const lifecycle = createChildLifecycleMock();
+    lifecycle.bound.mockImplementation(() => { throw new Error("bound failed"); });
+
+    await expect(
+      createSubagentSession(
+        { snapshot: STUB_SNAPSHOT, type: "Explore" },
+        createSubagentSessionDeps({ io, exec, registry: mockAgentLookup, lifecycle }),
+      ),
+    ).rejects.toThrow("bound failed");
+
+    expect(session.dispose).toHaveBeenCalledOnce();
+    expect(lifecycle.disposed).toHaveBeenCalledOnce();
   });
 
   it("does not emit bound when bindExtensions throws", async () => {

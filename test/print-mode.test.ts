@@ -75,6 +75,7 @@ function makeHeadlessCtx() {
       getSessionId: vi.fn(() => "session-1"),
       getSessionFile: vi.fn(() => "/sessions/parent.jsonl"),
       getBranch: vi.fn(() => []),
+      getHeader: vi.fn(() => ({})),
     },
     getSystemPrompt: vi.fn(() => "parent prompt"),
     isProjectTrusted: vi.fn(() => true),
@@ -114,8 +115,8 @@ describe("print mode background notifications", () => {
       makeHeadlessCtx(),
     );
 
-    await vi.advanceTimersByTimeAsync(100); // smart-join batch debounce
-    await vi.advanceTimersByTimeAsync(200); // notification hold window
+    await vi.advanceTimersByTimeAsync(100);
+    await vi.advanceTimersByTimeAsync(200);
 
     expect(pi.sendMessage).toHaveBeenCalled();
 

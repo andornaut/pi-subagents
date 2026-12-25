@@ -96,8 +96,7 @@ function assistantMessage(text: string, stopReason?: string) {
  *
  * Both SDK paths produce this shape: the agent loop returns the provider's
  * errored message, and `Agent.handleRunFailure` synthesises one with empty text
- * content. Neither throws, which is what made a failed turn indistinguishable
- * from a quiet one (#889).
+ * content.
  */
 function providerErrorMessage(errorMessage?: string) {
   return {
@@ -107,10 +106,9 @@ function providerErrorMessage(errorMessage?: string) {
 }
 
 /**
- * Usage every real assistant message carries. `Agent.handleRunFailure` gives its
- * synthetic failure message `EMPTY_USAGE`, and `subscribeSubagentObserver` reads
- * `message.usage.input` unguarded, so an emitted `message_end` without this
- * field throws inside any fixture that wires a real Subagent over the session.
+ * Usage required on assistant `message_end` events wired to a real Subagent:
+ * `subscribeSubagentObserver` reads `input`, `output`, and `cacheWrite` unguarded.
+ * `Agent.handleRunFailure` supplies `EMPTY_USAGE` for its synthetic failure message.
  */
 const EMPTY_USAGE = { input: 0, output: 0, cacheWrite: 0 };
 
@@ -121,7 +119,7 @@ const EMPTY_USAGE = { input: 0, output: 0, cacheWrite: 0 };
  * Both halves are modelled deliberately: the event is what the session's own
  * listeners see, and the push is the agent state a later collaborator may
  * rewrite. A failure fixture that models only the state half cannot express a
- * turn whose error was stripped before the run settled (#898).
+ * turn whose error was stripped before the run settled.
  */
 function programMessages(
   session: TestSession,
@@ -141,8 +139,8 @@ function programMessages(
  *
  * This is the sequence Pi produces when a context overflow triggers recovery:
  * `_checkCompaction` removes the failed assistant message from agent state
- * before attempting compaction, and restores nothing when that attempt fails
- * (#898). The event is emitted before any of that runs.
+ * before attempting compaction, and restores nothing when that attempt fails.
+ * The event is emitted before any of that runs.
  */
 function programStrippedFailure(
   session: TestSession,
@@ -505,7 +503,7 @@ describe("SubagentSession — runTurnLoop provider failures", () => {
 
   // The failure is read from the event stream rather than from session history,
   // so a turn error Pi's overflow recovery already stripped still fails the run
-  // instead of reporting an earlier turn's work as the answer (#898).
+  // instead of reporting an earlier turn's work as the answer.
   it("rejects when overflow recovery stripped the errored turn before the run settled", async () => {
     const { session } = createSession("unused");
     session.messages.push(assistantMessage("work from an earlier turn", "stop"));
@@ -578,9 +576,8 @@ describe("SubagentSession — a later run", () => {
     expect(lifecycle.disposed).not.toHaveBeenCalled();
   });
 
-  // The same fail-open the initial run carried: a resume whose provider errors
-  // would otherwise be marked completed, carrying stale text from the turn
-  // before the failure (#889).
+  // A resume whose provider errors must reject rather than be marked completed
+  // with stale text from the previous turn.
   it("rejects with the provider's error message when the resumed turn errored", async () => {
     const { session } = createSession("unused");
     const { sub } = makeSubagentSession(session);
@@ -611,7 +608,7 @@ describe("SubagentSession — a later run", () => {
   // command matches, when an `input` handler reports the prompt handled, or
   // when the message is queued while streaming. A resume on an agent whose
   // earlier run failed is not refused, so on those paths the session's own
-  // terminal state is the only answer available (#898).
+  // terminal state is the only answer available.
   it("rejects when the resume ran no turn and the session's last turn had errored", async () => {
     const { session } = createSession("unused");
     session.messages.push(providerErrorMessage("429 rate limit exceeded"));
@@ -625,7 +622,7 @@ describe("SubagentSession — a later run", () => {
   // The composed case: the earlier run's failure was never in `session.messages`
   // to begin with, because Pi's overflow recovery stripped it. A history read at
   // the resume's start cannot see it either, so the outcome is tracked for the
-  // session's lifetime rather than re-derived per call (#898).
+  // session's lifetime rather than re-derived per call.
   it("rejects when a stripped earlier failure is followed by a resume that runs no turn", async () => {
     const { session } = createSession("unused");
     session.messages.push(assistantMessage("work from an earlier turn", "stop"));

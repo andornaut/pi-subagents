@@ -68,13 +68,13 @@ describe("renderStatsParts", () => {
 describe("renderReportBody", () => {
 	it("shows a still-running note for running status", () => {
 		const body = renderReportBody(makeReport({ status: "running", result: undefined }));
-		expect(body).toBe("Agent is still running. Use wait: true or check back later.");
+		expect(body).toBe("Subagent is still running. Use wait: true or check back later.");
 	});
 
 	it("says a queued agent has not started, rather than showing no output", () => {
 		const body = renderReportBody(makeReport({ status: "queued", result: undefined }));
 		expect(body).toBe(
-			"Agent is queued and has not started; it is waiting for a concurrency slot (maxConcurrent). " +
+			"Subagent is queued and has not started; it is waiting for a concurrency slot (maxConcurrent). " +
 				"Use wait: true or check back later.",
 		);
 	});
@@ -99,7 +99,7 @@ describe("renderReportBody", () => {
 			makeReport({ status: "stopped", stoppedWhileQueued: true, result: undefined }),
 		);
 		expect(body).toBe(
-			"Agent was stopped while queued and never started. No work was performed.",
+			"Subagent was stopped while queued and never started. No work was performed.",
 		);
 	});
 });
@@ -110,7 +110,7 @@ describe("formatAgentReport", () => {
 			makeReport({ id: "agent-7", pendingQuestion: "Which config?" }),
 		);
 
-		expect(text).toContain("This agent is waiting on an answer:");
+		expect(text).toContain("This subagent is waiting on an answer:");
 		expect(text).toContain("Which config?");
 		expect(text).toContain('resume: "agent-7"');
 	});
@@ -137,12 +137,12 @@ describe("formatAgentReport", () => {
 	it("reports the updates the agent sent while the parent waited", () => {
 		const text = formatAgentReport(makeReport({ runUpdates: ["The bug is in the retry wrapper."] }));
 
-		expect(text).toContain("Updates this agent sent while it worked:");
+		expect(text).toContain("Updates this subagent sent while it worked:");
 		expect(text).toContain("The bug is in the retry wrapper.");
 	});
 
 	it("adds nothing when the agent sent no updates", () => {
-		expect(formatAgentReport(makeReport())).not.toContain("Updates this agent sent");
+		expect(formatAgentReport(makeReport())).not.toContain("Updates this subagent sent");
 	});
 
 	it("names where a teardown saved the agent's work", () => {
@@ -206,7 +206,7 @@ describe("formatAgentReport", () => {
 			}),
 		);
 		expect(text).toBe(
-			"Agent: agent-1\n" +
+			"Subagent: agent-1\n" +
 				"Type: General | Status: completed | Tool uses: 3 | 33.8k token | Context: 43% | Compactions: 1 | Duration: 12.3s\n" +
 				"Description: Investigate the bug\n\n" +
 				"All done.",
@@ -216,7 +216,7 @@ describe("formatAgentReport", () => {
 	it("names the model on its own line between the type line and the description", () => {
 		const text = formatAgentReport(makeReport({ model: "anthropic/claude-haiku-4-5" }));
 		expect(text).toBe(
-			"Agent: agent-1\n" +
+			"Subagent: agent-1\n" +
 				"Type: General | Status: completed | Tool uses: 3 | Duration: 12.3s\n" +
 				"Model: anthropic/claude-haiku-4-5\n" +
 				"Description: Investigate the bug\n\n" +
@@ -228,12 +228,12 @@ describe("formatAgentReport", () => {
 		const text = formatAgentReport(
 			makeReport({ conversation: "[User]: hello" }),
 		);
-		expect(text).toContain("\n\n--- Agent Conversation ---\n[User]: hello");
+		expect(text).toContain("\n\n--- Subagent Conversation ---\n[User]: hello");
 	});
 
 	it("omits the conversation block when absent", () => {
 		const text = formatAgentReport(makeReport({ conversation: undefined }));
-		expect(text).not.toContain("--- Agent Conversation ---");
+		expect(text).not.toContain("--- Subagent Conversation ---");
 	});
 
 	it("renders a transcript pointer line when transcriptPath is present", () => {
@@ -257,11 +257,11 @@ describe("formatAgentReport", () => {
 				}),
 			);
 			expect(text).toBe(
-				"Agent: agent-1\n" +
+				"Subagent: agent-1\n" +
 					"Type: General | Status: running | Tool uses: 3 | Duration: 80.0s (running)\n" +
 					"Progress: running command\u2026 | Turns: 7 | Last progress: 72.0s ago\n" +
 					"Description: Investigate the bug\n\n" +
-					"Agent is still running. Use wait: true or check back later.",
+					"Subagent is still running. Use wait: true or check back later.",
 			);
 		});
 
@@ -293,11 +293,11 @@ describe("formatAgentReport", () => {
 				}),
 			);
 			expect(text).toBe(
-				"Agent: agent-1\n" +
+				"Subagent: agent-1\n" +
 					"Type: General | Status: running | Tool uses: 3 | Duration: 130.0s (running)\n" +
 					"Description: Investigate the bug\n\n" +
-					"Agent is still running. Use wait: true or check back later.\n\n" +
-					"This wait ended after its 120s timeout. The agent was not stopped and is still running.\n" +
+					"Subagent is still running. Use wait: true or check back later.\n\n" +
+					"This wait ended after its 120s timeout. The subagent was not stopped and is still running.\n" +
 					"If its progress has not changed since your last check, waiting again will not unstick it: " +
 					"read its transcript, steer it with steer_subagent, or tell the user it appears stuck.\n\n" +
 					"Full transcript available at: /tasks/agent.jsonl",
@@ -314,14 +314,14 @@ describe("formatAgentReport", () => {
 				}),
 			);
 			expect(text).toBe(
-				"Agent: agent-1\n" +
+				"Subagent: agent-1\n" +
 					"Type: General | Status: queued | Tool uses: 3 | Duration: queued 130.0s\n" +
 					"Description: Investigate the bug\n\n" +
-					"Agent is queued and has not started; it is waiting for a concurrency slot (maxConcurrent). " +
+					"Subagent is queued and has not started; it is waiting for a concurrency slot (maxConcurrent). " +
 					"Use wait: true or check back later.\n\n" +
-					"This wait ended after its 120s timeout. The agent was not stopped and is still queued: " +
-					"it has not started, and starts when a running agent finishes and frees a concurrency slot.\n" +
-					"Waiting again is how to collect its result; if the running agents are not making progress, " +
+					"This wait ended after its 120s timeout. The subagent was not stopped and is still queued: " +
+					"it has not started, and starts when a running subagent finishes and frees a concurrency slot.\n" +
+					"Waiting again is how to collect its result; if the running subagents are not making progress, " +
 					"check on them instead.",
 			);
 		});
@@ -333,11 +333,11 @@ describe("formatAgentReport", () => {
 				makeReport({ resumedWhileWaiting: true, transcriptPath: "/tasks/agent.jsonl" }),
 			);
 			expect(text).toBe(
-				"Agent: agent-1\n" +
+				"Subagent: agent-1\n" +
 					"Type: General | Status: completed | Tool uses: 3 | Duration: 12.3s\n" +
 					"Description: Investigate the bug\n\n" +
 					"All done.\n\n" +
-					"This agent was resumed before this wait returned and is running again \u2014 " +
+					"This subagent was resumed before this wait returned and is running again; " +
 					"call get_subagent_result for that run's outcome.\n\n" +
 					"Full transcript available at: /tasks/agent.jsonl",
 			);
@@ -346,7 +346,7 @@ describe("formatAgentReport", () => {
 		it("adds nothing for an agent that was not resumed", () => {
 			const text = formatAgentReport(makeReport({ transcriptPath: "/tasks/agent.jsonl" }));
 			expect(text).toBe(
-				"Agent: agent-1\n" +
+				"Subagent: agent-1\n" +
 					"Type: General | Status: completed | Tool uses: 3 | Duration: 12.3s\n" +
 					"Description: Investigate the bug\n\n" +
 					"All done.\n\n" +

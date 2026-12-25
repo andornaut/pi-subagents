@@ -683,7 +683,7 @@ describe("AgentWidget.dispose", () => {
 	it("unregisters the widget and clears the status bar", () => {
 		const { widget, setWidget, setStatus } = makeWidget([{ id: "a1", status: "running" }]);
 		widget.onSubagentRunStarted(createTestSubagent({ id: "a1", status: "running" }), "initial");
-		expect(setStatus).toHaveBeenLastCalledWith("subagents", "1 running agent");
+		expect(setStatus).toHaveBeenLastCalledWith("subagents", "1 running subagent");
 
 		widget.dispose();
 

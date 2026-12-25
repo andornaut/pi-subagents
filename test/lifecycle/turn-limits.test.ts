@@ -1,12 +1,11 @@
 /**
  * turn-limits.test.ts
  *
- * Tests for normalizeMaxTurns — the pure turn-limit helper extracted from
- * agent-runner.ts into its own focused home (issue #265).
+ * Tests for turn-limit validation, normalization, and budget tracking.
  *
- * The setter/getter behaviour (clamping, unlimited-marker) is also exercised by:
- *   - test/runtime.test.ts — instance isolation and defaults
- *   - test/lifecycle/subagent-session.test.ts — turn-loop limit integration
+ * Settings setter/getter behavior (clamping, unlimited marker) is also exercised by:
+ *   - test/settings.test.ts - settings persistence and normalization
+ *   - test/lifecycle/subagent-session.test.ts - turn-loop limit integration
  */
 import { describe, expect, it } from "vitest";
 import {
@@ -16,6 +15,7 @@ import {
   TurnBudgetTracker,
   wrappedUpAtTurnLimit,
 } from "#src/lifecycle/turn-limits";
+import { assertValidMaxTurns, invalidMaxTurnsError } from "#src/limits";
 
 describe("normalizeMaxTurns", () => {
   it("treats undefined as unlimited", () => {
@@ -44,6 +44,25 @@ describe("normalizeMaxTurns", () => {
 
   it("handles large values unchanged", () => {
     expect(normalizeMaxTurns(10_000)).toBe(10_000);
+  });
+});
+
+describe("invalid numeric turn limits", () => {
+  it.each([NaN, Infinity, -Infinity, 2.5, -2.5])("rejects %s before normalization or budget construction", (value) => {
+    const expected = `Invalid turn limit ${String(value)}. Expected a finite integer.`;
+    expect(invalidMaxTurnsError(value)).toBe(expected);
+    expect(() => assertValidMaxTurns(value)).toThrow(expected);
+    expect(() => normalizeMaxTurns(value)).toThrow(expected);
+    expect(() => resolveTurnLimits({ maxTurns: value }, undefined)).toThrow(expected);
+    expect(() => new TurnBudgetTracker({ maxTurns: value, wrapUpTurns: 2 })).toThrow(expected);
+  });
+
+  it("keeps finite integers and zero on their existing paths", () => {
+    expect(normalizeMaxTurns(-3)).toBe(2);
+    expect(normalizeMaxTurns(0)).toBeUndefined();
+    expect(normalizeMaxTurns(1)).toBe(2);
+    expect(normalizeMaxTurns(2)).toBe(2);
+    expect(normalizeMaxTurns(7)).toBe(7);
   });
 });
 

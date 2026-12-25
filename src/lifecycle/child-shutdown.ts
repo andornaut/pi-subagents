@@ -1,5 +1,5 @@
 /**
- * child-shutdown.ts — Bounded `session_shutdown` emission for a child session (issue #709).
+ * child-shutdown.ts - Bounded `session_shutdown` emission for a child session (issue #709).
  *
  * A child session binds the full extension set, so `session_start` fires and every
  * inherited extension initializes. Pi's `AgentSession.dispose()` does not emit the
@@ -16,7 +16,7 @@
  *    hangs. An unbounded await here would stall the parent's teardown and Pi's exit,
  *    so the emit races a timeout and teardown proceeds either way.
  *
- * Nothing here throws: a child that will not shut down cleanly must still be disposed.
+ * Emit and settlement failures are logged and contained; handler discovery is outside that guard.
  */
 
 import { debugLog } from "#src/debug";
@@ -47,8 +47,8 @@ export interface ShutdownCapableSession {
 
 /**
  * Dispatch one `session_shutdown` to a child's extensions and await it, bounded
- * by `timeoutMs`. Resolves quietly on every failure mode — no runner, no handlers,
- * a rejected emit, or a handler that never settles — so disposal always proceeds.
+ * by `timeoutMs`. Missing runners and handlers are no-ops. Emit rejections and
+ * non-settling handlers are logged and bounded; handler discovery is not guarded here.
  */
 export async function emitChildSessionShutdown(
   session: ShutdownCapableSession,
@@ -76,7 +76,7 @@ type ShutdownOutcome = "settled" | "timed-out";
 
 /**
  * Resolve when `emitted` settles or when `timeoutMs` elapses, whichever is first.
- * A rejection counts as settled (the caller logs it); the timer is always cleared,
+ * A rejection is logged and counts as settled; the timer is always cleared,
  * so a prompt shutdown leaves nothing holding the event loop.
  */
 async function settleWithinBound(

@@ -9,6 +9,7 @@ import { BUILTIN_TOOL_NAMES } from "#src/config/agent-types";
 import { isLockableField, type LockDeclaration } from "#src/config/invocation-config";
 import { parseThinkingLevel, thinkingLevelError } from "#src/config/thinking-level";
 import { debugLog } from "#src/debug";
+import { invalidMaxTurnsError } from "#src/limits";
 import type { AgentConfig } from "#src/types";
 
 /**
@@ -64,7 +65,7 @@ function loadFromDir(dir: string, agents: Map<string, AgentConfig>, source: "pro
       toolNames: listField(fm.tools, BUILTIN_TOOL_NAMES),
       model: str(fm.model),
       thinking: thinkingLevel(fm.thinking, name),
-      maxTurns: nonNegativeInt(fm.max_turns),
+      maxTurns: nonNegativeInt(fm.max_turns, name),
       systemPrompt: body.trim(),
       promptMode: fm.prompt_mode === "replace" ? "replace" : "append",
       inheritContext: fm.inherit_context != null ? fm.inherit_context === true : undefined,
@@ -121,7 +122,12 @@ function thinkingLevel(val: unknown, agentName: string): AgentConfig["thinking"]
 }
 
 /** Extract a non-negative integer or undefined. 0 means unlimited for max_turns. */
-function nonNegativeInt(val: unknown): number | undefined {
+function nonNegativeInt(val: unknown, agentName: string): number | undefined {
+  const invalidError = invalidMaxTurnsError(val);
+  if (invalidError !== undefined) {
+    debugLog(`agent ${agentName} frontmatter max_turns`, invalidError);
+    return undefined;
+  }
   return typeof val === "number" && val >= 0 ? val : undefined;
 }
 

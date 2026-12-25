@@ -1,12 +1,13 @@
 /**
- * turn-limits.ts — The turn-budget policy for subagent execution.
+ * turn-limits.ts - Turn-budget policy for subagent execution.
  *
- * Owns the budget's shape, the limit normalization the subagent tool's
- * spawn-config resolution shares, and the tracker that decides, turn by turn,
- * when the turn loop in SubagentSession warns the child or stops it. The
- * decisions live here, apart from the session, so the policy is testable
- * without one.
+ * Owns the budget shape, max-turn normalization, and the tracker that decides
+ * when SubagentSession warns or stops a child. Dependency-free input validation
+ * lives in root limits.ts; this module applies it while resolving and enforcing
+ * each run's budget.
  */
+
+import { assertValidMaxTurns } from "#src/limits";
 
 /** What the harness has done about a run's turn limit, in the order it happens. */
 export type TurnBudgetPhase = "within" | "warned" | "exhausted";
@@ -59,6 +60,7 @@ export class TurnBudgetTracker {
   private phase: TurnBudgetPhase = "within";
 
   constructor(limits: TurnLimits) {
+    assertValidMaxTurns(limits.maxTurns);
     this.maxTurns = limits.maxTurns;
     this.warnAt = limits.maxTurns == null ? undefined : Math.max(0, limits.maxTurns - limits.wrapUpTurns);
   }
@@ -124,8 +126,9 @@ export const MIN_MAX_TURNS = 2;
 /** Bounded fallback when neither the call, agent, nor operator sets a limit. */
 export const DEFAULT_MAX_TURNS = 30;
 
-/** Normalize max turns. undefined or 0 = unlimited, otherwise at least MIN_MAX_TURNS. */
+/** Validate and normalize max turns. undefined or 0 = unlimited, otherwise at least MIN_MAX_TURNS. */
 export function normalizeMaxTurns(n: number | undefined): number | undefined {
+  assertValidMaxTurns(n);
   if (n == null || n === 0) return undefined;
   return Math.max(MIN_MAX_TURNS, n);
 }
@@ -157,6 +160,9 @@ export function resolveTurnLimits(
   request: TurnLimitRequest | undefined,
   agentMaxTurns: number | undefined,
 ): TurnLimits {
+  assertValidMaxTurns(request?.maxTurns);
+  assertValidMaxTurns(agentMaxTurns);
+  assertValidMaxTurns(request?.defaultMaxTurns);
   return {
     maxTurns: normalizeMaxTurns(request?.maxTurns ?? agentMaxTurns ?? request?.defaultMaxTurns),
     wrapUpTurns: request?.wrapUpTurns ?? DEFAULT_WRAP_UP_TURNS,

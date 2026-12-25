@@ -142,9 +142,9 @@ describe("resolveModel", () => {
       expect(result).toContain("openai/gpt-4o");
     });
 
-    it("empty string matches a model (multi-part vacuous truth)", () => {
-      // Empty string splits to empty parts; every() on empty array is true
-      // This is fine — callers guard against empty input
+    it("empty string returns a model through fuzzy matching", () => {
+      // Empty string splits to one empty part, which every candidate contains,
+      // so every() is true. `resolveInvocationModel` guards against empty input.
       const result = resolveModel("", makeRegistry());
       expect(typeof result).toBe("object");
     });

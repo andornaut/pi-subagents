@@ -1,12 +1,12 @@
 /**
- * session-navigation.ts — Pure selection and transcript-sourcing for native session navigation.
+ * session-navigation.ts - Selection and transcript sourcing for native session navigation.
  *
  * Splits the unit-testable core of the `/subagents:sessions` command from its TUI
  * wiring (`session-navigator.ts`): which subagents are navigable and how a picked
- * agent's transcript is sourced (live, in this slice).
+ * agent's transcript is sourced from a live record or a persisted snapshot.
  *
- * The `TranscriptSource` seam decouples *how messages are sourced* (live record
- * here; a file snapshot in a follow-up) from *how they render* — the renderer
+ * The `TranscriptSource` seam decouples *how messages are sourced* (a live record
+ * or a file snapshot) from *how they render* - the renderer
  * (`session-navigator.ts`, which mounts Pi's per-entry components) talks only to
  * this seam. Rendering lives in the SDK/TUI module because the per-entry
  * components require a `TUI`, `cwd`, and markdown theme.
@@ -169,7 +169,7 @@ export function fileSnapshotSource(
   };
 }
 
-/** Source a transcript live from an in-memory record (this slice's only source). */
+/** Source a transcript live from an in-memory record. */
 export function liveSource(record: NavigableSubagent): TranscriptSource {
   return {
     getMessages: () => record.agentMessages,

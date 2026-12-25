@@ -1,9 +1,9 @@
 /**
- * transcript-content.ts — the rows the `/subagents:sessions` overlay paints.
+ * transcript-content.ts - the rows the `/subagents:sessions` pane paints.
  *
  * Owns the transcript's content model: the `SessionMessage` → Pi-component
  * mapping (mirroring Pi's own interactive-mode `renderSessionContext`), and the
- * rendered rows those components produce at a given width. The overlay
+ * rendered rows those components produce at a given width. The pane
  * (`session-navigator.ts`) owns scroll state, chrome, and key handling; it asks
  * this collaborator for rows, tells it to toggle expansion, and hands it mouse
  * events by transcript row — it never reaches into the components.
@@ -12,8 +12,8 @@
  * expansion state, as in Pi's own conversation; a click toggles the block under
  * it through that block's own component.
  *
- * Lives in the SDK/TUI layer rather than the pure `session-navigation.ts` core
- * because Pi's per-entry components require a `TUI`, `cwd`, and markdown theme.
+ * Lives in the SDK/TUI layer rather than the selection and sourcing core because
+ * Pi's per-entry components require a `TUI`, `cwd`, and markdown theme.
  */
 
 import {

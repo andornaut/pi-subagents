@@ -22,7 +22,7 @@ export interface BackgroundParams {
 
 /** What a background launch reports: one shape for every door that returns before the run ends. */
 export interface BackgroundLaunch {
-  /** The leading line, e.g. "Agent started in background." */
+  /** The leading line, e.g. "Subagent started in background." */
   headline: string;
   id: string;
   displayName: string;
@@ -72,7 +72,7 @@ export function spawnBackground(
   const record = manager.getRecord(id);
   const isQueued = record?.status === "queued";
   return renderBackgroundLaunch({
-    headline: `Agent ${isQueued ? "queued" : "started"} in background.`,
+    headline: `Subagent ${isQueued ? "queued" : "started"} in background.`,
     id,
     displayName: identity.displayName,
     description: execution.description,
@@ -104,16 +104,16 @@ export function renderBackgroundLaunch(launch: BackgroundLaunch) {
   return textResult(
     renderSpawnNotes(launch.notes ?? []) +
       `${launch.headline}\n` +
-      `Agent ID: ${launch.id}\n` +
+      `Subagent ID: ${launch.id}\n` +
       `Type: ${launch.displayName}\n` +
       `Description: ${launch.description}\n` +
       (launch.outputFile ? `Output file: ${launch.outputFile}\n` : "") +
       (launch.queuePosition
         ? `Position: queued (max ${launch.queuePosition.maxConcurrent} concurrent)\n`
         : "") +
-      `\nYou will be notified when this agent completes.\n` +
+      `\nYou will be notified when this subagent completes.\n` +
       `Use get_subagent_result to retrieve results, or steer_subagent to send it messages.\n` +
-      `Do not duplicate this agent's work.`,
+      `Do not duplicate this subagent's work.`,
     details,
     launch.outputFile,
     launch.bounds,

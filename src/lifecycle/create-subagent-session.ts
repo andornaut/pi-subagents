@@ -1,15 +1,14 @@
 /**
- * create-subagent-session.ts — Assembly factory for born-complete child sessions (issue #265).
+ * create-subagent-session.ts - Assembly factory for child sessions (issue #265).
  *
- * `createSubagentSession()` does the assembly portion that the old runner's
- * `runAgent()` did up front: detect the environment, assemble the session config,
- * create the SDK session (with the recursion guard as a tool denylist), publish
- * `spawning`/`session-created`, and bind extensions. It returns a fully usable
- * `SubagentSession` — `Subagent` then only coordinates (turn loop, steer, dispose).
+ * `createSubagentSession()` detects the environment, assembles configuration,
+ * creates the SDK session with the recursion guard, publishes lifecycle events,
+ * and binds extensions. It returns a `SubagentSession`; `Subagent` coordinates
+ * the turn loop, steering, and disposal.
  *
- * The factory takes a resolved `cwd` value, never the WorkspaceProvider: `cwd`
- * is a value the factory consumes directly (detectEnv, assembleSessionConfig,
- * createSession), so threading the provider through here would be a relay smell.
+ * The factory takes a resolved `cwd` value rather than a WorkspaceProvider.
+ * Workspace preparation belongs to `Subagent`; this factory consumes the resulting
+ * directory for environment detection, configuration, and session creation.
  */
 
 import type { Model } from "@earendil-works/pi-ai";
@@ -20,7 +19,7 @@ import {
   type ToolDefinition,
 } from "@earendil-works/pi-coding-agent";
 import type { AgentConfigLookup } from "#src/config/agent-types";
-import { debugNote } from "#src/debug";
+import { debugLog, debugNote } from "#src/debug";
 import type { ChildLifecyclePublisher } from "#src/lifecycle/child-lifecycle";
 import type { ParentSnapshot } from "#src/lifecycle/parent-snapshot";
 import { SubagentSession } from "#src/lifecycle/subagent-session";
@@ -126,8 +125,8 @@ export interface EnvironmentIO {
 /**
  * Session factory - create SDK objects for a child agent session.
  *
- * Decouples the factory from direct Pi SDK imports and sibling-module IO,
- * making it testable via plain stub objects without vi.mock().
+ * Injects runtime SDK construction and sibling-module IO so tests can use plain
+ * stubs without vi.mock().
  */
 export interface SessionFactoryIO {
   createResourceLoader: (opts: ResourceLoaderOptions) => ResourceLoaderLike;
@@ -223,8 +222,8 @@ function buildChildTools(
 }
 
 /**
- * Build a born-complete SubagentSession: assemble config, create the SDK
- * session, publish lifecycle events, bind extensions, apply the recursion guard.
+ * Build a SubagentSession: assemble config, create the SDK session, publish
+ * lifecycle events, bind extensions, and apply the recursion guard.
  */
 export async function createSubagentSession(
   params: CreateSubagentSessionParams,
@@ -238,7 +237,7 @@ export async function createSubagentSession(
   const effectiveCwd = params.cwd ?? snapshot.cwd;
   const env = await deps.io.detectEnv(deps.exec, effectiveCwd);
 
-  // Assemble session configuration (synchronous, no SDK objects).
+  // Assemble session configuration synchronously.
   const cfg = assembleSessionConfig(
     type,
     {
@@ -328,28 +327,27 @@ export async function createSubagentSession(
     lifecycle: deps.lifecycle,
   });
 
-  // Publish session-created before bindExtensions() so observers (e.g. the
-  // permission system) can register the child synchronously and have their
-  // entry in place for the first permission check during child extension
-  // initialization. The event bus dispatches synchronously, so a synchronous
-  // subscriber completes before this returns.
-  deps.lifecycle.sessionCreated({ sessionId, parentSessionId });
-
   try {
+    // Publish session-created before bindExtensions() so observers such as the
+    // permission system can register before extension initialization.
+    deps.lifecycle.sessionCreated({ sessionId, parentSessionId });
+
     // Bind extensions so that session_start fires and extensions can initialize.
     await session.bindExtensions({});
+
+    // Report the installed extension surface only after every session_start handler ran.
+    deps.lifecycle.bound({ sessionId, parentSessionId });
   } catch (err) {
-    // Binding failed after session-created — dispose (child session_shutdown +
-    // session.dispose() + emit disposed) before rethrowing so neither the
-    // registration nor a partially-initialized extension's resources leak.
-    await subagentSession.dispose();
+    // A lifecycle subscriber or extension binding failed after session creation.
+    // Dispose before rethrowing so registrations and initialized extensions do not leak.
+    // Cleanup failure must not replace the error that triggered it.
+    try {
+      await subagentSession.dispose();
+    } catch (disposeErr) {
+      debugLog("child session creation cleanup", disposeErr);
+    }
     throw err;
   }
-
-  // Every child session_start handler has now run, so this is the first — and
-  // only — moment a parent can observe what the child's extensions installed.
-  // Deliberately outside the try above: a child whose binding threw never ran.
-  deps.lifecycle.bound({ sessionId, parentSessionId });
 
   return subagentSession;
 }

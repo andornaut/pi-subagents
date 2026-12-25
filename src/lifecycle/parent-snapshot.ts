@@ -1,5 +1,5 @@
 /**
- * parent-snapshot.ts — Capture parent session state as a plain data snapshot.
+ * parent-snapshot.ts - Capture parent session state for subagent creation.
  */
 
 import type { Model } from "@earendil-works/pi-ai";
@@ -30,8 +30,8 @@ export interface ParentPromptOptions {
 }
 
 /**
- * Plain data snapshot of the parent session state captured at spawn time.
- * Replaces live `ExtensionContext` references so queued agents don't read stale state.
+ * Parent session state captured at spawn time. Scalar values and prompt text are
+ * captured; `model` and `modelRegistry` remain live references for resolution.
  */
 export interface ParentSnapshot {
   /** Parent working directory. */
@@ -62,10 +62,10 @@ export interface ParentSnapshot {
 }
 
 /**
- * Build an immutable snapshot of the parent session state.
+ * Build a snapshot of the parent session state.
  *
- * Called once at spawn time so queued agents capture state as it existed
- * when the user requested the agent, not when a queue slot opens.
+ * Called at spawn time so queued agents retain the requesting session's scalar
+ * values and prompt text rather than reading them when a queue slot opens.
  */
 export function buildParentSnapshot(
   ctx: SessionContext,

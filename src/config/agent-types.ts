@@ -113,8 +113,8 @@ export class AgentTypeRegistry implements AgentConfigLookup {
     // Absolute fallback (should never happen in practice)
     return {
       name: type,
-      displayName: "Agent",
-      description: "General-purpose agent for complex, multi-step tasks",
+      displayName: "Subagent",
+      description: "General-purpose subagent for complex, multi-step tasks",
       toolNames: BUILTIN_TOOL_NAMES,
       systemPrompt: "",
       promptMode: "append",

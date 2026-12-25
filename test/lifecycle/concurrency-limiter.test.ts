@@ -159,6 +159,46 @@ describe("ConcurrencyLimiter", () => {
 			limiter.recheck();
 			expect(c.task).not.toHaveBeenCalled();
 		});
+
+		it("defers rechecks while related state is being assembled", () => {
+			let limit = 1;
+			let defer = false;
+			const limiter = new ConcurrencyLimiter(() => limit, () => defer);
+			const a = makeTask();
+			const b = makeTask();
+			void limiter.schedule(a.task);
+			void limiter.schedule(b.task);
+			expect(a.task).toHaveBeenCalledOnce();
+			expect(b.task).not.toHaveBeenCalled();
+
+			defer = true;
+			limit = 2;
+			limiter.recheck();
+			expect(b.task).not.toHaveBeenCalled();
+
+			defer = false;
+			limiter.recheck();
+			expect(b.task).toHaveBeenCalledOnce();
+		});
+
+		it("defers a settlement recheck until the transition gate clears", async () => {
+			let defer = false;
+			const limiter = new ConcurrencyLimiter(() => 1, () => defer);
+			const a = makeTask();
+			const b = makeTask();
+			void limiter.schedule(a.task);
+			void limiter.schedule(b.task);
+
+			defer = true;
+			a.resolve();
+			await Promise.resolve();
+			await Promise.resolve();
+			expect(b.task).not.toHaveBeenCalled();
+
+			defer = false;
+			limiter.recheck();
+			expect(b.task).toHaveBeenCalledOnce();
+		});
 	});
 
 	describe("clear()", () => {

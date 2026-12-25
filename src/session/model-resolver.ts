@@ -27,7 +27,7 @@ export type ModelResolution = ModelResolutionResult | ModelResolutionError;
 /**
  * Resolve the effective model for an agent invocation.
  *
- * Encapsulates the three-branch fallback policy used in `Agent.execute`:
+ * Encapsulates the three-branch fallback policy for an invocation:
  * 1. No `modelInput` → inherit `parentModel`.
  * 2. `modelInput` resolves → return the resolved model.
  * 3. `modelInput` fails:
@@ -92,13 +92,15 @@ export function resolveModel(
 }
 
 /**
- * Score each candidate model — prefer exact id match > id contains > name
- * contains > provider+id contains — and return the best match at or above
- * the acceptance threshold (20), or undefined if nothing scores high enough.
+ * Score each candidate model and return the highest-scoring match at or above
+ * 20. Exact id or full-name matches score 100; id or full-name substrings score
+ * at least 60; name substrings score at least 40; and queries whose parts all occur
+ * in the id, name, or provider score 20.
  */
 function findBestFuzzyMatch(all: Model<any>[], query: string): Model<any> | undefined {
   let bestMatch: Model<any> | undefined;
   let bestScore = 0;
+  const queryParts = query.split(/[\s\-/]+/);
 
   for (const m of all) {
     const id = m.id.toLowerCase();
@@ -112,7 +114,7 @@ function findBestFuzzyMatch(all: Model<any>[], query: string): Model<any> | unde
       score = 60 + (query.length / id.length) * 30; // substring, prefer tighter matches
     } else if (name.includes(query)) {
       score = 40 + (query.length / name.length) * 20;
-    } else if (query.split(/[\s\-/]+/).every(part => id.includes(part) || name.includes(part) || m.provider.toLowerCase().includes(part))) {
+    } else if (queryParts.every(part => id.includes(part) || name.includes(part) || m.provider.toLowerCase().includes(part))) {
       score = 20; // all parts present somewhere
     }
 

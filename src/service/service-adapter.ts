@@ -6,16 +6,23 @@
  */
 
 import type { Model } from "@earendil-works/pi-ai";
+import {
+  isServiceCallerContext,
+  type ServiceCallerContext,
+  sameServiceCaller,
+} from "#src/caller-context";
 import { parseThinkingLevel, thinkingLevelError } from "#src/config/thinking-level";
 import type { ParentSnapshot } from "#src/lifecycle/parent-snapshot";
 import type { AgentSpawnConfig, ResumeCallOptions, ResumeOutcome } from "#src/lifecycle/subagent-manager";
 import type { WorkspaceProvider } from "#src/lifecycle/workspace";
-import type {
-  ResumeOptions,
-  ResumeResult,
-  SpawnOptions,
-  SubagentRecord,
-  SubagentsService,
+import { assertValidMaxTurns } from "#src/limits";
+import {
+  type ResumeOptions,
+  type ResumeResult,
+  type SpawnOptions,
+  SUBAGENT_EVENTS,
+  type SubagentRecord,
+  type SubagentsService,
 } from "#src/service/service";
 import type { ModelRegistry } from "#src/session/model-resolver";
 import type { SessionContext, Subagent, ThinkingLevel } from "#src/types";
@@ -39,8 +46,14 @@ export interface SubagentManagerLike {
 export interface ServiceRuntimeLike {
   readonly currentCtx: SessionContext | undefined;
   buildSnapshot(inheritContext: boolean): ParentSnapshot;
+  /** Active session identity, derived from its SDK session manager. */
+  getCallerContext(): ServiceCallerContext;
   /** Parent session identity, so an SDK-spawned child nests under its parent. */
   getSessionInfo(): { parentSessionFile: string; parentSessionId: string };
+}
+
+export interface SubagentsServiceEvents {
+  emit(name: string, data: unknown): void;
 }
 
 /** Adapter that wraps SubagentManager to satisfy SubagentsService. */
@@ -49,12 +62,13 @@ export class SubagentsServiceAdapter implements SubagentsService {
     private readonly manager: SubagentManagerLike,
     private readonly resolveModel: (input: string, registry: ModelRegistry) => Model<any> | string,
     private readonly runtime: ServiceRuntimeLike,
+    private readonly events: SubagentsServiceEvents,
+    private readonly owner: ServiceCallerContext,
   ) {}
 
-  spawn(type: string, prompt: string, options?: SpawnOptions): string {
-    if (!this.runtime.currentCtx) {
-      throw new Error("No active session — cannot spawn agents outside a session.");
-    }
+  spawn(caller: ServiceCallerContext, type: string, prompt: string, options?: SpawnOptions): string {
+    this.assertCaller(caller);
+    assertValidMaxTurns(options?.maxTurns);
 
     const model = this.resolveModelOption(options?.model);
     const description = options?.description ?? prompt.slice(0, 80);
@@ -100,10 +114,19 @@ export class SubagentsServiceAdapter implements SubagentsService {
       return false;
     }
     const outcome = await record.steer(message);
+    if (outcome.kind !== "rejected") {
+      this.events.emit(SUBAGENT_EVENTS.STEERED, { id: record.id, message });
+    }
     return outcome.kind !== "rejected";
   }
 
-  async resume(id: string, prompt: string, options?: ResumeOptions): Promise<ResumeResult> {
+  async resume(
+    caller: ServiceCallerContext,
+    id: string,
+    prompt: string,
+    options?: ResumeOptions,
+  ): Promise<ResumeResult> {
+    this.assertCaller(caller);
     const outcome = await this.manager.resume(id, prompt, {
       // Nothing in the parent's turn waits on a service resume, so it runs in
       // the background, as a service spawn does by default.
@@ -128,6 +151,30 @@ export class SubagentsServiceAdapter implements SubagentsService {
 
   registerWorkspaceProvider(provider: WorkspaceProvider): () => void {
     return this.manager.registerWorkspaceProvider(provider);
+  }
+
+  /** Require the published owner and active runtime to present the same top-level identity. */
+  private assertCaller(caller: ServiceCallerContext | undefined): void {
+    if (!this.runtime.currentCtx) {
+      throw new Error("No active session: cannot spawn or resume subagents outside a session.");
+    }
+    if (!isServiceCallerContext(caller) || !isServiceCallerContext(this.owner)) {
+      throw new Error("Unknown service caller identity.");
+    }
+    const active = this.runtime.getCallerContext();
+    if (!isServiceCallerContext(active)) {
+      throw new Error("Unknown active session identity.");
+    }
+    if (
+      caller.parentSessionId !== undefined ||
+      this.owner.parentSessionId !== undefined ||
+      active.parentSessionId !== undefined
+    ) {
+      throw new Error("Child sessions cannot spawn or resume subagents through this service.");
+    }
+    if (!sameServiceCaller(caller, this.owner) || !sameServiceCaller(caller, active)) {
+      throw new Error("Service caller identity does not match the active session.");
+    }
   }
 
   /**

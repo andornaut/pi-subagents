@@ -8,7 +8,7 @@ describe("createResolvedSpawnConfig", () => {
         subagentType: "general-purpose",
         rawType: "general-purpose",
         fellBack: false,
-        displayName: "Agent",
+        displayName: "Subagent",
       },
       notes: [],
       execution: {
@@ -29,7 +29,7 @@ describe("createResolvedSpawnConfig", () => {
       presentation: {
         agentTags: [],
         detailBase: {
-          displayName: "Agent",
+          displayName: "Subagent",
           description: "task",
           subagentType: "general-purpose",
           modelName: undefined,
@@ -66,7 +66,7 @@ describe("createResolvedSpawnConfig", () => {
 
   it("derives the unknown-type note from fellBack and rawType", () => {
     expect(createResolvedSpawnConfig({ fellBack: true, rawType: "unknown-type" }).notes).toEqual([
-      'Note: Unknown agent type "unknown-type" — using general-purpose.',
+      'Note: Unknown subagent type "unknown-type"; using general-purpose.',
     ]);
   });
 

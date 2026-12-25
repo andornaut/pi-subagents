@@ -32,7 +32,7 @@ describe("listNavigableAgents", () => {
     const [entry] = listNavigableAgents([released], registry, []);
     expect(entry.kind).toBe("snapshot");
     expect(entry.kind === "snapshot" && entry.outputFile).toBe("/tasks/released-1.jsonl");
-    expect(entry.label).toBe("Agent (Investigate the bug) · 3 tools · completed · 3.0s · session released (snapshot)");
+    expect(entry.label).toBe("Subagent (Investigate the bug) · 3 tools · completed · 3.0s · session released (snapshot)");
   });
 
   it("drops a record with neither a live session nor an outputFile", () => {
@@ -51,14 +51,14 @@ describe("listNavigableAgents", () => {
     });
     const [entry] = listNavigableAgents([record], registry, []);
     // getDisplayName resolves "general-purpose" against the empty registry to its fallback display name.
-    expect(entry.label).toBe("Agent (Investigate the bug) · 3 tools · completed · 3.0s");
+    expect(entry.label).toBe("Subagent (Investigate the bug) · 3 tools · completed · 3.0s");
   });
 
   describe("heading", () => {
     it("names a live entry's agent, mode, and task", () => {
       const record = makeNavigable({ type: "general-purpose", description: "Investigate the bug" });
       const [entry] = listNavigableAgents([record], registry, []);
-      expect(entry.heading).toEqual({ name: "Agent", modeLabel: "twin", description: "Investigate the bug" });
+      expect(entry.heading).toEqual({ name: "Subagent", modeLabel: "twin", description: "Investigate the bug" });
     });
 
     it("names a snapshot entry's agent, mode, and task", () => {
@@ -68,7 +68,7 @@ describe("listNavigableAgents", () => {
         description: "Investigate the bug",
       });
       const [entry] = listNavigableAgents([released], registry, []);
-      expect(entry.heading).toEqual({ name: "Agent", modeLabel: "twin", description: "Investigate the bug" });
+      expect(entry.heading).toEqual({ name: "Subagent", modeLabel: "twin", description: "Investigate the bug" });
     });
 
     it("carries no mode label for a replace-mode agent", () => {
@@ -94,8 +94,8 @@ describe("listNavigableAgents", () => {
         {
           kind: "snapshot",
           outputFile: "/tasks/earlier.jsonl",
-          heading: { name: "Agent", modeLabel: "twin", description: "Earlier task" },
-          label: "Agent (Earlier task) · 7 tools · completed · 3.0s · session released (snapshot)",
+          heading: { name: "Subagent", modeLabel: "twin", description: "Earlier task" },
+          label: "Subagent (Earlier task) · 7 tools · completed · 3.0s · session released (snapshot)",
         },
       ]);
     });
@@ -140,24 +140,24 @@ describe("listNavigableAgents", () => {
         completedAt: undefined,
       });
       const [entry] = listNavigableAgents([queued], registry, []);
-      expect(entry.label).toBe("Agent (Investigate the bug) · 3 tools · queued · queued 3.0s");
+      expect(entry.label).toBe("Subagent (Investigate the bug) · 3 tools · queued · queued 3.0s");
     });
 
     it("labels a resume stopped while queued with the time it waited, frozen at the stop", () => {
       const [entry] = listNavigableAgents([makeNavigable(stoppedWhileQueued)], registry, []);
-      expect(entry.label).toBe("Agent (Investigate the bug) · 3 tools · stopped · queued 1.0s");
+      expect(entry.label).toBe("Subagent (Investigate the bug) · 3 tools · stopped · queued 1.0s");
     });
 
     it("labels a released resume stopped while queued with the time it waited", () => {
       const released = makeNavigable({ ...stoppedWhileQueued, isSessionReady: () => false, outputFile: "/tasks/q.jsonl" });
       const [entry] = listNavigableAgents([released], registry, []);
-      expect(entry.label).toBe("Agent (Investigate the bug) · 3 tools · stopped · queued 1.0s · session released (snapshot)");
+      expect(entry.label).toBe("Subagent (Investigate the bug) · 3 tools · stopped · queued 1.0s · session released (snapshot)");
     });
 
     it("labels a persisted resume stopped while queued with the time it waited", () => {
       const persisted = persistedRun({ status: "stopped", stoppedWhileQueued: true, startedAt: 1000, completedAt: 2000 });
       const [entry] = listNavigableAgents([], registry, [persisted]);
-      expect(entry.label).toBe("Agent (Earlier task) · 7 tools · stopped · queued 1.0s · session released (snapshot)");
+      expect(entry.label).toBe("Subagent (Earlier task) · 7 tools · stopped · queued 1.0s · session released (snapshot)");
     });
   });
 });

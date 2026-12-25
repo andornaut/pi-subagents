@@ -91,9 +91,9 @@ export type SteerOutcome =
  * optional; the four inputs run() cannot proceed without are required.
  */
 export interface SubagentExecution {
-	/** Assembly factory that produces a born-complete SubagentSession. */
+	/** Assembly factory that creates a SubagentSession. */
 	createSubagentSession: (params: CreateSubagentSessionParams) => Promise<SubagentSession>;
-	/** Immutable spawn-time parent snapshot handed to the session factory. */
+	/** Spawn-time parent snapshot handed to the session factory. */
 	snapshot: ParentSnapshot;
 	/** Initial prompt for the turn loop. */
 	prompt: string;
@@ -127,7 +127,7 @@ export interface ResumeRunOptions {
 	signal?: AbortSignal;
 	/**
 	 * The caller will deliver this outcome to the parent, so nothing announces
-	 * it: the resume's run is born claimed. Omitted, the resumed outcome is
+	 * it: the resume's run is claimed at creation. Omitted, the resumed outcome is
 	 * announced like any other completion.
 	 */
 	claimOutcome?: boolean;
@@ -141,7 +141,7 @@ export interface SubagentInit {
 	/** The mode SubagentManager resolved for this spawn: the initial run's, and whether it queues. */
 	isBackground: boolean;
 
-	/** Execution machinery — always supplied; construct-complete, no test fallbacks. */
+	/** Execution machinery for the initial run and resumes. */
 	execution: SubagentExecution;
 
 	/** Lifecycle status and metrics. Defaults to a fresh queued state. */
@@ -191,8 +191,8 @@ export class Subagent {
 	canBeSteered(): boolean { return this.currentRun.canBeSteered(); }
 
 	/**
-	 * The run in flight, or the last one to end. The initial run is born with the
-	 * agent, so a queued agent already has the run it is waiting to start.
+	 * The run in flight, or the last one to end. The initial run is created with
+	 * the agent, so a queued agent already has the run it is waiting to start.
 	 */
 	private currentRun: SubagentRun;
 
@@ -381,9 +381,9 @@ export class Subagent {
 	 * via the factory, observer wiring, the turn loop, workspace disposal, and
 	 * status transitions.
 	 *
-	 * Execution is supplied at construction (mandatory), so run() needs no
-	 * "not configured" guards. The returned promise always resolves (errors are
-	 * captured internally).
+	 * Execution is supplied at construction, so run() needs no "not configured"
+	 * guards. Workspace, session-creation, steering, and turn-loop failures are
+	 * recorded on the run.
 	 */
 	async run(): Promise<void> {
 		const run = this.currentRun;
@@ -442,7 +442,12 @@ export class Subagent {
 			return;
 		}
 
-		this.flushPendingSteers();
+		try {
+			await this.flushPendingSteers();
+		} catch (err) {
+			this.fail(run, err);
+			return;
+		}
 		this.execution.observer?.onSessionCreated?.(this);
 		await this.runOnSession(run, this.subagentSession, this.execution.prompt);
 	}
@@ -450,7 +455,8 @@ export class Subagent {
 	/**
 	 * The body every run shares once its session exists: subscribe the record
 	 * observer, drive the session's turn loop under the run's lever, then end
-	 * the run through its terminal transition. Always resolves.
+	 * the run through its terminal transition. Turn-loop and completion errors
+	 * are passed to `fail()`.
 	 *
 	 * Nothing here awaits before the turn loop starts, so a resume reaches its
 	 * loop in the same turn as resume().
@@ -560,17 +566,18 @@ export class Subagent {
 	 * subscription lifecycle internally (same wiring as run()).
 	 *
 	 * Requires an existing SubagentSession (set when the original run created it).
-	 * The returned promise always resolves (errors are captured internally) and is
-	 * published as the `promise` getter, so waiters track the resume rather than
-	 * the settled handle of the original run.
+	 * The returned promise is published as the `promise` getter, so waiters track
+	 * the resume rather than the settled handle of the original run. A missing
+	 * session rejects immediately; scheduler and observer failures can also reject.
+	 * Turn-loop failures are captured in the run outcome.
 	 *
-	 * A resume is a run of its own, like the initial run: it is born with its own
-	 * lever, so a record aborted on its original run does not resume under a spent
+	 * A resume is a run of its own, like the initial run: it has its own lever,
+	 * so a record aborted on its original run does not resume under a spent
 	 * one. A caller's `signal` is wired to abort() rather than forwarded to the
 	 * turn loop, so both levers stop the same run and both leave the record
 	 * reading `stopped`.
 	 *
-	 * The resume's run is born at once, queued; `schedule` decides when it starts.
+	 * The resume's run is created immediately in the queued state; `schedule` decides when it starts.
 	 * The default starts it now. A concurrency limiter may hold it until a slot
 	 * frees, and a run stopped while it waits never starts.
 	 */
@@ -592,7 +599,7 @@ export class Subagent {
 	}
 
 	/**
-	 * A resume's birth: it replaces the current run with a new queued run of its
+	 * Create a resume run: it replaces the current run with a new queued run of its
 	 * own, claimed when the caller asks, so a carrier's claim is in place before
 	 * the run can start.
 	 */
@@ -609,7 +616,7 @@ export class Subagent {
 	}
 
 	/**
-	 * A resume's start, then the shared run body. Always resolves.
+	 * Start a resume, then run the shared run body.
 	 *
 	 * Synchronous up to the turn loop, so the record reads running, and the
 	 * started notification has fired, by the time this returns its promise.
@@ -682,7 +689,7 @@ export class Subagent {
 
 	/**
 	 * Abort a running agent: pull the current run's lever and transition to
-	 * stopped. Each run and resume is born with its own lever, so it always
+	 * stopped. Each run and resume has its own lever, so it always
 	 * reaches whichever run is in flight.
 	 * Returns false if the agent is not running.
 	 * A still-queued agent is stopped via stopQueued(); its scheduled thunk
@@ -705,27 +712,35 @@ export class Subagent {
 
 	/**
 	 * Flush all buffered steer messages to the session and clear the buffer.
-	 * Called once the session is available (inside run()).
+	 * Called once the session is available (inside run()). Delivery failures
+	 * propagate so the run ends before its first turn instead of losing a steer.
 	 */
-	private flushPendingSteers(): void {
-		for (const msg of this._pendingSteers) {
-			this.subagentSession?.steer(msg).catch(() => {});
-		}
+	private async flushPendingSteers(): Promise<void> {
+		const pending = this._pendingSteers;
 		this._pendingSteers = [];
+		for (const msg of pending) {
+			try {
+				await this.subagentSession?.steer(msg);
+			} catch (err) {
+				const reason = err instanceof Error ? err.message : String(err);
+				throw new Error(`Failed to deliver buffered steering message: ${reason}`, { cause: err });
+			}
+		}
 	}
 
 	/** Complete a run: release its handles, dispose or hold the workspace, status transition, notify observer. */
 	private complete(run: SubagentRun, result: TurnLoopResult): void {
 		run.release();
 
-		// The harness ending the run at its turn limit is the one way a run that
-		// returned is not complete.
+		// Exhaustion maps to aborted. An already-stopped run keeps its stopped
+		// status when the terminal transition is recorded.
 		const exhausted = result.turnBudget.phase === "exhausted";
 		const finalStatus: SubagentStatus = exhausted ? "aborted" : "completed";
 		// A completed child that declared a question is inviting a resume, so its
-		// workspace stays live for the resume to re-enter, including a run that
-		// wrapped up at its turn limit: the resume gets a fresh budget to act on the
-		// answer. Every other outcome ends the run for good and tears it down here.
+		// workspace stays live for the resume to re-enter. This includes a child
+		// that answered after a turn-budget warning and gets a fresh budget to act
+		// on the answer. Every other outcome ends the run for good and tears it down
+		// here.
 		// The question was recorded by ask_parent during the run, so it is already
 		// on the record here.
 		const holdForResume = finalStatus === "completed" && run.pendingQuestion !== undefined;

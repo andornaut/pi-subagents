@@ -1,7 +1,8 @@
-import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
+import type { AgentToolResult, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AgentTypeRegistry } from "#src/config/agent-types";
 import { AgentTool } from "#src/tools/agent-tool";
+import type { AgentDetails, Theme } from "#src/ui/display";
 import {
 	createToolDeps,
 	createToolDepsWithDisabledBuiltInAgents,
@@ -20,6 +21,26 @@ function makeCtx(overrides: Record<string, unknown> = {}) {
 
 function makeTool(deps: ReturnType<typeof createToolDeps>) {
 	return new AgentTool(deps.manager, deps.runtime, deps.settings, deps.registry, deps.agentDir);
+}
+
+const renderTheme: Theme = {
+	fg: (color, text) => `[${color}:${text}]`,
+	bold: (text) => `**${text}**`,
+};
+
+function renderAgentToolResult(
+	result: AgentToolResult<AgentDetails | undefined>,
+	expanded: boolean,
+	isPartial = false,
+): string {
+	const { renderResult } = makeTool(createToolDeps()).toToolDefinition();
+	if (!renderResult) throw new Error("subagent registers no renderResult");
+	// Bridge the SDK's full Theme and ToolRenderContext parameters: this renderer
+	// reads only fg/bold and ignores context, so the test supplies a small theme and
+	// undefined context through never casts.
+	return renderResult(result, { expanded, isPartial }, renderTheme as never, undefined as never)
+		.render(100)
+		.join("\n");
 }
 
 async function execute(
@@ -46,18 +67,31 @@ describe("AgentTool", () => {
 	it("includes promptSnippet", () => {
 		const def = makeTool(createToolDeps()).toToolDefinition();
 		expect(def.promptSnippet).toBe(
-			"Launch a specialized agent for complex, multi-step tasks.",
+			"Launch a specialized subagent for complex, multi-step tasks.",
 		);
 	});
 
-	it("derives type list from registry — includes default agents in description", () => {
+	it("describes max_turns validation and normalization", () => {
 		const def = makeTool(createToolDeps()).toToolDefinition();
-		// testRegistry loads default agents: general-purpose, Explore, Plan
-		expect(def.description).toContain("- general-purpose: General-purpose agent");
-		expect(def.description).toContain("- Explore: Fast codebase exploration agent");
+		const maxTurns = def.parameters.properties.max_turns;
+		expect(maxTurns.minimum).toBe(1);
+		expect(maxTurns.description).toContain("Must be a finite integer greater than or equal to 1");
+		expect(maxTurns.description).toContain("NaN, infinities, and fractional values are rejected");
+		expect(maxTurns.description).toContain("Nonzero values below 2 normalize to 2");
+		expect(maxTurns.description).toContain("so 1 runs with 2");
+		expect(maxTurns.description).toContain(
+			"This tool does not accept zero; unlimited is set only in authorized subagent or operator configuration",
+		);
 	});
 
-	it("lists the built-in agent guidelines in registry order", () => {
+	it("derives type list from registry: includes default subagents in description", () => {
+		const def = makeTool(createToolDeps()).toToolDefinition();
+		// testRegistry loads default subagents: general-purpose, Explore, Plan
+		expect(def.description).toContain("- general-purpose: General-purpose subagent");
+		expect(def.description).toContain("- Explore: Fast codebase exploration subagent");
+	});
+
+	it("lists the built-in subagent guidelines in registry order", () => {
 		const def = makeTool(createToolDeps()).toToolDefinition();
 		const guidelines = [
 			"- Use general-purpose for complex tasks that need file editing.",
@@ -87,7 +121,7 @@ describe("AgentTool", () => {
 		it("tells the model that calls in a message with a subagent call run one at a time", () => {
 			const def = makeTool(createToolDeps()).toToolDefinition();
 			expect(def.description).toContain(
-				"- Tool calls in a message that includes a subagent call run one at a time, so foreground agents never overlap. For parallel work, use run_in_background: true on each agent.",
+				"- Tool calls in a message that includes a subagent call run one at a time, so foreground subagents never overlap. For parallel work, use run_in_background: true on each subagent.",
 			);
 			expect(def.description).not.toContain("Foreground calls run sequentially");
 		});
@@ -105,6 +139,46 @@ describe("AgentTool", () => {
 		reloadSpy.mockRestore();
 	});
 
+});
+
+describe("AgentTool: result rendering", () => {
+	const details: AgentDetails = {
+		displayName: "Subagent",
+		description: "test task",
+		subagentType: "general-purpose",
+		toolUses: 2,
+		tokens: "",
+		durationMs: 1000,
+		status: "completed",
+	};
+	const result: AgentToolResult<AgentDetails | undefined> = {
+		content: [{ type: "text", text: "first line\nsecond line" }],
+		details,
+	};
+
+	it("renders plain result text when no details are attached", () => {
+		const output = renderAgentToolResult(
+			{ content: [{ type: "text", text: "plain failure" }], details: undefined },
+			false,
+		);
+
+		expect(output).toBe("plain failure".padEnd(100));
+	});
+
+	it("uses details and includes result text when the result is expanded", () => {
+		const output = renderAgentToolResult(result, true);
+
+		expect(output).toContain("[success:\u2713]");
+		expect(output).toContain("first line");
+		expect(output).toContain("second line");
+	});
+
+	it("renders a partial result as running even when its details say completed", () => {
+		const output = renderAgentToolResult(result, false, true);
+
+		expect(output).toContain("thinking\u2026");
+		expect(output).not.toContain("first line");
+	});
 });
 
 describe("AgentTool — resume path", () => {
@@ -125,7 +199,7 @@ describe("AgentTool — resume path", () => {
 				resume: "nonexistent",
 			});
 			expect(textOf(result)).toBe(
-				'Agent not found: "nonexistent". Records are cleared at session start/switch, so it ' +
+				'Subagent not found: "nonexistent". Records are cleared at session start/switch, so it ' +
 					"may be from a previous session.",
 			);
 		});
@@ -139,7 +213,7 @@ describe("AgentTool — resume path", () => {
 				subagent_type: "general-purpose",
 				resume: "agent-1",
 			});
-			expect(textOf(result)).toBe('Agent "agent-1" has no active session to resume.');
+			expect(textOf(result)).toBe('Subagent "agent-1" has no active session to resume.');
 		});
 
 		it("points a released-agent resume at get_subagent_result instead of resuming", async () => {
@@ -152,7 +226,7 @@ describe("AgentTool — resume path", () => {
 				resume: "agent-1",
 			});
 			expect(textOf(result)).toBe(
-				'Agent "agent-1" had its session released after its retention window; resume is ' +
+				'Subagent "agent-1" had its session released after its retention window; resume is ' +
 					"unavailable, but its result is still retrievable via get_subagent_result.",
 			);
 		});
@@ -169,7 +243,7 @@ describe("AgentTool — resume path", () => {
 			});
 
 			expect(textOf(result)).toBe(
-				'Agent "agent-1" is still running; wait for it to finish before resuming. ' +
+				'Subagent "agent-1" is still running; wait for it to finish before resuming. ' +
 					"Use steer_subagent to send it a message while it runs.",
 			);
 		});
@@ -186,7 +260,7 @@ describe("AgentTool — resume path", () => {
 			});
 
 			expect(textOf(result)).toBe(
-				'Agent "agent-1" already has a resume waiting for a concurrency slot; wait for that run ' +
+				'Subagent "agent-1" already has a resume waiting for a concurrency slot; wait for that run ' +
 					"to finish before resuming it again (get_subagent_result with wait: true returns when it does).",
 			);
 		});
@@ -203,9 +277,9 @@ describe("AgentTool — resume path", () => {
 			});
 
 			expect(textOf(result)).toBe(
-				'Agent "agent-1" ran in an isolated workspace that no longer exists; resume is ' +
-					"unavailable because the agent would re-enter a directory that has been removed. " +
-					"Spawn a new agent instead — the agent's result records where any work was saved.",
+				'Subagent "agent-1" ran in an isolated workspace that no longer exists; resume is ' +
+					"unavailable because the subagent would re-enter a directory that has been removed. " +
+					"Spawn a new subagent instead; the subagent's result records where any work was saved.",
 			);
 		});
 	});
@@ -257,7 +331,7 @@ describe("AgentTool — resume path", () => {
 				resume: "agent-1",
 			});
 
-			expect(textOf(result)).toContain("This agent is waiting on an answer:");
+			expect(textOf(result)).toContain("This subagent is waiting on an answer:");
 			expect(textOf(result)).toContain("And the fallback?");
 			expect(textOf(result)).toContain('resume: "agent-9"');
 		});
@@ -297,7 +371,7 @@ describe("AgentTool — resume path", () => {
 				resume: "agent-1",
 			});
 
-			expect(textOf(result)).toContain("Updates this agent sent while it worked:");
+			expect(textOf(result)).toContain("Updates this subagent sent while it worked:");
 			expect(textOf(result)).toContain("The bug is in the retry wrapper.");
 		});
 
@@ -347,7 +421,7 @@ describe("AgentTool — resume path", () => {
 			});
 
 			// The claim is the manager's to take: it passes it into the resume, whose
-			// run is born claimed.
+			// run is claimed at creation.
 			expect(deps.manager.startResume).toHaveBeenCalledWith("agent-1", "continue", foregroundStart);
 		});
 
@@ -410,7 +484,7 @@ describe("AgentTool — resume path", () => {
 				subagent_type: "general-purpose",
 				resume: "agent-1",
 			});
-			expect(textOf(result)).toContain("Agent ID: agent-1");
+			expect(textOf(result)).toContain("Subagent ID: agent-1");
 		});
 	});
 
@@ -503,13 +577,13 @@ describe("AgentTool — resume path", () => {
 			const result = await execute(deps, backgroundResume);
 
 			expect(textOf(result)).toBe(
-				"Agent resumed in background.\n" +
-					"Agent ID: agent-1\n" +
-					"Type: Agent\n" +
+				"Subagent resumed in background.\n" +
+					"Subagent ID: agent-1\n" +
+					"Type: Subagent\n" +
 					"Description: answer\n" +
-					"\nYou will be notified when this agent completes.\n" +
+					"\nYou will be notified when this subagent completes.\n" +
           "Use get_subagent_result to retrieve results, or steer_subagent to send it messages.\n" +
-					"Do not duplicate this agent's work.",
+					"Do not duplicate this subagent's work.",
 			);
 			expect(result.details).toMatchObject({ status: "background", agentId: "agent-1" });
 		});
@@ -521,14 +595,14 @@ describe("AgentTool — resume path", () => {
 			const result = await execute(deps, backgroundResume);
 
 			expect(textOf(result)).toBe(
-				"Agent resume queued in background.\n" +
-					"Agent ID: agent-1\n" +
-					"Type: Agent\n" +
+				"Subagent resume queued in background.\n" +
+					"Subagent ID: agent-1\n" +
+					"Type: Subagent\n" +
 					"Description: answer\n" +
 					"Position: queued (max 4 concurrent)\n" +
-					"\nYou will be notified when this agent completes.\n" +
+					"\nYou will be notified when this subagent completes.\n" +
           "Use get_subagent_result to retrieve results, or steer_subagent to send it messages.\n" +
-					"Do not duplicate this agent's work.",
+					"Do not duplicate this subagent's work.",
 			);
 		});
 
@@ -666,7 +740,7 @@ describe("AgentTool — foreground execution", () => {
 			subagent_type: "general-purpose",
 		});
 		const text = textOf(result);
-		expect(text).toContain("Agent completed");
+		expect(text).toContain("Subagent completed");
 		expect(text).toContain("Task complete.");
 	});
 
@@ -680,7 +754,7 @@ describe("AgentTool — foreground execution", () => {
 			description: "fg task",
 			subagent_type: "general-purpose",
 		});
-		expect(textOf(result)).toContain("Agent failed");
+		expect(textOf(result)).toContain("Subagent failed");
 		expect(textOf(result)).toContain("Out of context");
 	});
 
@@ -705,6 +779,6 @@ describe("AgentTool — foreground execution", () => {
 			description: "fg task",
 			subagent_type: "general-purpose",
 		});
-		expect(textOf(result)).toContain("Agent ID: agent-1");
+		expect(textOf(result)).toContain("Subagent ID: agent-1");
 	});
 });

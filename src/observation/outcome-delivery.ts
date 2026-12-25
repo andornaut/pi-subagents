@@ -34,12 +34,9 @@ import { type TurnBudget, wrappedUpAtTurnLimit } from "#src/lifecycle/turn-limit
 /**
  * What a terminal status means, independent of how a carrier renders it.
  *
- * One source of truth for the facts, because the carriers disagreed on them:
- * the nudge reported an abort as "max turns exceeded" while the foreground
- * result added "output may be incomplete", and the pull and resume carriers
- * reported nothing at all. Presentation still differs — see the two renderers
- * below — because a standalone label and a mid-sentence parenthetical are
- * different grammar, not different facts.
+ * One source of truth for the facts shared by all carriers. Presentation still
+ * differs between a standalone label and a mid-sentence parenthetical, but the
+ * facts do not.
  */
 interface StatusMeaning {
 	/** Sentence-initial label, e.g. "Wrapped up". */
@@ -144,15 +141,12 @@ export function renderQuestionAffordance(
 	refusal: ResumeRefusal | undefined,
 ): string {
 	if (!question) return "";
-	const quoted = question
-		.split("\n")
-		.map((line) => `  ${line}`)
-		.join("\n");
+	const quoted = indentLines(question);
 	// A queued resume's run is new and its predecessor was replaced, so neither
 	// carries a question through a real record; the type still requires the arm.
 	if (refusal === "still-running" || refusal === "resume-queued") {
 		return (
-			"\n\nThis agent asked a question before it finished running, so it cannot be " +
+			"\n\nThis subagent asked a question before it finished running, so it cannot be " +
 			`resumed yet:\n\n${quoted}\n\n` +
 			"Wait for it to settle \u2014 get_subagent_result with wait: true returns when it " +
 			"does \u2014 then answer it."
@@ -160,13 +154,13 @@ export function renderQuestionAffordance(
 	}
 	if (refusal) {
 		return (
-			"\n\nThis agent ended its run with a question that can no longer be answered \u2014 " +
+			"\n\nThis subagent ended its run with a question that can no longer be answered; " +
 			`${RESUME_REFUSAL_CLAUSES[refusal]}:\n\n${quoted}\n\n` +
-			"Spawn a new agent with the context it needs; this one cannot be resumed."
+			"Spawn a new subagent with the context it needs; this one cannot be resumed."
 		);
 	}
 	return (
-		`\n\nThis agent is waiting on an answer:\n\n${quoted}\n\n` +
+		`\n\nThis subagent is waiting on an answer:\n\n${quoted}\n\n` +
 		`Answer by calling subagent with resume: "${agentId}" and your answer as the prompt.`
 	);
 }
@@ -224,40 +218,36 @@ export function renderOutcomeAddenda(outcome: OutcomeAddenda): string {
  */
 export function renderRunUpdates(updates: readonly string[] | undefined): string {
 	if (!updates?.length) return "";
-	const quoted = updates
-		.map((update) =>
-			update
-				.split("\n")
-				.map((line) => `  ${line}`)
-				.join("\n"),
-		)
-		.join("\n\n");
-	return `\n\nUpdates this agent sent while it worked:\n\n${quoted}`;
+	const quoted = updates.map(indentLines).join("\n\n");
+	return `\n\nUpdates this subagent sent while it worked:\n\n${quoted}`;
+}
+
+function indentLines(text: string): string {
+	return text
+		.split("\n")
+		.map((line) => `  ${line}`)
+		.join("\n");
 }
 
 /**
  * The outcome body every carrier reports: a running note, a queued note, an
  * error line, a never-started note, or the trimmed result.
  *
- * The empty-result fallback tests truthiness rather than nullishness. A `??`
- * here passed an empty string through, which is exactly what a run whose
- * provider errored carries — so the parent received a completion header
- * followed by nothing and confabulated the child's work. The two renderers in
- * `notification.ts` always guarded this by truthiness; this is the third
- * agreeing with them (#889).
+ * The empty-result fallback tests truthiness rather than nullishness: `??`
+ * would pass an empty string through instead of rendering "No output.".
  */
 export function renderOutcomeBody(outcome: OutcomeBody): string {
 	if (outcome.status === "running")
-		return "Agent is still running. Use wait: true or check back later.";
+		return "Subagent is still running. Use wait: true or check back later.";
 	// Only a pull can see this status: every other carrier renders a settled run.
 	if (outcome.status === "queued")
 		return (
-			"Agent is queued and has not started; it is waiting for a concurrency slot (maxConcurrent). " +
+			"Subagent is queued and has not started; it is waiting for a concurrency slot (maxConcurrent). " +
 			"Use wait: true or check back later."
 		);
 	if (outcome.status === "error") return `Error: ${outcome.error}`;
 	if (outcome.stoppedWhileQueued)
-		return "Agent was stopped while queued and never started. No work was performed.";
+		return "Subagent was stopped while queued and never started. No work was performed.";
 	const trimmed = outcome.result?.trim();
 	// eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- || intentional: converts falsy values to fallback
 	return trimmed || "No output.";

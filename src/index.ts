@@ -1,15 +1,15 @@
 /**
- * pi-agents — A pi extension providing focused, in-process autonomous sub-agents.
+ * pi-subagents: A pi extension providing focused, in-process autonomous subagents.
  *
  * Tools:
- *   Agent             — LLM-callable: spawn a sub-agent
- *   get_subagent_result  — LLM-callable: check background agent status/result
- *   steer_subagent       — LLM-callable: send a steering message to a running agent
+ *   subagent:             LLM-callable: spawn a subagent
+ *   get_subagent_result:  LLM-callable: check background subagent status/result
+ *   steer_subagent:       LLM-callable: send a steering message to a running subagent
  *
  * Commands:
  */
 
-import { readFileSync } from "node:fs";
+import { chmodSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   createAgentSession,
@@ -25,6 +25,7 @@ import {
 } from "@earendil-works/pi-coding-agent";
 import { AgentTypeRegistry } from "#src/config/agent-types";
 import { loadCustomAgents } from "#src/config/custom-agents";
+import { debugLog } from "#src/debug";
 import { InterruptHandler, SessionLifecycleHandler, WidgetEventsHandler } from "#src/handlers/index";
 import { createChildLifecyclePublisher } from "#src/lifecycle/child-lifecycle";
 import { ConcurrencyLimiter } from "#src/lifecycle/concurrency-limiter";
@@ -39,7 +40,12 @@ import {
 } from "#src/observation/notification";
 import { SubagentEventsObserver } from "#src/observation/subagent-events-observer";
 import { createSubagentRuntime } from "#src/runtime";
-import { publishSubagentsService, unpublishSubagentsService } from "#src/service/service";
+import {
+  deriveServiceCallerContext,
+  publishSubagentsService,
+  type ServiceCallerContext,
+  unpublishSubagentsService,
+} from "#src/service/service";
 import { SubagentsServiceAdapter } from "#src/service/service-adapter";
 import { detectEnv } from "#src/session/env";
 import { resolveModel } from "#src/session/model-resolver";
@@ -70,12 +76,19 @@ export default function (pi: ExtensionAPI) {
     createWorkspaceNoticeRenderer(),
   );
 
-  // ---- Runtime: all mutable extension state in one place ----
+  // ---- Runtime: session context and parent prompt state ----
   const runtime = createSubagentRuntime();
+
+  // Settings callbacks are immediate except while a session transition is being assembled.
+  let settingsCallbackBatch: Array<() => void> | undefined;
+  const dispatchSettingsCallback = (callback: () => void): void => {
+    if (settingsCallbackBatch) settingsCallbackBatch.push(callback);
+    else callback();
+  };
 
   // Settings: owns the operational values and handles load/save/emit.
   const settings = new SettingsManager({
-    emit: (event, payload) => pi.events.emit(event, payload),
+    emit: (event, payload) => dispatchSettingsCallback(() => pi.events.emit(event, payload)),
     cwd: process.cwd(),
     agentDir: getAgentDir(),
     onMaxConcurrentChanged: () => limiter.recheck(),
@@ -99,7 +112,11 @@ export default function (pi: ExtensionAPI) {
 
   // Construct the limiter before the initial load: a non-default global limit
   // notifies it during resetToDefaults, so the callback must be safe to run then.
-  const limiter = new ConcurrencyLimiter(() => settings.maxConcurrent);
+  // The predicate holds every recheck while a session callback batch is active.
+  const limiter = new ConcurrencyLimiter(
+    () => settings.maxConcurrent,
+    () => settingsCallbackBatch !== undefined,
+  );
   settings.load();
   const registry = new AgentTypeRegistry(() =>
     loadCustomAgents(settings.cwd, { project: settings.projectResourcesEnabled }),
@@ -124,7 +141,13 @@ export default function (pi: ExtensionAPI) {
       getAgentDir,
       createResourceLoader: (opts) => new DefaultResourceLoader(opts),
       deriveSessionDir: deriveSubagentSessionDir,
-      createSessionManager: (cwd, dir) => SessionManager.create(cwd, dir),
+      createSessionManager: (cwd, dir) => {
+        const sessionManager = SessionManager.create(cwd, dir);
+        // The SDK uses default modes and writes the first transcript later.
+        // Keep the package-owned tasks directory private, including temp fallbacks.
+        chmodSync(dir, 0o700);
+        return sessionManager;
+      },
       // Pi treats an unstated project as trusted, so the child's decision is
       // always forwarded: an untrusted parent's child loads no project
       // settings, extensions, or skills.
@@ -203,16 +226,22 @@ export default function (pi: ExtensionAPI) {
     registry,
   });
 
-  // Typed service published via Symbol.for() for cross-extension access.
+  // Typed service published via Symbol.for() only after session lineage is known.
   // Consumers: const { getSubagentsService } = await import("@andornaut/pi-subagents");
-  const service = new SubagentsServiceAdapter(manager, resolveModel, runtime);
-  publishSubagentsService(service);
+  let service: SubagentsServiceAdapter | undefined;
+  let serviceOwner: ServiceCallerContext | undefined;
 
   const lifecycle = new SessionLifecycleHandler(
     runtime,
     manager,
     () => notifications.dispose(),
-    unpublishSubagentsService,
+    () => {
+      const publishedService = service;
+      const owner = serviceOwner;
+      service = undefined;
+      serviceOwner = undefined;
+      if (publishedService && owner) unpublishSubagentsService(publishedService, owner);
+    },
     (message, options) => pi.sendMessage(message, options),
     settings,
   );
@@ -227,7 +256,72 @@ export default function (pi: ExtensionAPI) {
   // registrations rather than sharing a lambda with an unrelated concern.
   const widgetEvents = new WidgetEventsHandler(widget);
 
-  pi.on("session_start", (event, ctx) => lifecycle.handleSessionStart(event, ctx));
+  // Project trust does not exist during extension loading. Resolve policy,
+  // directory, registry, runtime, and tool before releasing settings callbacks.
+  pi.on("session_start", async (event, ctx) => {
+    const batch: Array<() => void> = [];
+    const previousBatch = settingsCallbackBatch;
+    settingsCallbackBatch = batch;
+    let transitionFailed = false;
+    let transitionError: unknown;
+    let transitionReady = false;
+    try {
+      settings.load({ cwd: ctx.cwd, projectTrusted: ctx.isProjectTrusted() });
+      manager.setBaseCwd(ctx.cwd);
+      try {
+        registry.reload();
+      } finally {
+        // A bad agent file leaves fail-closed defaults. Refresh the catalog and
+        // advance the runtime even when reload throws.
+        registerAgentTool();
+        const owner = deriveServiceCallerContext(ctx.sessionManager);
+        const candidate = new SubagentsServiceAdapter(
+          manager,
+          resolveModel,
+          runtime,
+          pi.events,
+          owner,
+        );
+        if (publishSubagentsService(candidate, owner)) {
+          service = candidate;
+          serviceOwner = owner;
+        }
+        // Lifecycle installs the runtime context synchronously before clearCompleted() can yield.
+        transitionReady = true;
+        await lifecycle.handleSessionStart(event, ctx);
+      }
+    } catch (err) {
+      transitionFailed = true;
+      transitionError = err;
+    }
+    settingsCallbackBatch = previousBatch;
+
+    const callbackErrors: unknown[] = [];
+    const deliver = (callback: () => void): void => {
+      try {
+        callback();
+      } catch (err) {
+        callbackErrors.push(err);
+      }
+    };
+    // Release admissions after the state handoff and before notifications that can reenter.
+    if (transitionReady && !previousBatch) deliver(() => limiter.recheck());
+    if (transitionReady) {
+      if (previousBatch) {
+        previousBatch.push(...batch);
+      } else {
+        for (const callback of batch) deliver(callback);
+      }
+    }
+    if (transitionFailed) {
+      for (const error of callbackErrors) debugLog("session transition callback", error);
+      throw transitionError;
+    }
+    if (callbackErrors.length > 0) {
+      for (const error of callbackErrors.slice(1)) debugLog("session transition callback", error);
+      throw callbackErrors[0];
+    }
+  });
   pi.on("session_start", (event, ctx) => widgetEvents.handleSessionStart(event, ctx));
   pi.on("session_before_switch", () => lifecycle.handleSessionBeforeSwitch());
   pi.on("session_shutdown", (event) => lifecycle.handleSessionShutdown(event));
@@ -251,25 +345,15 @@ export default function (pi: ExtensionAPI) {
   pi.on("turn_start", (_event, ctx) => interrupt.handleTurnStart(ctx));
   pi.on("turn_start", () => widgetEvents.handleTurnStart());
 
-  // ---- Agent tool ----
+  // ---- Subagent tool ----
 
   const registerAgentTool = () => {
     pi.registerTool(new AgentTool(manager, runtime, settings, registry, getAgentDir()).toToolDefinition());
   };
   registerAgentTool();
-  // Settings changes can alter the configured default max turns and agent
+  // Settings changes can alter the configured default max turns and subagent
   // wording. Re-register immediately so the schema never advertises a stale value.
   pi.events.on("subagents:settings_changed", registerAgentTool);
-
-  // Project trust does not exist during extension loading. Re-resolve policy and
-  // replace the tool only after Pi supplies it, so initial loads never read project
-  // files and authorized project agents appear in the refreshed description.
-  pi.on("session_start", (_event, ctx) => {
-    settings.load({ cwd: ctx.cwd, projectTrusted: ctx.isProjectTrusted() });
-    manager.setBaseCwd(ctx.cwd);
-    registry.reload();
-    registerAgentTool();
-  });
 
   // ---- get_subagent_result tool ----
 
