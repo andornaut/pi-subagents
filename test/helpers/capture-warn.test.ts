@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+
 import { captureWarn } from "#test/helpers/capture-warn";
 
 describe("captureWarn", () => {

@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+
 import type { RunOutcome } from "#src/lifecycle/subagent-run";
 import {
   buildEventData,
@@ -8,11 +9,24 @@ import {
   formatWorkspaceNotice,
   NotificationManager,
 } from "#src/observation/notification";
-import { DEFAULT_MAX_MODEL_TEXT_CHARS, type ModelTextBounds } from "#src/observation/text-bounds";
+import {
+  DEFAULT_MAX_MODEL_TEXT_CHARS,
+  type ModelTextBounds,
+} from "#src/observation/text-bounds";
 import type { Subagent } from "#src/types";
-import { createTestRun, createTestSubagent, makeStubExecution } from "#test/helpers/make-subagent";
-import { makeWorkspace, makeWorkspaceProvider } from "#test/helpers/make-workspace";
-import { createSubagentSessionStub, toSubagentSession } from "#test/helpers/mock-session";
+import {
+  createTestRun,
+  createTestSubagent,
+  makeStubExecution,
+} from "#test/helpers/make-subagent";
+import {
+  makeWorkspace,
+  makeWorkspaceProvider,
+} from "#test/helpers/make-workspace";
+import {
+  createSubagentSessionStub,
+  toSubagentSession,
+} from "#test/helpers/mock-session";
 import { turnLoopResult } from "#test/helpers/turn-loop-result";
 
 /** Options a notification carrier hands `pi.sendMessage`. */
@@ -40,9 +54,15 @@ function piDeliveryPath(
   streaming: boolean,
   opts?: SendOptions,
 ): "buffered" | "queued" | "started" | "deferred" | "appended" {
-  if (opts?.deliverAs === "nextTurn") return "buffered";
-  if (streaming && opts?.triggerTurn !== false) return "queued";
-  if (opts?.triggerTurn) return "started";
+  if (opts?.deliverAs === "nextTurn") {
+    return "buffered";
+  }
+  if (streaming && opts?.triggerTurn !== false) {
+    return "queued";
+  }
+  if (opts?.triggerTurn) {
+    return "started";
+  }
   return streaming ? "deferred" : "appended";
 }
 
@@ -63,7 +83,9 @@ describe("escapeXml", () => {
   });
 
   it("escapes double and single quotes (attribute-safe)", () => {
-    expect(escapeXml('say "hi" it\'s fine')).toBe("say &quot;hi&quot; it&apos;s fine");
+    expect(escapeXml('say "hi" it\'s fine')).toBe(
+      "say &quot;hi&quot; it&apos;s fine",
+    );
   });
 });
 
@@ -100,7 +122,12 @@ describe("formatTaskNotification", () => {
 
   it("renders the outcome of the run it is given, not the record's latest run", () => {
     const record = createTestSubagent({ toolUses: 4 });
-    const stopped = createTestRun("initial", { status: "stopped", result: "Partial.", startedAt: 1000, completedAt: 1500 });
+    const stopped = createTestRun("initial", {
+      status: "stopped",
+      result: "Partial.",
+      startedAt: 1000,
+      completedAt: 1500,
+    });
     const xml = formatTaskNotification(record, stopped, 500);
     expect(xml).toContain("<status>Stopped (user request)</status>");
     expect(xml).toContain('<summary>Subagent "Test task" stopped</summary>');
@@ -125,7 +152,9 @@ describe("formatTaskNotification", () => {
     });
 
     it("emits a trimmed block that claims no result and no usage", () => {
-      expect(formatTaskNotification(neverStarted, neverStarted.latestRun, 500)).toBe(
+      expect(
+        formatTaskNotification(neverStarted, neverStarted.latestRun, 500),
+      ).toBe(
         [
           "<task-notification>",
           "<task-id>agent-1</task-id>",
@@ -138,8 +167,14 @@ describe("formatTaskNotification", () => {
     });
 
     it("omits the tool-use-id when the spawn carried none", () => {
-      const record = createTestSubagent({ status: "stopped", stoppedWhileQueued: true, result: undefined });
-      expect(formatTaskNotification(record, record.latestRun, 500)).not.toContain("tool-use-id");
+      const record = createTestSubagent({
+        status: "stopped",
+        stoppedWhileQueued: true,
+        result: undefined,
+      });
+      expect(
+        formatTaskNotification(record, record.latestRun, 500),
+      ).not.toContain("tool-use-id");
     });
   });
 });
@@ -148,7 +183,10 @@ describe("formatWorkspaceNotice", () => {
   const NOTICE = "\n\n---\nChanges saved to branch `pi-agent-3`.";
 
   it("names the agent, its description, and what the teardown reported", () => {
-    const record = createTestSubagent({ id: "agent-3", description: "Port the parser" });
+    const record = createTestSubagent({
+      id: "agent-3",
+      description: "Port the parser",
+    });
     const block = formatWorkspaceNotice(record, NOTICE);
 
     expect(block).toContain("<task-id>agent-3</task-id>");
@@ -174,7 +212,11 @@ describe("buildNotificationDetails", () => {
   });
 
   it("maps record fields to notification shape", () => {
-    const details = buildNotificationDetails(baseRecord, baseRecord.latestRun, 500);
+    const details = buildNotificationDetails(
+      baseRecord,
+      baseRecord.latestRun,
+      500,
+    );
     expect(details.id).toBe("agent-1");
     expect(details.description).toBe("Test");
     expect(details.status).toBe("completed");
@@ -185,19 +227,34 @@ describe("buildNotificationDetails", () => {
   });
 
   it("carries the run's turn budget", () => {
-    const record = createTestSubagent({ turnBudget: { maxTurns: 2, used: 3, phase: "warned" } });
-    expect(buildNotificationDetails(record, record.latestRun, 500).turnBudget).toEqual({ maxTurns: 2, used: 3, phase: "warned" });
+    const record = createTestSubagent({
+      turnBudget: { maxTurns: 2, used: 3, phase: "warned" },
+    });
+    expect(
+      buildNotificationDetails(record, record.latestRun, 500).turnBudget,
+    ).toEqual({ maxTurns: 2, used: 3, phase: "warned" });
   });
 
   it("truncates long result previews with ellipsis", () => {
-    const record = createTestSubagent({ description: "Test", result: "x".repeat(600), toolUses: 2, completedAt: 3000, lifetimeUsage: { input: 100, output: 200, cacheWrite: 0 } });
+    const record = createTestSubagent({
+      description: "Test",
+      result: "x".repeat(600),
+      toolUses: 2,
+      completedAt: 3000,
+      lifetimeUsage: { input: 100, output: 200, cacheWrite: 0 },
+    });
     const details = buildNotificationDetails(record, record.latestRun, 100);
     expect(details.resultPreview).toHaveLength(101); // 100 chars + "…"
     expect(details.resultPreview.endsWith("…")).toBe(true);
   });
 
   it("reports the outcome of the run it is given, not the record's latest run", () => {
-    const stopped = createTestRun("initial", { status: "stopped", result: "Partial.", startedAt: 1000, completedAt: 1500 });
+    const stopped = createTestRun("initial", {
+      status: "stopped",
+      result: "Partial.",
+      startedAt: 1000,
+      completedAt: 1500,
+    });
     const details = buildNotificationDetails(baseRecord, stopped, 500);
     expect(details.status).toBe("stopped");
     expect(details.resultPreview).toBe("Partial.");
@@ -206,7 +263,11 @@ describe("buildNotificationDetails", () => {
   });
 
   it("previews a never-started agent as never started, not as empty output", () => {
-    const record = createTestSubagent({ status: "stopped", stoppedWhileQueued: true, result: undefined });
+    const record = createTestSubagent({
+      status: "stopped",
+      stoppedWhileQueued: true,
+      result: undefined,
+    });
     const details = buildNotificationDetails(record, record.latestRun, 500);
     expect(details.resultPreview).toBe("Never started — stopped while queued.");
   });
@@ -237,18 +298,36 @@ describe("buildEventData", () => {
   });
 
   it("carries the run's turn budget", () => {
-    const record = createTestSubagent({ turnBudget: { maxTurns: 2, used: 7, phase: "exhausted" }, status: "aborted" });
-    expect(buildEventData(record, record.latestRun).turnBudget).toEqual({ maxTurns: 2, used: 7, phase: "exhausted" });
+    const record = createTestSubagent({
+      turnBudget: { maxTurns: 2, used: 7, phase: "exhausted" },
+      status: "aborted",
+    });
+    expect(buildEventData(record, record.latestRun).turnBudget).toEqual({
+      maxTurns: 2,
+      used: 7,
+      phase: "exhausted",
+    });
   });
 
   it("omits tokens when total is zero", () => {
-    const record = createTestSubagent({ type: "Explore", description: "Search files", result: "Found 3 files", toolUses: 5, lifetimeUsage: { input: 0, output: 0, cacheWrite: 0 } });
+    const record = createTestSubagent({
+      type: "Explore",
+      description: "Search files",
+      result: "Found 3 files",
+      toolUses: 5,
+      lifetimeUsage: { input: 0, output: 0, cacheWrite: 0 },
+    });
     const data = buildEventData(record, record.latestRun);
     expect(data.tokens).toBeUndefined();
   });
 
   it("takes the outcome from the run it is given, not the record's latest run", () => {
-    const stopped = createTestRun("initial", { status: "stopped", result: "Partial.", startedAt: 1000, completedAt: 1500 });
+    const stopped = createTestRun("initial", {
+      status: "stopped",
+      result: "Partial.",
+      startedAt: 1000,
+      completedAt: 1500,
+    });
     expect(buildEventData(baseRecord, stopped)).toStrictEqual({
       id: "agent-1",
       type: "Explore",
@@ -266,7 +345,14 @@ describe("buildEventData", () => {
   it("uses Date.now() fallback when completedAt is undefined", () => {
     vi.useFakeTimers();
     vi.setSystemTime(5000);
-    const record = createTestSubagent({ type: "Explore", description: "Search files", result: "Found 3 files", toolUses: 5, lifetimeUsage: { input: 1000, output: 500, cacheWrite: 0 }, completedAt: undefined });
+    const record = createTestSubagent({
+      type: "Explore",
+      description: "Search files",
+      result: "Found 3 files",
+      toolUses: 5,
+      lifetimeUsage: { input: 1000, output: 500, cacheWrite: 0 },
+      completedAt: undefined,
+    });
     const data = buildEventData(record, record.latestRun);
     expect(data.durationMs).toBe(4000); // 5000 - 1000
     vi.useRealTimers();
@@ -282,7 +368,10 @@ describe("NotificationManager", () => {
     };
   }
 
-  function makeManager(args: ReturnType<typeof makeArgs>, bounds?: ModelTextBounds) {
+  function makeManager(
+    args: ReturnType<typeof makeArgs>,
+    bounds?: ModelTextBounds,
+  ) {
     return new NotificationManager(args.sendMessage, bounds);
   }
 
@@ -305,7 +394,8 @@ describe("NotificationManager", () => {
 
     system.sendCompletion(record, record.latestRun);
 
-    const content = (args.sendMessage.mock.calls[0][0] as { content: string }).content;
+    const content = (args.sendMessage.mock.calls[0][0] as { content: string })
+      .content;
     expect(content).toHaveLength(DEFAULT_MAX_MODEL_TEXT_CHARS);
     expect(content).toContain("Full transcript: /tasks/agent.jsonl");
     expect(record.latestRun.runUpdates[0]).toBe(update);
@@ -322,7 +412,8 @@ describe("NotificationManager", () => {
 
     system.sendCompletion(record, record.latestRun);
 
-    const content = (args.sendMessage.mock.calls[0][0] as { content: string }).content;
+    const content = (args.sendMessage.mock.calls[0][0] as { content: string })
+      .content;
     expect(content).toHaveLength(2048);
     expect(content).toContain("Output truncated at 2048 characters");
     expect(content).toContain("Full transcript: /tasks/agent.jsonl");
@@ -338,9 +429,14 @@ describe("NotificationManager", () => {
       outputFile: "/tasks/agent.jsonl",
     });
 
-    system.sendUpdate(record, record.latestRun, "x".repeat(DEFAULT_MAX_MODEL_TEXT_CHARS + 1));
+    system.sendUpdate(
+      record,
+      record.latestRun,
+      "x".repeat(DEFAULT_MAX_MODEL_TEXT_CHARS + 1),
+    );
 
-    const content = (args.sendMessage.mock.calls[0][0] as { content: string }).content;
+    const content = (args.sendMessage.mock.calls[0][0] as { content: string })
+      .content;
     expect(content).toHaveLength(DEFAULT_MAX_MODEL_TEXT_CHARS);
     expect(content).toContain("Full transcript: /tasks/agent.jsonl");
   });
@@ -348,11 +444,18 @@ describe("NotificationManager", () => {
   it("bounds workspace-notice content", () => {
     const args = makeArgs();
     const system = makeManager(args);
-    const record = createTestSubagent({ sessionReady: true, outputFile: "/tasks/agent.jsonl" });
+    const record = createTestSubagent({
+      sessionReady: true,
+      outputFile: "/tasks/agent.jsonl",
+    });
 
-    system.sendWorkspaceNotice(record, "x".repeat(DEFAULT_MAX_MODEL_TEXT_CHARS + 1));
+    system.sendWorkspaceNotice(
+      record,
+      "x".repeat(DEFAULT_MAX_MODEL_TEXT_CHARS + 1),
+    );
 
-    const content = (args.sendMessage.mock.calls[0][0] as { content: string }).content;
+    const content = (args.sendMessage.mock.calls[0][0] as { content: string })
+      .content;
     expect(content).toHaveLength(DEFAULT_MAX_MODEL_TEXT_CHARS);
     expect(content).toContain("Full transcript: /tasks/agent.jsonl");
   });
@@ -368,7 +471,8 @@ describe("NotificationManager", () => {
     const args = makeArgs();
     const system = makeManager(args);
     system.sendCompletion(baseRecord, baseRecord.latestRun);
-    const content = (args.sendMessage.mock.calls[0][0] as { content: string }).content;
+    const content = (args.sendMessage.mock.calls[0][0] as { content: string })
+      .content;
     expect(content).toContain("get_subagent_result");
   });
 
@@ -376,9 +480,16 @@ describe("NotificationManager", () => {
     const args = makeArgs();
     const system = makeManager(args);
     system.sendCompletion(
-      ...withLatestRun(createTestSubagent({ id: "agent-3", pendingQuestion: "Which config?", sessionReady: true })),
+      ...withLatestRun(
+        createTestSubagent({
+          id: "agent-3",
+          pendingQuestion: "Which config?",
+          sessionReady: true,
+        }),
+      ),
     );
-    const content = (args.sendMessage.mock.calls[0][0] as { content: string }).content;
+    const content = (args.sendMessage.mock.calls[0][0] as { content: string })
+      .content;
     expect(content).toContain("This subagent is waiting on an answer:");
     expect(content).toContain("Which config?");
     expect(content).toContain('resume: "agent-3"');
@@ -391,7 +502,12 @@ describe("NotificationManager", () => {
     let askParent: ((question: string) => void) | undefined;
     stub.runTurnLoop.mockImplementation(() => {
       askParent?.("Which config?");
-      return Promise.resolve(turnLoopResult({ responseText: "Got partway.", turnBudget: { maxTurns: 2, used: 7, phase: "exhausted" } }));
+      return Promise.resolve(
+        turnLoopResult({
+          responseText: "Got partway.",
+          turnBudget: { maxTurns: 2, used: 7, phase: "exhausted" },
+        }),
+      );
     });
     const disposed = createTestSubagent({
       id: "agent-3",
@@ -400,7 +516,8 @@ describe("NotificationManager", () => {
           askParent = params.askParent;
           return Promise.resolve(toSubagentSession(stub));
         },
-        getWorkspaceProvider: () => makeWorkspaceProvider(makeWorkspace("/ws/dir")),
+        getWorkspaceProvider: () =>
+          makeWorkspaceProvider(makeWorkspace("/ws/dir")),
       }),
     });
     await disposed.run();
@@ -411,9 +528,12 @@ describe("NotificationManager", () => {
 
     system.sendCompletion(disposed, disposed.latestRun);
 
-    const content = (args.sendMessage.mock.calls[0][0] as { content: string }).content;
+    const content = (args.sendMessage.mock.calls[0][0] as { content: string })
+      .content;
     expect(content).toContain("Which config?");
-    expect(content).toContain("it ran in an isolated workspace that has since been removed");
+    expect(content).toContain(
+      "it ran in an isolated workspace that has since been removed",
+    );
     expect(content).not.toContain("resume:");
   });
 
@@ -421,9 +541,14 @@ describe("NotificationManager", () => {
     const args = makeArgs();
     const system = makeManager(args);
     system.sendCompletion(
-      ...withLatestRun(createTestSubagent({ workspaceNotice: "\n\n---\nChanges saved to branch `pi-agent-3`." })),
+      ...withLatestRun(
+        createTestSubagent({
+          workspaceNotice: "\n\n---\nChanges saved to branch `pi-agent-3`.",
+        }),
+      ),
     );
-    const content = (args.sendMessage.mock.calls[0][0] as { content: string }).content;
+    const content = (args.sendMessage.mock.calls[0][0] as { content: string })
+      .content;
     expect(content).toContain("Changes saved to branch `pi-agent-3`.");
   });
 
@@ -487,16 +612,24 @@ describe("NotificationManager", () => {
   it("omits the retrieval instruction for an agent that never started", () => {
     const args = makeArgs();
     const system = makeManager(args);
-    const record = createTestSubagent({ status: "stopped", stoppedWhileQueued: true, result: undefined });
+    const record = createTestSubagent({
+      status: "stopped",
+      stoppedWhileQueued: true,
+      result: undefined,
+    });
     system.sendCompletion(record, record.latestRun);
-    const content = (args.sendMessage.mock.calls[0][0] as { content: string }).content;
+    const content = (args.sendMessage.mock.calls[0][0] as { content: string })
+      .content;
     expect(content).toBe(formatTaskNotification(record, record.latestRun, 500));
   });
 
   it("sendCompletion skips the nudge when the record is already consumed (enqueue-time guard)", () => {
     const args = makeArgs();
     const system = makeManager(args);
-    const consumedRecord = createTestSubagent({ id: "consumed-1", consumedAt: 5000 });
+    const consumedRecord = createTestSubagent({
+      id: "consumed-1",
+      consumedAt: 5000,
+    });
     system.sendCompletion(consumedRecord, consumedRecord.latestRun);
     expect(args.sendMessage).not.toHaveBeenCalled();
   });
@@ -580,17 +713,25 @@ describe("NotificationManager", () => {
 
     describe("the Pi delivery model the parent stub is built on", () => {
       it("buffers a nextTurn message invisibly, whatever else is asked for", () => {
-        expect(piDeliveryPath(false, { deliverAs: "nextTurn", triggerTurn: true })).toBe("buffered");
-        expect(piDeliveryPath(true, { deliverAs: "nextTurn", triggerTurn: false })).toBe("buffered");
+        expect(
+          piDeliveryPath(false, { deliverAs: "nextTurn", triggerTurn: true }),
+        ).toBe("buffered");
+        expect(
+          piDeliveryPath(true, { deliverAs: "nextTurn", triggerTurn: false }),
+        ).toBe("buffered");
       });
 
       it("queues a mid-stream message onto the run's unrecallable queue", () => {
-        expect(piDeliveryPath(true, { deliverAs: "followUp", triggerTurn: true })).toBe("queued");
+        expect(
+          piDeliveryPath(true, { deliverAs: "followUp", triggerTurn: true }),
+        ).toBe("queued");
         expect(piDeliveryPath(true, {})).toBe("queued");
       });
 
       it("starts a turn for an idle parent that asked for one", () => {
-        expect(piDeliveryPath(false, { deliverAs: "followUp", triggerTurn: true })).toBe("started");
+        expect(
+          piDeliveryPath(false, { deliverAs: "followUp", triggerTurn: true }),
+        ).toBe("started");
       });
 
       it("defers a mid-stream message that refuses a turn until the turn ends", () => {
@@ -605,14 +746,18 @@ describe("NotificationManager", () => {
     it("withholds a nudge that arrives while the parent's run is active", () => {
       const parent = makePiParent();
       parent.startRun();
-      parent.manager.sendCompletion(...withLatestRun(createTestSubagent({ id: "held-1" })));
+      parent.manager.sendCompletion(
+        ...withLatestRun(createTestSubagent({ id: "held-1" })),
+      );
       expect(parent.deliveredToLlm).toHaveLength(0);
     });
 
     it("delivers the withheld nudge once the run settles when the parent never pulled", () => {
       const parent = makePiParent();
       parent.startRun();
-      parent.manager.sendCompletion(...withLatestRun(createTestSubagent({ id: "kept-1" })));
+      parent.manager.sendCompletion(
+        ...withLatestRun(createTestSubagent({ id: "kept-1" })),
+      );
       parent.settleRun();
       expect(parent.deliveredToLlm).toHaveLength(1);
     });
@@ -640,10 +785,17 @@ describe("NotificationManager", () => {
     it("flushes nudges from different agents in the order they arrived", () => {
       const parent = makePiParent();
       parent.startRun();
-      parent.manager.sendCompletion(...withLatestRun(createTestSubagent({ id: "first-1" })));
-      parent.manager.sendCompletion(...withLatestRun(createTestSubagent({ id: "second-1" })));
+      parent.manager.sendCompletion(
+        ...withLatestRun(createTestSubagent({ id: "first-1" })),
+      );
+      parent.manager.sendCompletion(
+        ...withLatestRun(createTestSubagent({ id: "second-1" })),
+      );
       parent.settleRun();
-      expect(parent.deliveredToLlm.map(taskIdOf)).toEqual(["first-1", "second-1"]);
+      expect(parent.deliveredToLlm.map(taskIdOf)).toEqual([
+        "first-1",
+        "second-1",
+      ]);
     });
 
     it("keeps a re-completed agent in the queue position it first took", () => {
@@ -651,22 +803,31 @@ describe("NotificationManager", () => {
       const early = createTestSubagent({ id: "early-1" });
       parent.startRun();
       parent.manager.sendCompletion(early, early.latestRun);
-      parent.manager.sendCompletion(...withLatestRun(createTestSubagent({ id: "late-1" })));
+      parent.manager.sendCompletion(
+        ...withLatestRun(createTestSubagent({ id: "late-1" })),
+      );
       parent.manager.sendCompletion(early, early.latestRun); // the resumed run terminates again
       parent.settleRun();
-      expect(parent.deliveredToLlm.map(taskIdOf)).toEqual(["early-1", "late-1"]);
+      expect(parent.deliveredToLlm.map(taskIdOf)).toEqual([
+        "early-1",
+        "late-1",
+      ]);
     });
 
     it("delivers immediately when the parent is idle at completion", () => {
       const parent = makePiParent();
-      parent.manager.sendCompletion(...withLatestRun(createTestSubagent({ id: "idle-1" })));
+      parent.manager.sendCompletion(
+        ...withLatestRun(createTestSubagent({ id: "idle-1" })),
+      );
       expect(parent.deliveredToLlm).toHaveLength(1);
     });
 
     it("dispose drops nudges withheld for the current run", () => {
       const parent = makePiParent();
       parent.startRun();
-      parent.manager.sendCompletion(...withLatestRun(createTestSubagent({ id: "disposed-1" })));
+      parent.manager.sendCompletion(
+        ...withLatestRun(createTestSubagent({ id: "disposed-1" })),
+      );
       parent.manager.dispose();
       parent.settleRun();
       expect(parent.deliveredToLlm).toHaveLength(0);
@@ -718,15 +879,24 @@ describe("NotificationManager", () => {
         const agent = resumableAgent("rerun-1");
         parent.startRun();
         parent.manager.sendCompletion(agent.record, agent.record.latestRun);
-        parent.manager.sendCompletion(...withLatestRun(createTestSubagent({ id: "other-1" })));
-        agent.stub.runTurnLoop.mockResolvedValue(turnLoopResult({ responseText: "Run B result." }));
+        parent.manager.sendCompletion(
+          ...withLatestRun(createTestSubagent({ id: "other-1" })),
+        );
+        agent.stub.runTurnLoop.mockResolvedValue(
+          turnLoopResult({ responseText: "Run B result." }),
+        );
         await agent.record.resume("continue", { background: true });
         parent.manager.sendCompletion(agent.record, agent.record.latestRun);
 
         parent.settleRun();
 
-        expect(parent.deliveredToLlm.map(taskIdOf)).toEqual(["rerun-1", "other-1"]);
-        expect(parent.deliveredToLlm[0]).toContain("<result>Run B result.</result>");
+        expect(parent.deliveredToLlm.map(taskIdOf)).toEqual([
+          "rerun-1",
+          "other-1",
+        ]);
+        expect(parent.deliveredToLlm[0]).toContain(
+          "<result>Run B result.</result>",
+        );
       });
 
       it("is not sent to an idle parent when the replaced run's finish arrives late", () => {
@@ -749,20 +919,34 @@ describe("NotificationManager", () => {
      * the observer offers it to the manager.
      */
     function liveChildThatSent(message: string) {
-      return createTestSubagent({ id: "live-1", status: "running", runUpdates: [message] });
+      return createTestSubagent({
+        id: "live-1",
+        status: "running",
+        runUpdates: [message],
+      });
     }
 
     describe("a running child's mid-run update", () => {
       it("is delivered immediately when the parent is idle", () => {
         const parent = makePiParent();
-        parent.manager.sendUpdate(...withLatestRun(createTestSubagent({ id: "live-1", status: "running" })), "Course change.");
+        parent.manager.sendUpdate(
+          ...withLatestRun(
+            createTestSubagent({ id: "live-1", status: "running" }),
+          ),
+          "Course change.",
+        );
         expect(parent.deliveredToLlm).toHaveLength(1);
       });
 
       it("is withheld while the parent's run is active, then flushed", () => {
         const parent = makePiParent();
         parent.startRun();
-        parent.manager.sendUpdate(...withLatestRun(createTestSubagent({ id: "live-1", status: "running" })), "Course change.");
+        parent.manager.sendUpdate(
+          ...withLatestRun(
+            createTestSubagent({ id: "live-1", status: "running" }),
+          ),
+          "Course change.",
+        );
         expect(parent.deliveredToLlm).toHaveLength(0);
         parent.settleRun();
         expect(parent.deliveredToLlm).toHaveLength(1);
@@ -771,7 +955,12 @@ describe("NotificationManager", () => {
       it("is dropped after dispose, like every other announcement", () => {
         const parent = makePiParent();
         parent.manager.dispose();
-        parent.manager.sendUpdate(...withLatestRun(createTestSubagent({ id: "live-1", status: "running" })), "Course change.");
+        parent.manager.sendUpdate(
+          ...withLatestRun(
+            createTestSubagent({ id: "live-1", status: "running" }),
+          ),
+          "Course change.",
+        );
         expect(parent.deliveredToLlm).toHaveLength(0);
       });
 
@@ -869,7 +1058,9 @@ describe("NotificationManager", () => {
         // The affordance the block carries is true: the child is live, so the
         // parent can still steer it.
         expect(parent.deliveredToLlm).toHaveLength(1);
-        expect(parent.deliveredToLlm[0]).toContain("The subagent is still running.");
+        expect(parent.deliveredToLlm[0]).toContain(
+          "The subagent is still running.",
+        );
         expect(record.runUpdates).toEqual([]);
       });
     });
@@ -921,7 +1112,9 @@ describe("NotificationManager", () => {
         parent.manager.sendCompletion(record, record.latestRun);
         parent.settleRun();
 
-        expect(parent.deliveredToLlm.map((c) => c.slice(0, 18))).toEqual(["<task-notification"]);
+        expect(parent.deliveredToLlm.map((c) => c.slice(0, 18))).toEqual([
+          "<task-notification",
+        ]);
         expect(parent.deliveredToLlm[0]).toContain(
           "Updates this subagent sent while it worked:\n\n  Course change.",
         );
@@ -947,7 +1140,11 @@ describe("NotificationManager", () => {
         const parent = makePiParent();
         const agent = liveResumableChildThatSent("Progress from run A.");
         parent.startRun();
-        parent.manager.sendUpdate(agent.record, agent.record.latestRun, "Progress from run A.");
+        parent.manager.sendUpdate(
+          agent.record,
+          agent.record.latestRun,
+          "Progress from run A.",
+        );
         agent.record.markCompleted("Run A result.");
         // The collection renders what run A still owes, this update included.
         expect(agent.record.runUpdates).toEqual(["Progress from run A."]);
@@ -963,7 +1160,11 @@ describe("NotificationManager", () => {
         const parent = makePiParent();
         const agent = liveResumableChildThatSent("Progress from run A.");
         parent.startRun();
-        parent.manager.sendUpdate(agent.record, agent.record.latestRun, "Progress from run A.");
+        parent.manager.sendUpdate(
+          agent.record,
+          agent.record.latestRun,
+          "Progress from run A.",
+        );
         agent.record.markCompleted("Run A result.");
         parent.manager.sendCompletion(agent.record, agent.record.latestRun);
         resumeStillRunning(agent);

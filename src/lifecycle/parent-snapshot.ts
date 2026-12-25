@@ -2,7 +2,8 @@
  * parent-snapshot.ts - Capture parent session state for subagent creation.
  */
 
-import type { Model } from "@earendil-works/pi-ai";
+import type { Api, Model } from "@earendil-works/pi-ai";
+
 import { buildParentContext } from "#src/session/context";
 import type { ModelRegistry } from "#src/session/model-resolver";
 import type { SessionContext } from "#src/types";
@@ -39,7 +40,7 @@ export interface ParentSnapshot {
   /** Parent's effective system prompt (for append-mode agents). */
   systemPrompt: string;
   /** Parent's current model instance (fallback when agent config has no model). */
-  model: Model<any> | undefined;
+  model: Model<Api> | undefined;
   /** Model registry for resolving config.model strings and creating sessions. */
   modelRegistry: ModelRegistry;
   /**
@@ -79,7 +80,7 @@ export function buildParentSnapshot(
     model: ctx.model,
     modelRegistry: ctx.modelRegistry,
     projectTrusted: ctx.isProjectTrusted(),
-    // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- || intentional: converts empty string to undefined as well as null/undefined
+    // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- "" must fall back too.
     parentContext: parentContext || undefined,
     portablePrompt: buildPortablePrompt(promptOptions),
   };
@@ -98,12 +99,20 @@ export function buildParentSnapshot(
  * Returns undefined when no part survives, which routes the caller to the
  * generic base rather than back to the full prompt.
  */
-function buildPortablePrompt(options?: ParentPromptOptions): string | undefined {
-  if (!options) return undefined;
+function buildPortablePrompt(
+  options?: ParentPromptOptions,
+): string | undefined {
+  if (!options) {
+    return undefined;
+  }
   const sections: string[] = [];
   const custom = options.customPrompt?.trim();
-  if (custom) sections.push(custom);
+  if (custom) {
+    sections.push(custom);
+  }
   const appended = options.appendSystemPrompt?.trim();
-  if (appended) sections.push(`<addendum>\n${appended}\n</addendum>`);
+  if (appended) {
+    sections.push(`<addendum>\n${appended}\n</addendum>`);
+  }
   return sections.length > 0 ? sections.join("\n\n") : undefined;
 }

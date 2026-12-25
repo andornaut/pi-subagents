@@ -3,17 +3,18 @@
  * for the concurrency limiter when a test needs a run to wait in the queue.
  */
 export function gatedScheduler(): {
-	schedule: (thunk: () => Promise<void>) => Promise<void>;
-	openSlot: () => void;
+  schedule: (thunk: () => Promise<void>) => Promise<void>;
+  openSlot: () => void;
 } {
-	const { promise: gate, resolve: openSlot } = Promise.withResolvers<void>(); // eslint-disable-line @typescript-eslint/no-invalid-void-type -- Promise.withResolvers<void> is valid; rule does not allow void in generic fn call type args
-	return {
-		schedule: async (thunk) => {
-			await gate;
-			await thunk();
-		},
-		openSlot: () => {
-			openSlot();
-		},
-	};
+  // eslint-disable-next-line @typescript-eslint/no-invalid-void-type -- The rule rejects void here.
+  const { promise: gate, resolve: openSlot } = Promise.withResolvers<void>();
+  return {
+    schedule: async (thunk) => {
+      await gate;
+      await thunk();
+    },
+    openSlot: () => {
+      openSlot();
+    },
+  };
 }

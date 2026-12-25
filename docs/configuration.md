@@ -180,8 +180,8 @@ This is the behavior every agent file had before locking became opt-in, so it is
 A list withholds exactly the fields it names, in either YAML spelling:
 
 ```yaml
-locked: model, thinking            # comma-separated
-locked: [model, max_turns]         # flow sequence
+locked: model, thinking # comma-separated
+locked: [model, max_turns] # flow sequence
 ```
 
 The list form also withholds a field this file leaves unset — `locked: [model]` with no `model:` denies the caller a model override and lets the child inherit the parent's.
@@ -229,13 +229,13 @@ A failed asynchronous `sendMessage` handoff can lose an update. This is an accep
 Accepted forms, all equivalent:
 
 ```yaml
-tools: read, grep, find      # comma-separated
-tools: [read, grep, find]    # YAML flow sequence
-tools:                       # YAML block sequence
+tools: read, grep, find # comma-separated
+tools: [read, grep, find] # YAML flow sequence
+tools: # YAML block sequence
   - read
   - grep
   - find
-tools: none                  # no tools at all
+tools: none # no tools at all
 ```
 
 Omitting `tools` entirely gives the agent all seven built-ins and no extension tools.
@@ -279,9 +279,9 @@ tools: read, codemode, mcp__github__get_issue, mcp__github__list_issues, mcp__gi
 Or name a whole server, or a prefix of its tools, with `*`:
 
 ```yaml
-tools: read, codemode, mcp__github__*                            # every github tool
-tools: read, codemode, mcp__github__get_*, mcp__github__list_*   # a read-shaped subset
-tools: read, codemode, mcp__*                                    # every MCP tool
+tools: read, codemode, mcp__github__* # every github tool
+tools: read, codemode, mcp__github__get_*, mcp__github__list_* # a read-shaped subset
+tools: read, codemode, mcp__* # every MCP tool
 ```
 
 A pattern is any entry that starts with `mcp__` and contains `*`, which matches any run of characters.

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+
 import { fakeSource, mockTui } from "./transcript-fixtures";
 
 describe("mockTui", () => {
@@ -20,14 +21,23 @@ describe("mockTui", () => {
 describe("fakeSource", () => {
   it("defaults to a single user message with no subscription activity", () => {
     const source = fakeSource();
-    expect(source.getMessages()).toEqual([{ role: "user", content: "Hello world" }]);
+    expect(source.getMessages()).toEqual([
+      { role: "user", content: "Hello world" },
+    ]);
     expect(source.streaming()).toBeUndefined();
     expect(source.getToolDefinition("read")).toBeUndefined();
   });
 
   it("applies overrides over the defaults", () => {
-    const source = fakeSource({ streaming: () => ({ activeTools: new Map(), responseText: "hi" }) });
-    expect(source.streaming()).toEqual({ activeTools: new Map(), responseText: "hi" });
-    expect(source.getMessages()).toEqual([{ role: "user", content: "Hello world" }]);
+    const source = fakeSource({
+      streaming: () => ({ activeTools: new Map(), responseText: "hi" }),
+    });
+    expect(source.streaming()).toEqual({
+      activeTools: new Map(),
+      responseText: "hi",
+    });
+    expect(source.getMessages()).toEqual([
+      { role: "user", content: "Hello world" },
+    ]);
   });
 });

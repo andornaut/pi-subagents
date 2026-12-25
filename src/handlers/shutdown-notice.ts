@@ -34,8 +34,12 @@ const CAUSES: ReadonlyMap<string, string> = new Map([
 const UNKNOWN_CAUSE = "Ending the session";
 
 /** Build the notice for the agents a shutdown stopped, in the order they were stopped. */
-export function buildShutdownNotice(reason: string | undefined, stopped: readonly StoppedAgent[]): ShutdownNotice {
-  const cause = (reason === undefined ? undefined : CAUSES.get(reason)) ?? UNKNOWN_CAUSE;
+export function buildShutdownNotice(
+  reason: string | undefined,
+  stopped: readonly StoppedAgent[],
+): ShutdownNotice {
+  const cause =
+    (reason === undefined ? undefined : CAUSES.get(reason)) ?? UNKNOWN_CAUSE;
   const content = [
     `${cause} stopped these subagents before they finished, so their results will not arrive:`,
     ...stopped.map(describeStoppedAgent),
@@ -46,6 +50,9 @@ export function buildShutdownNotice(reason: string | undefined, stopped: readonl
 
 function describeStoppedAgent(agent: StoppedAgent): string {
   const state = agent.stoppedWhileQueued ? "was queued." : "was running.";
-  const transcript = agent.outputFile === undefined ? "" : ` Transcript: \`${agent.outputFile}\``;
+  const transcript =
+    agent.outputFile === undefined
+      ? ""
+      : ` Transcript: \`${agent.outputFile}\``;
   return `- \`${agent.id}\` (${agent.type}) "${agent.description}": ${state}${transcript}`;
 }

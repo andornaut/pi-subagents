@@ -12,12 +12,31 @@
  * components require a `TUI`, `cwd`, and markdown theme.
  */
 
-import { buildSessionContext, parseSessionEntries, type SessionEntry, type ToolDefinition } from "@earendil-works/pi-coding-agent";
+import {
+  buildSessionContext,
+  parseSessionEntries,
+  type SessionEntry,
+  type ToolDefinition,
+} from "@earendil-works/pi-coding-agent";
+
 import type { AgentConfigLookup } from "#src/config/agent-types";
-import { isRunningStatus, type SubagentStatus } from "#src/lifecycle/subagent-state";
+import {
+  isRunningStatus,
+  type SubagentStatus,
+} from "#src/lifecycle/subagent-state";
 import type { PersistedRunSummary } from "#src/persisted-record";
-import type { AgentSessionEvent, SessionMessage, SubagentType } from "#src/types";
-import { formatRunDuration, getDisplayName, getPromptModeLabel, type ModelIdentity, type RunTiming } from "#src/ui/display";
+import type {
+  AgentSessionEvent,
+  SessionMessage,
+  SubagentType,
+} from "#src/types";
+import {
+  formatRunDuration,
+  getDisplayName,
+  getPromptModeLabel,
+  type ModelIdentity,
+  type RunTiming,
+} from "#src/ui/display";
 
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -42,7 +61,9 @@ export interface NavigableSubagent {
   /** The thinking level the agent runs at, when known. */
   readonly thinkingLevel: string | undefined;
   isSessionReady(): boolean;
-  subscribeToUpdates(fn: (event: AgentSessionEvent) => void): (() => void) | undefined;
+  subscribeToUpdates(
+    fn: (event: AgentSessionEvent) => void,
+  ): (() => void) | undefined;
   getToolDefinition(name: string): ToolDefinition | undefined;
 }
 
@@ -54,8 +75,18 @@ export interface NavigableSubagent {
  * the retention sweep, but the record and its transcript pointer survive).
  */
 export type NavigationEntry =
-  | { readonly kind: "live"; readonly label: string; readonly heading: EntryHeading; readonly record: NavigableSubagent }
-  | { readonly kind: "snapshot"; readonly label: string; readonly heading: EntryHeading; readonly outputFile: string };
+  | {
+      readonly kind: "live";
+      readonly label: string;
+      readonly heading: EntryHeading;
+      readonly record: NavigableSubagent;
+    }
+  | {
+      readonly kind: "snapshot";
+      readonly label: string;
+      readonly heading: EntryHeading;
+      readonly outputFile: string;
+    };
 
 /** Who produced a transcript, for the pane's header. Fixed for the life of the entry. */
 export interface EntryHeading {
@@ -93,7 +124,9 @@ export interface TranscriptSource {
    * snapshot. The session event is forwarded so a consumer can route on it —
    * a streaming delta and a settled message warrant very different work.
    */
-  subscribe(onChange: (event?: AgentSessionEvent) => void): (() => void) | undefined;
+  subscribe(
+    onChange: (event?: AgentSessionEvent) => void,
+  ): (() => void) | undefined;
   /** Running-agent streaming state, or undefined when not streaming. */
   streaming(): StreamingState | undefined;
   /** Resolve a registered tool definition by name, for Pi's tool-execution components. */
@@ -123,16 +156,33 @@ export function listNavigableAgents(
   for (const record of agents) {
     const heading = buildHeading(record, registry);
     if (record.isSessionReady()) {
-      live.push({ kind: "live", record, heading, label: buildLabel(record, registry) });
+      live.push({
+        kind: "live",
+        record,
+        heading,
+        label: buildLabel(record, registry),
+      });
     } else if (record.outputFile) {
-      snapshots.push({ kind: "snapshot", outputFile: record.outputFile, heading, label: buildLabel(record, registry, true) });
+      snapshots.push({
+        kind: "snapshot",
+        outputFile: record.outputFile,
+        heading,
+        label: buildLabel(record, registry, true),
+      });
     }
   }
   const held = new Set(agents.map((record) => record.id));
   for (const run of persisted) {
-    if (held.has(run.id) || !run.outputFile) continue;
+    if (held.has(run.id) || !run.outputFile) {
+      continue;
+    }
     const label = buildLabel(run, registry, true);
-    snapshots.push({ kind: "snapshot", outputFile: run.outputFile, heading: buildHeading(run, registry), label });
+    snapshots.push({
+      kind: "snapshot",
+      outputFile: run.outputFile,
+      heading: buildHeading(run, registry),
+      label,
+    });
   }
   return [...live, ...snapshots];
 }
@@ -152,12 +202,18 @@ export function fileSnapshotSource(
   readFile: (path: string) => string,
 ): TranscriptSource {
   const entries = parseSessionEntries(readFile(outputFile));
-  const sessionEntries = entries.filter((entry): entry is SessionEntry => entry.type !== "session");
-  const { messages, model, thinkingLevel } = buildSessionContext(sessionEntries);
+  const sessionEntries = entries.filter(
+    (entry): entry is SessionEntry => entry.type !== "session",
+  );
+  const { messages, model, thinkingLevel } =
+    buildSessionContext(sessionEntries);
   // Pi also reads the model off each assistant message, so a file whose messages
   // predate those fields yields a model object with neither set.
   const recorded: SessionModel = {
-    model: model?.provider && model.modelId ? { provider: model.provider, id: model.modelId } : undefined,
+    model:
+      model?.provider && model.modelId
+        ? { provider: model.provider, id: model.modelId }
+        : undefined,
     thinkingLevel,
   };
   return {
@@ -179,11 +235,17 @@ export function liveSource(record: NavigableSubagent): TranscriptSource {
         ? { activeTools: record.activeTools, responseText: record.responseText }
         : undefined,
     getToolDefinition: (name) => record.getToolDefinition(name),
-    sessionModel: () => ({ model: record.model, thinkingLevel: record.thinkingLevel }),
+    sessionModel: () => ({
+      model: record.model,
+      thinkingLevel: record.thinkingLevel,
+    }),
   };
 }
 
-function buildHeading(fields: Pick<LabelFields, "type" | "description">, registry: AgentConfigLookup): EntryHeading {
+function buildHeading(
+  fields: Pick<LabelFields, "type" | "description">,
+  registry: AgentConfigLookup,
+): EntryHeading {
   return {
     name: getDisplayName(fields.type, registry),
     modeLabel: getPromptModeLabel(fields.type, registry),
@@ -191,7 +253,11 @@ function buildHeading(fields: Pick<LabelFields, "type" | "description">, registr
   };
 }
 
-function buildLabel(fields: LabelFields, registry: AgentConfigLookup, released = false): string {
+function buildLabel(
+  fields: LabelFields,
+  registry: AgentConfigLookup,
+  released = false,
+): string {
   const name = getDisplayName(fields.type, registry);
   const duration = formatRunDuration(fields);
   const marker = released ? " · session released (snapshot)" : "";

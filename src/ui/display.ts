@@ -7,6 +7,7 @@
  */
 
 import type { ThemeColor } from "@earendil-works/pi-coding-agent";
+
 import type { AgentConfigLookup } from "#src/config/agent-types";
 import type { SubagentStatus } from "#src/lifecycle/subagent-state";
 import type { TurnBudget } from "#src/lifecycle/turn-limits";
@@ -34,7 +35,14 @@ export interface AgentDetails {
   toolUses: number;
   tokens: string;
   durationMs: number;
-  status: "queued" | "running" | "completed" | "aborted" | "stopped" | "error" | "background";
+  status:
+    | "queued"
+    | "running"
+    | "completed"
+    | "aborted"
+    | "stopped"
+    | "error"
+    | "background";
   /** Human-readable description of what the agent is currently doing. */
   activity?: string;
   /** Current spinner frame index (for animated running indicator). */
@@ -69,8 +77,12 @@ const TOOL_DISPLAY: Record<string, string> = {
 
 /** Format a token count compactly: "33.8k token", "1.2M token". */
 export function formatTokens(count: number): string {
-  if (count >= 1_000_000) return `${(count / 1_000_000).toFixed(1)}M token`;
-  if (count >= 1_000) return `${(count / 1_000).toFixed(1)}k token`;
+  if (count >= 1_000_000) {
+    return `${(count / 1_000_000).toFixed(1)}M token`;
+  }
+  if (count >= 1_000) {
+    return `${(count / 1_000).toFixed(1)}k token`;
+  }
   return `${count} token`;
 }
 
@@ -99,7 +111,9 @@ export function formatSessionTokens(
   if (compactions > 0) {
     annot.push(theme.fg("dim", `${GLYPHS.compactions}${compactions}`));
   }
-  if (annot.length === 0) return tokenStr;
+  if (annot.length === 0) {
+    return tokenStr;
+  }
   const sep = theme.fg("dim", " · ");
   return `${tokenStr} ${theme.fg("dim", "(")}${annot.join(sep)}${theme.fg("dim", ")")}`;
 }
@@ -122,7 +136,9 @@ export function formatModel(model: ModelIdentity): string {
 }
 
 /** A model's `provider/id` label, or undefined while the model is unknown. */
-export function modelLabel(model: ModelIdentity | undefined): string | undefined {
+export function modelLabel(
+  model: ModelIdentity | undefined,
+): string | undefined {
   return model ? formatModel(model) : undefined;
 }
 
@@ -148,46 +164,73 @@ export function formatRunDuration(run: RunTiming): string {
 
 /** Format duration from start/completed timestamps. */
 function formatDuration(startedAt: number, completedAt?: number): string {
-  if (completedAt) return formatMs(completedAt - startedAt);
+  if (completedAt) {
+    return formatMs(completedAt - startedAt);
+  }
   return `${formatMs(Date.now() - startedAt)} (running)`;
 }
 
 // ---- Display helpers ----
 
 /** Get display name for any agent type (built-in or custom). */
-export function getDisplayName(type: SubagentType, registry: AgentConfigLookup): string {
+export function getDisplayName(
+  type: SubagentType,
+  registry: AgentConfigLookup,
+): string {
   const config = registry.resolveAgentConfig(type);
   return config.displayName ?? config.name;
 }
 
 /** Short label for prompt mode: "twin" for append, nothing for replace (the default). */
-export function getPromptModeLabel(type: SubagentType, registry: AgentConfigLookup): string | undefined {
+export function getPromptModeLabel(
+  type: SubagentType,
+  registry: AgentConfigLookup,
+): string | undefined {
   const config = registry.resolveAgentConfig(type);
   return config.promptMode === "append" ? "twin" : undefined;
 }
 
 /** Mode label is not included — callers add it where they want it. */
-export function buildInvocationTags(
-  invocation: AgentInvocation | undefined,
-): { tags: string[] } {
+export function buildInvocationTags(invocation: AgentInvocation | undefined): {
+  tags: string[];
+} {
   const tags: string[] = [];
-  if (!invocation) return { tags };
-  if (invocation.thinking) tags.push(`thinking: ${invocation.thinking}`);
-  if (invocation.inheritContext) tags.push("inherit context");
-  if (invocation.runInBackground) tags.push("background");
-  if (invocation.maxTurns != null) tags.push(`max turns: ${invocation.maxTurns}`);
+  if (!invocation) {
+    return { tags };
+  }
+  if (invocation.thinking) {
+    tags.push(`thinking: ${invocation.thinking}`);
+  }
+  if (invocation.inheritContext) {
+    tags.push("inherit context");
+  }
+  if (invocation.runInBackground) {
+    tags.push("background");
+  }
+  if (invocation.maxTurns != null) {
+    tags.push(`max turns: ${invocation.maxTurns}`);
+  }
   return { tags };
 }
 
 /** Truncate text to a single line, max `len` chars. */
 function truncateLine(text: string, len = 60): string {
-  const line = text.split("\n").find(l => l.trim())?.trim() ?? "";
-  if (line.length <= len) return line;
-  return line.slice(0, len) + "…";
+  const line =
+    text
+      .split("\n")
+      .find((l) => l.trim())
+      ?.trim() ?? "";
+  if (line.length <= len) {
+    return line;
+  }
+  return `${line.slice(0, len)}…`;
 }
 
 /** Build a human-readable activity string from currently-running tools or response text. */
-export function describeActivity(activeTools: ReadonlyMap<string, string>, responseText?: string): string {
+export function describeActivity(
+  activeTools: ReadonlyMap<string, string>,
+  responseText?: string,
+): string {
   if (activeTools.size > 0) {
     const groups = new Map<string, number>();
     for (const toolName of activeTools.values()) {
@@ -198,12 +241,14 @@ export function describeActivity(activeTools: ReadonlyMap<string, string>, respo
     const parts: string[] = [];
     for (const [action, count] of groups) {
       if (count > 1) {
-        parts.push(`${action} ${count} ${action === "searching" ? "patterns" : "files"}`);
+        parts.push(
+          `${action} ${count} ${action === "searching" ? "patterns" : "files"}`,
+        );
       } else {
         parts.push(action);
       }
     }
-    return parts.join(", ") + "…";
+    return `${parts.join(", ")}…`;
   }
 
   // No tools active — show truncated response text if available

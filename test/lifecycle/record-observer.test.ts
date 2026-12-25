@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
 import { subscribeSubagentObserver } from "#src/lifecycle/record-observer";
 import { SubagentState } from "#src/lifecycle/subagent-state";
 import { createMockSession } from "#test/helpers/mock-session";
@@ -27,15 +28,29 @@ describe("subscribeSubagentObserver", () => {
 
     session.emit({
       type: "message_end",
-      message: { role: "assistant", usage: { input: 100, output: 50, cacheWrite: 10 } },
+      message: {
+        role: "assistant",
+        usage: { input: 100, output: 50, cacheWrite: 10 },
+      },
     });
-    expect(state.lifetimeUsage).toEqual({ input: 100, output: 50, cacheWrite: 10 });
+    expect(state.lifetimeUsage).toEqual({
+      input: 100,
+      output: 50,
+      cacheWrite: 10,
+    });
 
     session.emit({
       type: "message_end",
-      message: { role: "assistant", usage: { input: 200, output: 80, cacheWrite: 20 } },
+      message: {
+        role: "assistant",
+        usage: { input: 200, output: 80, cacheWrite: 20 },
+      },
     });
-    expect(state.lifetimeUsage).toEqual({ input: 300, output: 130, cacheWrite: 30 });
+    expect(state.lifetimeUsage).toEqual({
+      input: 300,
+      output: 130,
+      cacheWrite: 30,
+    });
   });
 
   it("ignores message_end from non-assistant roles", () => {
@@ -45,7 +60,10 @@ describe("subscribeSubagentObserver", () => {
 
     session.emit({
       type: "message_end",
-      message: { role: "user", usage: { input: 999, output: 999, cacheWrite: 999 } },
+      message: {
+        role: "user",
+        usage: { input: 999, output: 999, cacheWrite: 999 },
+      },
     });
     expect(state.lifetimeUsage).toEqual({ input: 0, output: 0, cacheWrite: 0 });
   });
@@ -211,8 +229,17 @@ describe("subscribeSubagentObserver", () => {
       { type: "tool_execution_start", toolName: "bash" },
       { type: "tool_execution_update", toolName: "bash" },
       { type: "tool_execution_end", toolName: "bash" },
-      { type: "message_update", assistantMessageEvent: { type: "text_delta", delta: "Hi" } },
-      { type: "message_end", message: { role: "assistant", usage: { input: 1, output: 1, cacheWrite: 0 } } },
+      {
+        type: "message_update",
+        assistantMessageEvent: { type: "text_delta", delta: "Hi" },
+      },
+      {
+        type: "message_end",
+        message: {
+          role: "assistant",
+          usage: { input: 1, output: 1, cacheWrite: 0 },
+        },
+      },
       { type: "turn_end" },
     ])("stamps the time of a $type event", (event) => {
       const session = createMockSession();

@@ -1,5 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { ParentPromptOptions, ParentSnapshot } from "#src/lifecycle/parent-snapshot";
+
+import type {
+  ParentPromptOptions,
+  ParentSnapshot,
+} from "#src/lifecycle/parent-snapshot";
 import { createSubagentRuntime, SubagentRuntime } from "#src/runtime";
 import type { SessionContext } from "#src/types";
 import { makeModel } from "#test/helpers/make-model";
@@ -118,7 +122,9 @@ describe("SubagentRuntime context query methods", () => {
       const runtime = createSubagentRuntime();
       const ctx = makeSessionCtx();
       runtime.setSessionContext(ctx);
-      const options: ParentPromptOptions = { customPrompt: "You are a specialist." };
+      const options: ParentPromptOptions = {
+        customPrompt: "You are a specialist.",
+      };
       runtime.setSystemPromptOptions(options);
       mockBuildParentSnapshot.mockReturnValueOnce(STUB_SNAPSHOT);
 
@@ -137,7 +143,11 @@ describe("SubagentRuntime context query methods", () => {
       mockBuildParentSnapshot.mockReturnValueOnce(STUB_SNAPSHOT);
       runtime.buildSnapshot(false);
 
-      expect(mockBuildParentSnapshot).toHaveBeenCalledWith(next, false, undefined);
+      expect(mockBuildParentSnapshot).toHaveBeenCalledWith(
+        next,
+        false,
+        undefined,
+      );
     });
 
     it("keeps only the most recent capture", () => {
@@ -157,7 +167,11 @@ describe("SubagentRuntime context query methods", () => {
 
   it("getModelInfo returns model and modelRegistry from current context", () => {
     const runtime = createSubagentRuntime();
-    const registry = { find: () => undefined, getAll: () => [], getAvailable: () => [] };
+    const registry = {
+      find: () => undefined,
+      getAll: () => [],
+      getAvailable: () => [],
+    };
     const model = makeModel({ id: "claude-sonnet", name: "Claude Sonnet" });
     const ctx = makeSessionCtx({ model, modelRegistry: registry });
     runtime.setSessionContext(ctx);
@@ -178,7 +192,9 @@ describe("SubagentRuntime context query methods", () => {
     const runtime = createSubagentRuntime();
     runtime.setSessionContext(makeSessionCtx());
 
-    expect(runtime.getCallerContext()).toEqual({ sessionId: "test-session-id" });
+    expect(runtime.getCallerContext()).toEqual({
+      sessionId: "test-session-id",
+    });
   });
 
   it("getCallerContext includes the parent session from the header", () => {
@@ -200,7 +216,9 @@ describe("SubagentRuntime context query methods", () => {
   });
 
   it("getCallerContext fails closed without an active session", () => {
-    expect(() => createSubagentRuntime().getCallerContext()).toThrow(/no active session/i);
+    expect(() => createSubagentRuntime().getCallerContext()).toThrow(
+      /no active session/i,
+    );
   });
 
   it("getSessionInfo returns session file and id from sessionManager", () => {

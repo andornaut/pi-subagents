@@ -11,12 +11,18 @@ export interface EnvInfo {
   platform: string;
 }
 
-export async function detectEnv(exec: ShellExec, cwd: string): Promise<EnvInfo> {
+export async function detectEnv(
+  exec: ShellExec,
+  cwd: string,
+): Promise<EnvInfo> {
   let isGitRepo = false;
   let branch = "";
 
   try {
-    const result = await exec("git", ["rev-parse", "--is-inside-work-tree"], { cwd, timeout: 5000 });
+    const result = await exec("git", ["rev-parse", "--is-inside-work-tree"], {
+      cwd,
+      timeout: 5000,
+    });
     isGitRepo = result.code === 0 && result.stdout.trim() === "true";
   } catch (err) {
     debugLog("git rev-parse", err);
@@ -24,7 +30,10 @@ export async function detectEnv(exec: ShellExec, cwd: string): Promise<EnvInfo> 
 
   if (isGitRepo) {
     try {
-      const result = await exec("git", ["branch", "--show-current"], { cwd, timeout: 5000 });
+      const result = await exec("git", ["branch", "--show-current"], {
+        cwd,
+        timeout: 5000,
+      });
       branch = result.code === 0 ? result.stdout.trim() : "unknown";
     } catch (err) {
       debugLog("git branch", err);

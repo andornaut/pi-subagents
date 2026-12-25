@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { getLifetimeTotal, getSessionContextPercent, getSessionTokens } from "#src/lifecycle/usage";
+
+import {
+  getLifetimeTotal,
+  getSessionContextPercent,
+  getSessionTokens,
+} from "#src/lifecycle/usage";
 
 // Regression for issue #38 — token semantics + context indicator
 describe("usage", () => {
@@ -7,7 +12,13 @@ describe("usage", () => {
     it("uses billed-token semantics (input + output + cacheWrite), not inflated total", () => {
       const session = {
         getSessionStats: () => ({
-          tokens: { input: 100, output: 200, cacheRead: 500_000, cacheWrite: 50, total: 500_350 },
+          tokens: {
+            input: 100,
+            output: 200,
+            cacheRead: 500_000,
+            cacheWrite: 50,
+            total: 500_350,
+          },
           contextUsage: { tokens: 50_300, contextWindow: 200_000, percent: 25 },
         }),
       };
@@ -16,7 +27,11 @@ describe("usage", () => {
 
     it("returns 0 when session is undefined or stats throw", () => {
       expect(getSessionTokens(undefined)).toBe(0);
-      const broken = { getSessionStats: (): never => { throw new Error("nope"); } };
+      const broken = {
+        getSessionStats: (): never => {
+          throw new Error("nope");
+        },
+      };
       expect(getSessionTokens(broken)).toBe(0);
     });
   });
@@ -24,7 +39,9 @@ describe("usage", () => {
   describe("getSessionContextPercent", () => {
     it("returns null when contextUsage is unavailable", () => {
       const session = {
-        getSessionStats: () => ({ tokens: { input: 10, output: 20, cacheWrite: 5 } }),
+        getSessionStats: () => ({
+          tokens: { input: 10, output: 20, cacheWrite: 5 },
+        }),
       };
       expect(getSessionContextPercent(session)).toBeNull();
     });
@@ -53,7 +70,9 @@ describe("usage", () => {
   describe("getLifetimeTotal", () => {
     it("sums components and handles undefined", () => {
       expect(getLifetimeTotal(undefined)).toBe(0);
-      expect(getLifetimeTotal({ input: 100, output: 200, cacheWrite: 50 })).toBe(350);
+      expect(
+        getLifetimeTotal({ input: 100, output: 200, cacheWrite: 50 }),
+      ).toBe(350);
     });
 
     // getSessionTokens reads upstream billed totals, which include compacted
@@ -77,7 +96,9 @@ describe("usage", () => {
 
       // Subsequent message_end events add to both totals.
       sessionStatsTokens = { input: 180, output: 350, cacheWrite: 80 };
-      lifetime.input += 80; lifetime.output += 150; lifetime.cacheWrite += 30;
+      lifetime.input += 80;
+      lifetime.output += 150;
+      lifetime.cacheWrite += 30;
 
       expect(getSessionTokens(session)).toBe(610);
       expect(getLifetimeTotal(lifetime)).toBe(610);
@@ -87,26 +108,36 @@ describe("usage", () => {
     // does not reset it.
     it("stays monotone across simulated compaction when fed via addUsage-style accumulation", () => {
       const usage = { input: 0, output: 0, cacheWrite: 0 };
-      const onUsage = (u: { input: number; output: number; cacheWrite: number }) => {
+      const onUsage = (u: {
+        input: number;
+        output: number;
+        cacheWrite: number;
+      }) => {
         usage.input += u.input;
         usage.output += u.output;
         usage.cacheWrite += u.cacheWrite;
       };
 
       // 5 normal turns
-      for (let i = 0; i < 5; i++) onUsage({ input: 1000, output: 200, cacheWrite: 50 });
+      for (let i = 0; i < 5; i++) {
+        onUsage({ input: 1000, output: 200, cacheWrite: 50 });
+      }
       expect(getLifetimeTotal(usage)).toBe(5 * 1250);
 
       // Compaction does not reset this independent accumulator.
       const beforeCompaction = getLifetimeTotal(usage);
 
       // 3 more turns post-"compaction"
-      for (let i = 0; i < 3; i++) onUsage({ input: 800, output: 150, cacheWrite: 30 });
+      for (let i = 0; i < 3; i++) {
+        onUsage({ input: 800, output: 150, cacheWrite: 30 });
+      }
       expect(getLifetimeTotal(usage)).toBe(beforeCompaction + 3 * 980);
       expect(getLifetimeTotal(usage)).toBeGreaterThan(beforeCompaction); // monotone
 
       // input + output + cacheWrite = total — by construction, no drift
-      expect(usage.input + usage.output + usage.cacheWrite).toBe(getLifetimeTotal(usage));
+      expect(usage.input + usage.output + usage.cacheWrite).toBe(
+        getLifetimeTotal(usage),
+      );
     });
   });
 });

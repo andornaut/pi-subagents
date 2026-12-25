@@ -1,10 +1,16 @@
 // Persistence for pi-subagents operational settings.
 // - Global:  ~/.pi/agent/subagents.json (agentDir injected at construction) — operator defaults and project opt-in
-// - Project: <cwd>/.pi/subagents.json — read only after global opt-in and Pi project trust; written by /subagents:settings
+// - Project: <cwd>/.pi/subagents.json — read only after global opt-in and Pi project trust;
+//   written by /subagents:settings
 
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { type LayeredSettingsSource, loadGlobalSettings, loadProjectSettings } from "#src/layered-settings";
+
+import {
+  type LayeredSettingsSource,
+  loadGlobalSettings,
+  loadProjectSettings,
+} from "#src/layered-settings";
 import {
   DEFAULT_MAX_TURNS,
   isBelowMinimumTurns,
@@ -111,7 +117,6 @@ export interface SettingsSnapshot {
   promptInheritance?: Record<string, PromptInheritance>;
 }
 
-
 /** Emit callback — a subset of `pi.events.emit` to keep helpers testable. */
 export type SettingsEmit = (event: string, payload: unknown) => void;
 
@@ -133,8 +138,10 @@ export class SettingsManager {
   private _maxModelTextChars: number = DEFAULT_MAX_MODEL_TEXT_CHARS;
   private _maxUpdateMessageChars: number = DEFAULT_UPDATE_MESSAGE_MAX_LENGTH;
   private _maxConcurrent: number = DEFAULT_MAX_CONCURRENT;
-  private _consumedSessionRetentionMinutes: number = DEFAULT_CONSUMED_RETENTION_MINUTES;
-  private _unconsumedSessionRetentionMinutes: number = DEFAULT_UNCONSUMED_RETENTION_MINUTES;
+  private _consumedSessionRetentionMinutes: number =
+    DEFAULT_CONSUMED_RETENTION_MINUTES;
+  private _unconsumedSessionRetentionMinutes: number =
+    DEFAULT_UNCONSUMED_RETENTION_MINUTES;
   private _abortAllOnInterrupt: boolean = DEFAULT_ABORT_ALL_ON_INTERRUPT;
   private _midRunUpdates: boolean = DEFAULT_MID_RUN_UPDATES;
   private _excludedExtensionPackages: string[] = [];
@@ -145,7 +152,12 @@ export class SettingsManager {
   private readonly agentDir: string;
   private readonly onMaxConcurrentChanged: (() => void) | undefined;
 
-  constructor(deps: { emit: SettingsEmit; cwd: string; agentDir: string; onMaxConcurrentChanged?: () => void }) {
+  constructor(deps: {
+    emit: SettingsEmit;
+    cwd: string;
+    agentDir: string;
+    onMaxConcurrentChanged?: () => void;
+  }) {
     this.emit = deps.emit;
     this._cwd = deps.cwd;
     this.agentDir = deps.agentDir;
@@ -262,7 +274,9 @@ export class SettingsManager {
    * `"full"`.
    */
   promptInheritanceFor(provider: string | undefined): PromptInheritance {
-    if (provider === undefined) return "full";
+    if (provider === undefined) {
+      return "full";
+    }
     return this._promptInheritance[provider] ?? "full";
   }
 
@@ -273,7 +287,9 @@ export class SettingsManager {
    * project overrides. Returns the raw loaded settings object.
    */
   load(options: SettingsLoadOptions = {}): SubagentsSettings {
-    if (options.cwd !== undefined) this._cwd = options.cwd;
+    if (options.cwd !== undefined) {
+      this._cwd = options.cwd;
+    }
     const loaded = loadSettingsWithPolicy(this.agentDir, this.cwd, options);
     const { legacyGraceTurns, ...settings } = loaded.settings;
     const previousMaxConcurrent = this._maxConcurrent;
@@ -281,23 +297,43 @@ export class SettingsManager {
     this._projectTrusted = options.projectTrusted === true;
     this.resetToDefaults();
     warnAboutRetiredSettings(settings, legacyGraceTurns === true);
-    if (typeof settings.maxConcurrent === "number") this.maxConcurrent = settings.maxConcurrent;
-    if (typeof settings.defaultMaxTurns === "number") this.defaultMaxTurns = settings.defaultMaxTurns;
-    if (typeof settings.wrapUpTurns === "number") this.wrapUpTurns = settings.wrapUpTurns;
-    if (typeof settings.maxModelTextChars === "number") this.maxModelTextChars = settings.maxModelTextChars;
-    if (typeof settings.maxUpdateMessageChars === "number")
+    if (typeof settings.maxConcurrent === "number") {
+      this.maxConcurrent = settings.maxConcurrent;
+    }
+    if (typeof settings.defaultMaxTurns === "number") {
+      this.defaultMaxTurns = settings.defaultMaxTurns;
+    }
+    if (typeof settings.wrapUpTurns === "number") {
+      this.wrapUpTurns = settings.wrapUpTurns;
+    }
+    if (typeof settings.maxModelTextChars === "number") {
+      this.maxModelTextChars = settings.maxModelTextChars;
+    }
+    if (typeof settings.maxUpdateMessageChars === "number") {
       this.maxUpdateMessageChars = settings.maxUpdateMessageChars;
-    if (typeof settings.consumedSessionRetentionMinutes === "number")
-      this.consumedSessionRetentionMinutes = settings.consumedSessionRetentionMinutes;
-    if (typeof settings.unconsumedSessionRetentionMinutes === "number")
-      this.unconsumedSessionRetentionMinutes = settings.unconsumedSessionRetentionMinutes;
-    if (typeof settings.abortAllOnInterrupt === "boolean")
+    }
+    if (typeof settings.consumedSessionRetentionMinutes === "number") {
+      this.consumedSessionRetentionMinutes =
+        settings.consumedSessionRetentionMinutes;
+    }
+    if (typeof settings.unconsumedSessionRetentionMinutes === "number") {
+      this.unconsumedSessionRetentionMinutes =
+        settings.unconsumedSessionRetentionMinutes;
+    }
+    if (typeof settings.abortAllOnInterrupt === "boolean") {
       this._abortAllOnInterrupt = settings.abortAllOnInterrupt;
-    if (typeof settings.midRunUpdates === "boolean") this._midRunUpdates = settings.midRunUpdates;
+    }
+    if (typeof settings.midRunUpdates === "boolean") {
+      this._midRunUpdates = settings.midRunUpdates;
+    }
     // Assigned unconditionally: removing the key from disk must clear the value.
-    this._excludedExtensionPackages = [...(settings.excludedExtensionPackages ?? [])];
+    this._excludedExtensionPackages = [
+      ...(settings.excludedExtensionPackages ?? []),
+    ];
     this._promptInheritance = { ...settings.promptInheritance };
-    if (previousMaxConcurrent !== this._maxConcurrent) this.onMaxConcurrentChanged?.();
+    if (previousMaxConcurrent !== this._maxConcurrent) {
+      this.onMaxConcurrentChanged?.();
+    }
     this.emit("subagents:settings_loaded", { settings });
     return settings;
   }
@@ -310,7 +346,8 @@ export class SettingsManager {
     this._maxModelTextChars = DEFAULT_MAX_MODEL_TEXT_CHARS;
     this._maxUpdateMessageChars = DEFAULT_UPDATE_MESSAGE_MAX_LENGTH;
     this._consumedSessionRetentionMinutes = DEFAULT_CONSUMED_RETENTION_MINUTES;
-    this._unconsumedSessionRetentionMinutes = DEFAULT_UNCONSUMED_RETENTION_MINUTES;
+    this._unconsumedSessionRetentionMinutes =
+      DEFAULT_UNCONSUMED_RETENTION_MINUTES;
     this._abortAllOnInterrupt = DEFAULT_ABORT_ALL_ON_INTERRUPT;
     this._midRunUpdates = DEFAULT_MID_RUN_UPDATES;
     this._excludedExtensionPackages = [];
@@ -329,7 +366,8 @@ export class SettingsManager {
       maxModelTextChars: this._maxModelTextChars,
       maxUpdateMessageChars: this._maxUpdateMessageChars,
       consumedSessionRetentionMinutes: this._consumedSessionRetentionMinutes,
-      unconsumedSessionRetentionMinutes: this._unconsumedSessionRetentionMinutes,
+      unconsumedSessionRetentionMinutes:
+        this._unconsumedSessionRetentionMinutes,
       abortAllOnInterrupt: this._abortAllOnInterrupt,
       midRunUpdates: this._midRunUpdates,
     };
@@ -343,16 +381,23 @@ export class SettingsManager {
   }
 
   /** Set maxConcurrent, notify interested parties, persist, and return the toast. */
-  applyMaxConcurrent(n: number): { message: string; level: "info" | "warning" } {
+  applyMaxConcurrent(n: number): {
+    message: string;
+    level: "info" | "warning";
+  } {
     this.maxConcurrent = n;
     this.onMaxConcurrentChanged?.();
     return this.saveAndNotify(`Max concurrency set to ${this.maxConcurrent}`);
   }
 
   /** Set defaultMaxTurns, persist when project resources are enabled, and return the toast. */
-  applyDefaultMaxTurns(n: number): { message: string; level: "info" | "warning" } {
+  applyDefaultMaxTurns(n: number): {
+    message: string;
+    level: "info" | "warning";
+  } {
     this.defaultMaxTurns = n;
-    const label = this.defaultMaxTurns === 0 ? "unlimited" : String(this.defaultMaxTurns);
+    const label =
+      this.defaultMaxTurns === 0 ? "unlimited" : String(this.defaultMaxTurns);
     return this.saveAndNotify(`Default max turns set to ${label}`);
   }
 
@@ -365,27 +410,47 @@ export class SettingsManager {
   }
 
   /** Set the per-message model-text cap, persist, and return the toast. */
-  applyMaxModelTextChars(n: number): { message: string; level: "info" | "warning" } {
+  applyMaxModelTextChars(n: number): {
+    message: string;
+    level: "info" | "warning";
+  } {
     this.maxModelTextChars = n;
-    return this.saveAndNotify(`Model message cap set to ${this.maxModelTextChars} characters`);
+    return this.saveAndNotify(
+      `Model message cap set to ${this.maxModelTextChars} characters`,
+    );
   }
 
   /** Set the notify_parent message cap, persist, and return the toast. */
-  applyMaxUpdateMessageChars(n: number): { message: string; level: "info" | "warning" } {
+  applyMaxUpdateMessageChars(n: number): {
+    message: string;
+    level: "info" | "warning";
+  } {
     this.maxUpdateMessageChars = n;
-    return this.saveAndNotify(`Mid-run update cap set to ${this.maxUpdateMessageChars} characters`);
+    return this.saveAndNotify(
+      `Mid-run update cap set to ${this.maxUpdateMessageChars} characters`,
+    );
   }
 
   /** Set the consumed-session retention window (minutes), persist, and return the toast. */
-  applyConsumedSessionRetentionMinutes(n: number): { message: string; level: "info" | "warning" } {
+  applyConsumedSessionRetentionMinutes(n: number): {
+    message: string;
+    level: "info" | "warning";
+  } {
     this.consumedSessionRetentionMinutes = n;
-    return this.saveAndNotify(`Consumed-session retention set to ${this.consumedSessionRetentionMinutes} min`);
+    return this.saveAndNotify(
+      `Consumed-session retention set to ${this.consumedSessionRetentionMinutes} min`,
+    );
   }
 
   /** Set the unconsumed-session retention window (minutes), persist, and return the toast. */
-  applyUnconsumedSessionRetentionMinutes(n: number): { message: string; level: "info" | "warning" } {
+  applyUnconsumedSessionRetentionMinutes(n: number): {
+    message: string;
+    level: "info" | "warning";
+  } {
     this.unconsumedSessionRetentionMinutes = n;
-    return this.saveAndNotify(`Unconsumed-session retention set to ${this.unconsumedSessionRetentionMinutes} min`);
+    return this.saveAndNotify(
+      `Unconsumed-session retention set to ${this.unconsumedSessionRetentionMinutes} min`,
+    );
   }
 
   /** Flip whether a parent interrupt (ESC) aborts every subagent, persist, and return the toast. */
@@ -415,10 +480,16 @@ export class SettingsManager {
    * Persist the current snapshot, emit `subagents:settings_changed`,
    * and return the toast the UI should display.
    */
-  saveAndNotify(successMsg: string): { message: string; level: "info" | "warning" } {
+  saveAndNotify(successMsg: string): {
+    message: string;
+    level: "info" | "warning";
+  } {
     const snap = this.snapshot();
     if (!this.projectResourcesEnabled) {
-      this.emit("subagents:settings_changed", { settings: snap, persisted: false });
+      this.emit("subagents:settings_changed", {
+        settings: snap,
+        persisted: false,
+      });
       return {
         message: `${successMsg} (session only; project resources are disabled)`,
         level: "warning",
@@ -446,29 +517,40 @@ function clampRetentionMinutes(n: number): number {
 
 /** True when a value is an integer minute count within the accepted retention range. */
 function isRetentionMinutes(n: unknown): n is number {
-  return Number.isInteger(n) && (n as number) >= 1 && (n as number) <= RETENTION_MINUTES_CEILING;
+  return (
+    Number.isInteger(n) &&
+    (n as number) >= 1 &&
+    (n as number) <= RETENTION_MINUTES_CEILING
+  );
 }
 
 /**
  * Tell the operator about settings this version reads differently, so a value
  * that stopped meaning what they wrote does not change behavior silently.
  */
-function warnAboutRetiredSettings(settings: SubagentsSettings, hasGraceTurns: boolean): void {
+function warnAboutRetiredSettings(
+  settings: SubagentsSettings,
+  hasGraceTurns: boolean,
+): void {
   if (hasGraceTurns) {
     console.warn(
-      `[pi-subagents] graceTurns was removed; set wrapUpTurns (turns left when a subagent is warned, default ${DEFAULT_WRAP_UP_TURNS}) instead.`,
+      `[pi-subagents] graceTurns was removed; set wrapUpTurns (turns left when a subagent is warned, ` +
+        `default ${DEFAULT_WRAP_UP_TURNS}) instead.`,
     );
   }
   if (isBelowMinimumTurns(settings.defaultMaxTurns)) {
     console.warn(
-      `[pi-subagents] defaultMaxTurns ${settings.defaultMaxTurns} is below the minimum of ${MIN_MAX_TURNS}; using ${MIN_MAX_TURNS}.`,
+      `[pi-subagents] defaultMaxTurns ${settings.defaultMaxTurns} is below the minimum of ` +
+        `${MIN_MAX_TURNS}; using ${MIN_MAX_TURNS}.`,
     );
   }
 }
 
 /** Drop fields that do not match the expected shape; invalid fields become absent. */
 function sanitize(raw: unknown): GlobalSubagentsSettings {
-  if (!raw || typeof raw !== "object") return {};
+  if (!raw || typeof raw !== "object") {
+    return {};
+  }
   const r = raw as Record<string, unknown>;
   const out: GlobalSubagentsSettings = {};
   if (typeof r.allowProjectResources === "boolean") {
@@ -546,9 +628,13 @@ function sanitize(raw: unknown): GlobalSubagentsSettings {
 function sanitizePromptInheritance(
   raw: unknown,
 ): Record<string, PromptInheritance> | undefined {
-  if (!raw || typeof raw !== "object") return undefined;
+  if (!raw || typeof raw !== "object") {
+    return undefined;
+  }
   const rules: Record<string, PromptInheritance> = {};
-  for (const [provider, strategy] of Object.entries(raw as Record<string, unknown>)) {
+  for (const [provider, strategy] of Object.entries(
+    raw as Record<string, unknown>,
+  )) {
     if (strategy === "full" || strategy === "portable") {
       rules[provider] = strategy;
     }
@@ -560,7 +646,10 @@ function projectPath(cwd: string): string {
   return join(cwd, ".pi", "subagents.json");
 }
 
-function settingsSource(agentDir: string, cwd: string): LayeredSettingsSource<GlobalSubagentsSettings> {
+function settingsSource(
+  agentDir: string,
+  cwd: string,
+): LayeredSettingsSource<GlobalSubagentsSettings> {
   return {
     agentDir,
     cwd,
@@ -624,5 +713,8 @@ export function persistToastFor(
 ): { message: string; level: "info" | "warning" } {
   return persisted
     ? { message: successMsg, level: "info" }
-    : { message: `${successMsg} (session only; failed to persist)`, level: "warning" };
+    : {
+        message: `${successMsg} (session only; failed to persist)`,
+        level: "warning",
+      };
 }

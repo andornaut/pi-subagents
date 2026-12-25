@@ -1,7 +1,15 @@
 import { beforeEach, describe, expect, it, type Mock, vi } from "vitest";
-import type { LifecycleManager, LifecycleRuntime } from "#src/handlers/lifecycle";
-import { SessionLifecycleHandler } from "#src/handlers/lifecycle";
-import { buildShutdownNotice, type ShutdownNotice, type StoppedAgent } from "#src/handlers/shutdown-notice";
+
+import {
+  type LifecycleManager,
+  type LifecycleRuntime,
+  SessionLifecycleHandler,
+} from "#src/handlers/lifecycle";
+import {
+  buildShutdownNotice,
+  type ShutdownNotice,
+  type StoppedAgent,
+} from "#src/handlers/shutdown-notice";
 import { DEFAULT_MAX_MODEL_TEXT_CHARS } from "#src/observation/text-bounds";
 
 const stoppedAgent: StoppedAgent = {
@@ -22,7 +30,9 @@ describe("SessionLifecycleHandler", () => {
   let mockDispose: Mock<LifecycleManager["dispose"]>;
   let mockDisposeNotifications: Mock<() => void>;
   let mockUnpublishService: Mock<() => void>;
-  let mockSendMessage: Mock<(message: ShutdownNotice, options: { triggerTurn: false }) => void>;
+  let mockSendMessage: Mock<
+    (message: ShutdownNotice, options: { triggerTurn: false }) => void
+  >;
   let handler: SessionLifecycleHandler;
 
   beforeEach(() => {
@@ -80,7 +90,8 @@ describe("SessionLifecycleHandler", () => {
     });
 
     it("resolves only after the prior session's children have shut down", async () => {
-      const cleared = Promise.withResolvers<void>(); // eslint-disable-line @typescript-eslint/no-invalid-void-type -- Promise.withResolvers<void> is valid; rule does not allow void in generic fn call type args
+      // eslint-disable-next-line @typescript-eslint/no-invalid-void-type -- The rule rejects void here.
+      const cleared = Promise.withResolvers<void>();
       mockClearCompleted.mockReturnValue(cleared.promise);
 
       let settled = false;
@@ -104,7 +115,8 @@ describe("SessionLifecycleHandler", () => {
     });
 
     it("resolves only after the cleared children have shut down", async () => {
-      const cleared = Promise.withResolvers<void>(); // eslint-disable-line @typescript-eslint/no-invalid-void-type -- Promise.withResolvers<void> is valid; rule does not allow void in generic fn call type args
+      // eslint-disable-next-line @typescript-eslint/no-invalid-void-type -- The rule rejects void here.
+      const cleared = Promise.withResolvers<void>();
       mockClearCompleted.mockReturnValue(cleared.promise);
 
       let settled = false;
@@ -133,7 +145,9 @@ describe("SessionLifecycleHandler", () => {
 
     it("calls cleanup in correct order", async () => {
       const callOrder: string[] = [];
-      mockUnpublishService.mockImplementation(() => { callOrder.push("unpublishService"); });
+      mockUnpublishService.mockImplementation(() => {
+        callOrder.push("unpublishService");
+      });
       mockClearSessionContext.mockImplementation(() => {
         callOrder.push("clearSessionContext");
       });
@@ -141,8 +155,12 @@ describe("SessionLifecycleHandler", () => {
         callOrder.push("abortAll");
         return [stoppedAgent];
       });
-      mockSendMessage.mockImplementation(() => { callOrder.push("sendMessage"); });
-      mockDisposeNotifications.mockImplementation(() => { callOrder.push("disposeNotifications"); });
+      mockSendMessage.mockImplementation(() => {
+        callOrder.push("sendMessage");
+      });
+      mockDisposeNotifications.mockImplementation(() => {
+        callOrder.push("disposeNotifications");
+      });
       mockDispose.mockImplementation(() => {
         callOrder.push("dispose");
         return Promise.resolve();
@@ -165,13 +183,16 @@ describe("SessionLifecycleHandler", () => {
     });
 
     it("resolves only after every child session has shut down", async () => {
-      const disposed = Promise.withResolvers<void>(); // eslint-disable-line @typescript-eslint/no-invalid-void-type -- Promise.withResolvers<void> is valid; rule does not allow void in generic fn call type args
+      // eslint-disable-next-line @typescript-eslint/no-invalid-void-type -- The rule rejects void here.
+      const disposed = Promise.withResolvers<void>();
       mockDispose.mockReturnValue(disposed.promise);
 
       let settled = false;
-      const pending = handler.handleSessionShutdown({ reason: "reload" }).then(() => {
-        settled = true;
-      });
+      const pending = handler
+        .handleSessionShutdown({ reason: "reload" })
+        .then(() => {
+          settled = true;
+        });
       await Promise.resolve();
       expect(settled).toBe(false);
 
@@ -182,7 +203,12 @@ describe("SessionLifecycleHandler", () => {
 
     describe("the shutdown notice", () => {
       it("bounds the notice when many or large agent descriptions would overflow it", async () => {
-        mockAbortAll.mockReturnValue([{ ...stoppedAgent, description: "x".repeat(DEFAULT_MAX_MODEL_TEXT_CHARS + 1) }]);
+        mockAbortAll.mockReturnValue([
+          {
+            ...stoppedAgent,
+            description: "x".repeat(DEFAULT_MAX_MODEL_TEXT_CHARS + 1),
+          },
+        ]);
 
         await handler.handleSessionShutdown({ reason: "reload" });
 
@@ -200,7 +226,9 @@ describe("SessionLifecycleHandler", () => {
           mockSendMessage,
           { maxModelTextChars: 2048 },
         );
-        mockAbortAll.mockReturnValue([{ ...stoppedAgent, description: "x".repeat(3000) }]);
+        mockAbortAll.mockReturnValue([
+          { ...stoppedAgent, description: "x".repeat(3000) },
+        ]);
 
         await handler.handleSessionShutdown({ reason: "reload" });
 
@@ -214,9 +242,12 @@ describe("SessionLifecycleHandler", () => {
 
         await handler.handleSessionShutdown({ reason: "reload" });
 
-        expect(mockSendMessage).toHaveBeenCalledExactlyOnceWith(buildShutdownNotice("reload", [stoppedAgent]), {
-          triggerTurn: false,
-        });
+        expect(mockSendMessage).toHaveBeenCalledExactlyOnceWith(
+          buildShutdownNotice("reload", [stoppedAgent]),
+          {
+            triggerTurn: false,
+          },
+        );
       });
 
       it("sends nothing when the shutdown stopped nothing", async () => {

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+
 import { makeModel } from "./make-model";
 
 describe("makeModel", () => {
@@ -19,7 +20,11 @@ describe("makeModel", () => {
   });
 
   it("applies overrides while keeping other defaults", () => {
-    const model = makeModel({ id: "claude-opus-4-6", name: "Claude Opus 4.6", provider: "anthropic" });
+    const model = makeModel({
+      id: "claude-opus-4-6",
+      name: "Claude Opus 4.6",
+      provider: "anthropic",
+    });
     expect(model.id).toBe("claude-opus-4-6");
     expect(model.name).toBe("Claude Opus 4.6");
     expect(model.provider).toBe("anthropic");

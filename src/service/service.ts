@@ -12,8 +12,8 @@
 
 import {
   isServiceCallerContext,
-  type ServiceCallerContext,
   sameServiceCaller,
+  type ServiceCallerContext,
 } from "#src/caller-context";
 import type { ResumeRefusal, SubagentStatus } from "#src/lifecycle/subagent";
 import type { ResumeRefusalReason } from "#src/lifecycle/subagent-manager";
@@ -27,8 +27,10 @@ import type {
   WorkspaceProvider,
 } from "#src/lifecycle/workspace";
 
-
-export type { ServiceCallerContext, ServiceSessionManager } from "#src/caller-context";
+export type {
+  ServiceCallerContext,
+  ServiceSessionManager,
+} from "#src/caller-context";
 export { deriveServiceCallerContext } from "#src/caller-context";
 // SubagentStatus is defined in the lifecycle layer (single home) and re-exported
 // here for the public API surface: mirrors the LifetimeUsage / workspace pattern.
@@ -155,7 +157,12 @@ export interface SubagentsService {
    * manager. Missing, child, unknown, and mismatched identities are refused
    * before spawning.
    */
-  spawn(caller: ServiceCallerContext, type: string, prompt: string, options?: SpawnOptions): string;
+  spawn(
+    caller: ServiceCallerContext,
+    type: string,
+    prompt: string,
+    options?: SpawnOptions,
+  ): string;
 
   /** Get a snapshot of a subagent's current state. */
   getRecord(id: string): SubagentRecord | undefined;
@@ -238,11 +245,17 @@ export function publishSubagentsService(
   service: SubagentsService,
   owner: ServiceCallerContext,
 ): boolean {
-  if (!isServiceValue(service) || !isServiceCallerContext(owner) || owner.parentSessionId !== undefined) {
+  if (
+    !isServiceValue(service) ||
+    !isServiceCallerContext(owner) ||
+    owner.parentSessionId !== undefined
+  ) {
     return false;
   }
   const current = getPublication();
-  if (current && !sameServiceCaller(current.owner, owner)) return false;
+  if (current && !sameServiceCaller(current.owner, owner)) {
+    return false;
+  }
   (globalThis as Record<symbol, unknown>)[SERVICE_KEY] = {
     service,
     owner: { ...owner },
@@ -263,24 +276,37 @@ export function unpublishSubagentsService(
   service: SubagentsService,
   owner: ServiceCallerContext | undefined,
 ): void {
-  if (!isServiceCallerContext(owner)) return;
+  if (!isServiceCallerContext(owner)) {
+    return;
+  }
   const current = getPublication();
-  if (!current) return;
-  if (current.service !== service || !sameServiceCaller(current.owner, owner)) return;
-  // eslint-disable-next-line @typescript-eslint/no-dynamic-delete -- Symbol-keyed global property; Map.delete() is not applicable
+  if (!current) {
+    return;
+  }
+  if (current.service !== service || !sameServiceCaller(current.owner, owner)) {
+    return;
+  }
+  // eslint-disable-next-line @typescript-eslint/no-dynamic-delete -- The key is a symbol on globalThis.
   delete (globalThis as Record<symbol, unknown>)[SERVICE_KEY];
 }
 
 function getPublication(): PublishedSubagentsService | undefined {
   const value: unknown = (globalThis as Record<symbol, unknown>)[SERVICE_KEY];
-  if (typeof value !== "object" || value === null) return undefined;
+  if (typeof value !== "object" || value === null) {
+    return undefined;
+  }
   const publication = value as Partial<PublishedSubagentsService>;
-  if (!isServiceValue(publication.service) || !isServiceCallerContext(publication.owner)) {
+  if (
+    !isServiceValue(publication.service) ||
+    !isServiceCallerContext(publication.owner)
+  ) {
     return undefined;
   }
   return publication as PublishedSubagentsService;
 }
 
 function isServiceValue(value: unknown): value is SubagentsService {
-  return (typeof value === "object" && value !== null) || typeof value === "function";
+  return (
+    (typeof value === "object" && value !== null) || typeof value === "function"
+  );
 }

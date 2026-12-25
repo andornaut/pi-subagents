@@ -1,31 +1,62 @@
-import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  type Mock,
+  vi,
+} from "vitest";
+
 import { AgentTypeRegistry } from "#src/config/agent-types";
 import { ConcurrencyLimiter } from "#src/lifecycle/concurrency-limiter";
 import type { CreateSubagentSessionParams } from "#src/lifecycle/create-subagent-session";
-import type { AgentSpawnConfig } from "#src/lifecycle/subagent-manager";
-import { resolveRetentionWindow, SubagentManager, type SubagentManagerObserver } from "#src/lifecycle/subagent-manager";
+import {
+  type AgentSpawnConfig,
+  resolveRetentionWindow,
+  SubagentManager,
+  type SubagentManagerObserver,
+} from "#src/lifecycle/subagent-manager";
 import type { RunKind } from "#src/lifecycle/subagent-run";
-import type { SubagentSession, TurnLoopResult } from "#src/lifecycle/subagent-session";
+import type {
+  SubagentSession,
+  TurnLoopResult,
+} from "#src/lifecycle/subagent-session";
 import type { WorkspaceProvider } from "#src/lifecycle/workspace";
 import { NotificationManager } from "#src/observation/notification";
 import type { RunConfig } from "#src/runtime";
 import { GetResultTool } from "#src/tools/get-result-tool";
 import type { AgentConfig, Subagent } from "#src/types";
 import { makeAgentConfig } from "#test/helpers/make-agent-config";
-import { makeWorkspace, makeWorkspaceProvider } from "#test/helpers/make-workspace";
-import { createBlockingFactory, createSessionFactory } from "#test/helpers/manager-stubs";
-import { createMockSession, createSubagentSessionStub, emitResumeUsageAndCompaction, toSubagentSession } from "#test/helpers/mock-session";
+import {
+  makeWorkspace,
+  makeWorkspaceProvider,
+} from "#test/helpers/make-workspace";
+import {
+  createBlockingFactory,
+  createSessionFactory,
+} from "#test/helpers/manager-stubs";
+import {
+  createMockSession,
+  createSubagentSessionStub,
+  emitResumeUsageAndCompaction,
+  toSubagentSession,
+} from "#test/helpers/mock-session";
 import { STUB_CTX, STUB_SNAPSHOT } from "#test/helpers/stub-ctx";
 import { turnLoopResult } from "#test/helpers/turn-loop-result";
 
 /** Default max concurrent background agents (matches production default). */
 const DEFAULT_MAX_CONCURRENT = 4;
 
-type SessionFactory = (params: CreateSubagentSessionParams) => Promise<SubagentSession>;
+type SessionFactory = (
+  params: CreateSubagentSessionParams,
+) => Promise<SubagentSession>;
 
 /** Default factory: resolves to a fresh SubagentSession stub on every spawn. */
 function defaultFactory(): SessionFactory {
-  return vi.fn(async (_params: CreateSubagentSessionParams) => toSubagentSession(createSubagentSessionStub()));
+  return vi.fn(async (_params: CreateSubagentSessionParams) =>
+    toSubagentSession(createSubagentSessionStub()),
+  );
 }
 
 /** Registry with default agents only. */
@@ -34,8 +65,13 @@ function defaultRegistry(): AgentTypeRegistry {
 }
 
 /** Registry with a single custom agent override, keyed by its canonical name. */
-function registryWith(name: string, overrides: Partial<AgentConfig>): AgentTypeRegistry {
-  return new AgentTypeRegistry(() => new Map([[name, makeAgentConfig({ name, ...overrides })]]));
+function registryWith(
+  name: string,
+  overrides: Partial<AgentConfig>,
+): AgentTypeRegistry {
+  return new AgentTypeRegistry(
+    () => new Map([[name, makeAgentConfig({ name, ...overrides })]]),
+  );
 }
 
 /** Test helper: construct an SubagentManager with injected stubs. */
@@ -44,21 +80,30 @@ function createManager(overrides?: {
   observer?: Partial<SubagentManagerObserver>;
   getMaxConcurrent?: () => number;
   getRunConfig?: () => RunConfig;
-  getRetentionPolicy?: () => { consumedSessionRetentionMinutes: number; unconsumedSessionRetentionMinutes: number };
+  getRetentionPolicy?: () => {
+    consumedSessionRetentionMinutes: number;
+    unconsumedSessionRetentionMinutes: number;
+  };
   baseCwd?: string;
   registry?: AgentTypeRegistry;
 }) {
-  const createSubagentSession: SessionFactory = overrides?.createSubagentSession ?? defaultFactory();
+  const createSubagentSession: SessionFactory =
+    overrides?.createSubagentSession ?? defaultFactory();
   const observer: SubagentManagerObserver | undefined = overrides?.observer
     ? {
-        onSubagentRunStarted: overrides.observer.onSubagentRunStarted ?? (() => {}),
-        onSubagentRunFinished: overrides.observer.onSubagentRunFinished ?? (() => {}),
-        onSubagentCompacted: overrides.observer.onSubagentCompacted ?? (() => {}),
+        onSubagentRunStarted:
+          overrides.observer.onSubagentRunStarted ?? (() => {}),
+        onSubagentRunFinished:
+          overrides.observer.onSubagentRunFinished ?? (() => {}),
+        onSubagentCompacted:
+          overrides.observer.onSubagentCompacted ?? (() => {}),
         onSubagentCreated: overrides.observer.onSubagentCreated ?? (() => {}),
         onSubagentWorkspaceNotice: overrides.observer.onSubagentWorkspaceNotice,
       }
     : undefined;
-  const limiter = new ConcurrencyLimiter(overrides?.getMaxConcurrent ?? (() => DEFAULT_MAX_CONCURRENT));
+  const limiter = new ConcurrencyLimiter(
+    overrides?.getMaxConcurrent ?? (() => DEFAULT_MAX_CONCURRENT),
+  );
   const mgr = new SubagentManager({
     createSubagentSession,
     observer,
@@ -87,7 +132,12 @@ function spawnFg(mgr: SubagentManager, prompt = "test", desc = prompt) {
 }
 
 /** Spawn a background agent carrying a parentSession.toolCallId (notification path). */
-function spawnBgWithToolCall(mgr: SubagentManager, toolCallId: string, prompt = "test", desc = prompt) {
+function spawnBgWithToolCall(
+  mgr: SubagentManager,
+  toolCallId: string,
+  prompt = "test",
+  desc = prompt,
+) {
   return mgr.spawn(STUB_SNAPSHOT, "general-purpose", prompt, {
     description: desc,
     background: { kind: "explicit", isBackground: true },
@@ -98,7 +148,11 @@ function spawnBgWithToolCall(mgr: SubagentManager, toolCallId: string, prompt = 
 /** Arrange a manager at limit 1 with two bg agents over a blocking factory: first runs, second queues. */
 function arrangeQueuedPair(observer?: Partial<SubagentManagerObserver>) {
   const factory = createBlockingFactory();
-  const { manager: mgr } = createManager({ createSubagentSession: factory, getMaxConcurrent: () => 1, observer });
+  const { manager: mgr } = createManager({
+    createSubagentSession: factory,
+    getMaxConcurrent: () => 1,
+    observer,
+  });
   const running = spawnBg(mgr, "a");
   const queued = spawnBg(mgr, "b");
   return { manager: mgr, factory, running, queued };
@@ -115,7 +169,9 @@ function seedNotificationScenario() {
   const sendMessage = vi.fn();
   const notifications = new NotificationManager(sendMessage);
   const { manager } = createManager({
-    observer: { onSubagentRunFinished: (r, run) => notifications.sendCompletion(r, run) },
+    observer: {
+      onSubagentRunFinished: (r, run) => notifications.sendCompletion(r, run),
+    },
   });
   // The spawning tool call runs inside a parent agent run, so nudges are
   // withheld until it settles.
@@ -129,13 +185,18 @@ function seedNotificationScenario() {
 function seedForegroundNotificationScenario() {
   const sendMessage = vi.fn();
   const notifications = new NotificationManager(sendMessage);
-  const { promise: gate, resolve: openGate } = Promise.withResolvers<void>(); // eslint-disable-line @typescript-eslint/no-invalid-void-type -- Promise.withResolvers<void> is valid; rule does not allow void in generic fn call type args
+  // eslint-disable-next-line @typescript-eslint/no-invalid-void-type -- The rule rejects void here.
+  const { promise: gate, resolve: openGate } = Promise.withResolvers<void>();
   const { manager } = createManager({
-    observer: { onSubagentRunFinished: (r, run) => notifications.sendCompletion(r, run) },
-    createSubagentSession: vi.fn(async (_params: CreateSubagentSessionParams) => {
-      await gate;
-      return toSubagentSession(createSubagentSessionStub());
-    }),
+    observer: {
+      onSubagentRunFinished: (r, run) => notifications.sendCompletion(r, run),
+    },
+    createSubagentSession: vi.fn(
+      async (_params: CreateSubagentSessionParams) => {
+        await gate;
+        return toSubagentSession(createSubagentSessionStub());
+      },
+    ),
   });
   notifications.onParentAgentStart();
   const pending = spawnFg(manager);
@@ -188,7 +249,9 @@ describe("SubagentManager", () => {
       });
 
       it("throws for a known-but-disabled type", () => {
-        ({ manager } = createManager({ registry: registryWith("Plan", { enabled: false }) }));
+        ({ manager } = createManager({
+          registry: registryWith("Plan", { enabled: false }),
+        }));
 
         expect(() =>
           manager.spawn(STUB_SNAPSHOT, "Plan", "test", {
@@ -199,7 +262,9 @@ describe("SubagentManager", () => {
       });
 
       it("reports the canonical casing in the disabled-agent error for case-insensitive input", () => {
-        ({ manager } = createManager({ registry: registryWith("Plan", { enabled: false }) }));
+        ({ manager } = createManager({
+          registry: registryWith("Plan", { enabled: false }),
+        }));
 
         expect(() =>
           manager.spawn(STUB_SNAPSHOT, "plan", "test", {
@@ -210,7 +275,9 @@ describe("SubagentManager", () => {
       });
 
       it("does not create a record for a rejected spawn", () => {
-        ({ manager } = createManager({ registry: registryWith("Plan", { enabled: false }) }));
+        ({ manager } = createManager({
+          registry: registryWith("Plan", { enabled: false }),
+        }));
 
         expect(() =>
           manager.spawn(STUB_SNAPSHOT, "Plan", "test", {
@@ -232,13 +299,19 @@ describe("SubagentManager", () => {
     describe("background-mode resolution", () => {
       let onCreated: Mock<(record: Subagent) => void>;
 
-      function spawnExplore(background: AgentSpawnConfig["background"], runInBackground: boolean) {
+      function spawnExplore(
+        background: AgentSpawnConfig["background"],
+        runInBackground: boolean,
+      ) {
         onCreated = vi.fn();
         ({ manager } = createManager({
           registry: registryWith("Explore", { runInBackground }),
           observer: { onSubagentCreated: onCreated },
         }));
-        return manager.spawn(STUB_SNAPSHOT, "Explore", "test", { description: "d", background });
+        return manager.spawn(STUB_SNAPSHOT, "Explore", "test", {
+          description: "d",
+          background,
+        });
       }
 
       it("defers to frontmatter declaring background when the request is a default", () => {
@@ -303,22 +376,30 @@ describe("SubagentManager", () => {
       manager.abortAll();
     });
 
-    it.each([NaN, Infinity, -Infinity, 2.5])("rejects invalid maxTurns %s in both spawn doors", async (value) => {
-      ({ manager } = createManager());
-      const expected = `Invalid turn limit ${String(value)}. Expected a finite integer.`;
-      const options = { description: "d", maxTurns: value };
+    it.each([NaN, Infinity, -Infinity, 2.5])(
+      "rejects invalid maxTurns %s in both spawn doors",
+      async (value) => {
+        ({ manager } = createManager());
+        const expected = `Invalid turn limit ${String(value)}. Expected a finite integer.`;
+        const options = { description: "d", maxTurns: value };
 
-      expect(() =>
-        manager.spawn(STUB_SNAPSHOT, "general-purpose", "test", {
-          ...options,
-          background: { kind: "explicit", isBackground: true },
-        }),
-      ).toThrow(expected);
-      await expect(
-        manager.spawnAndWait(STUB_SNAPSHOT, "general-purpose", "test", options),
-      ).rejects.toThrow(expected);
-      expect(manager.listAgents()).toEqual([]);
-    });
+        expect(() =>
+          manager.spawn(STUB_SNAPSHOT, "general-purpose", "test", {
+            ...options,
+            background: { kind: "explicit", isBackground: true },
+          }),
+        ).toThrow(expected);
+        await expect(
+          manager.spawnAndWait(
+            STUB_SNAPSHOT,
+            "general-purpose",
+            "test",
+            options,
+          ),
+        ).rejects.toThrow(expected);
+        expect(manager.listAgents()).toEqual([]);
+      },
+    );
   });
 
   describe("spawnAndWait", () => {
@@ -332,25 +413,41 @@ describe("SubagentManager", () => {
       it("stores the canonical type for case-variant input", async () => {
         ({ manager } = createManager());
 
-        const record = await manager.spawnAndWait(STUB_SNAPSHOT, "explore", "test", { description: "d" });
+        const record = await manager.spawnAndWait(
+          STUB_SNAPSHOT,
+          "explore",
+          "test",
+          { description: "d" },
+        );
 
         expect(record.type).toBe("Explore");
       });
 
       it("rejects for a known-but-disabled type", async () => {
-        ({ manager } = createManager({ registry: registryWith("Plan", { enabled: false }) }));
+        ({ manager } = createManager({
+          registry: registryWith("Plan", { enabled: false }),
+        }));
 
         await expect(
-          manager.spawnAndWait(STUB_SNAPSHOT, "Plan", "test", { description: "d" }),
+          manager.spawnAndWait(STUB_SNAPSHOT, "Plan", "test", {
+            description: "d",
+          }),
         ).rejects.toThrow('Subagent type "Plan" is disabled');
       });
     });
 
     describe("foreground commitment", () => {
       it("stamps isBackground false on the record", async () => {
-        ({ manager } = createManager({ registry: registryWith("Explore", { runInBackground: true }) }));
+        ({ manager } = createManager({
+          registry: registryWith("Explore", { runInBackground: true }),
+        }));
 
-        const record = await manager.spawnAndWait(STUB_SNAPSHOT, "Explore", "test", { description: "d" });
+        const record = await manager.spawnAndWait(
+          STUB_SNAPSHOT,
+          "Explore",
+          "test",
+          { description: "d" },
+        );
 
         expect(record.isBackground).toBe(false);
       });
@@ -362,7 +459,12 @@ describe("SubagentManager", () => {
           observer: { onSubagentCreated: onCreated },
         }));
 
-        const record = await manager.spawnAndWait(STUB_SNAPSHOT, "Explore", "test", { description: "d" });
+        const record = await manager.spawnAndWait(
+          STUB_SNAPSHOT,
+          "Explore",
+          "test",
+          { description: "d" },
+        );
 
         // The caller holds the result promise, so the frontmatter must not route
         // it through the limiter or announce it as a background agent.
@@ -378,10 +480,15 @@ describe("SubagentManager", () => {
         const controller = new AbortController();
         controller.abort();
 
-        const record = await manager.spawnAndWait(STUB_SNAPSHOT, "general-purpose", "test", {
-          description: "d",
-          signal: controller.signal,
-        });
+        const record = await manager.spawnAndWait(
+          STUB_SNAPSHOT,
+          "general-purpose",
+          "test",
+          {
+            description: "d",
+            signal: controller.signal,
+          },
+        );
 
         expect(record.status).toBe("stopped");
         expect(factory).not.toHaveBeenCalled();
@@ -390,15 +497,21 @@ describe("SubagentManager", () => {
       it("claims the outcome before the run can terminate", async () => {
         // Hold session creation open so the claim is observable while the run is
         // still in flight — the window in which the nudge would otherwise fire.
-        const { promise: gate, resolve: openGate } = Promise.withResolvers<void>(); // eslint-disable-line @typescript-eslint/no-invalid-void-type -- Promise.withResolvers<void> is valid; rule does not allow void in generic fn call type args
+        const { promise: gate, resolve: openGate } =
+          // eslint-disable-next-line @typescript-eslint/no-invalid-void-type -- The rule rejects void here.
+          Promise.withResolvers<void>();
         ({ manager } = createManager({
-          createSubagentSession: vi.fn(async (_params: CreateSubagentSessionParams) => {
-            await gate;
-            return toSubagentSession(createSubagentSessionStub());
-          }),
+          createSubagentSession: vi.fn(
+            async (_params: CreateSubagentSessionParams) => {
+              await gate;
+              return toSubagentSession(createSubagentSessionStub());
+            },
+          ),
         }));
 
-        const pending = manager.spawnAndWait(STUB_SNAPSHOT, "Explore", "test", { description: "d" });
+        const pending = manager.spawnAndWait(STUB_SNAPSHOT, "Explore", "test", {
+          description: "d",
+        });
 
         expect(manager.listAgents()[0]?.claimed).toBe(true);
 
@@ -425,7 +538,12 @@ describe("SubagentManager", () => {
         spawnBg(manager, "occupies-the-only-slot");
 
         // Were this routed through the limiter, the await would never settle.
-        const record = await manager.spawnAndWait(STUB_SNAPSHOT, "Explore", "test", { description: "d" });
+        const record = await manager.spawnAndWait(
+          STUB_SNAPSHOT,
+          "Explore",
+          "test",
+          { description: "d" },
+        );
 
         expect(record.status).toBe("completed");
       });
@@ -442,8 +560,12 @@ describe("SubagentManager", () => {
 
       it("queues excess background agents and drains them in order", async () => {
         const startOrder: string[] = [];
-        const { promise: gate1, resolve: resolve1 } = Promise.withResolvers<void>(); // eslint-disable-line @typescript-eslint/no-invalid-void-type -- Promise.withResolvers<void> is valid; rule does not allow void in generic fn call type args
-        const { promise: gate2, resolve: resolve2 } = Promise.withResolvers<void>(); // eslint-disable-line @typescript-eslint/no-invalid-void-type -- Promise.withResolvers<void> is valid; rule does not allow void in generic fn call type args
+        const { promise: gate1, resolve: resolve1 } =
+          // eslint-disable-next-line @typescript-eslint/no-invalid-void-type -- The rule rejects void here.
+          Promise.withResolvers<void>();
+        const { promise: gate2, resolve: resolve2 } =
+          // eslint-disable-next-line @typescript-eslint/no-invalid-void-type -- The rule rejects void here.
+          Promise.withResolvers<void>();
 
         let callCount = 0;
         const factory: SessionFactory = vi.fn(async () => {
@@ -452,13 +574,20 @@ describe("SubagentManager", () => {
           startOrder.push(`start-${n}`);
           const stub = createSubagentSessionStub();
           stub.runTurnLoop.mockImplementation(async () => {
-            if (n === 1) await gate1;
-            if (n === 2) await gate2;
+            if (n === 1) {
+              await gate1;
+            }
+            if (n === 2) {
+              await gate2;
+            }
             return turnLoopResult({ responseText: `result-${n}` });
           });
           return toSubagentSession(stub);
         });
-        ({ manager } = createManager({ createSubagentSession: factory, getMaxConcurrent: () => 1 }));
+        ({ manager } = createManager({
+          createSubagentSession: factory,
+          getMaxConcurrent: () => 1,
+        }));
 
         // Spawn two background agents — first runs, second queues
         const id1 = spawnBg(manager, "test1", "first");
@@ -472,7 +601,9 @@ describe("SubagentManager", () => {
         await manager.getRecord(id1)!.promise;
 
         // Wait for the second to start
-        await vi.waitFor(() => expect(manager.getRecord(id2)!.status).toBe("running"));
+        await vi.waitFor(() =>
+          expect(manager.getRecord(id2)!.status).toBe("running"),
+        );
 
         resolve2();
         await manager.getRecord(id2)!.promise;
@@ -483,7 +614,7 @@ describe("SubagentManager", () => {
       });
 
       it("gives a queued agent an awaitable promise at spawn (before its slot opens)", () => {
-        const { manager: mgr, running, queued } = arrangeQueuedPair();
+        const { manager: mgr, queued, running } = arrangeQueuedPair();
         manager = mgr;
 
         // A still-queued agent already exposes its limiter promise, so waitForAll
@@ -496,7 +627,7 @@ describe("SubagentManager", () => {
       });
 
       it("abort removes a queued agent without ever running it", () => {
-        const { manager: mgr, factory, running, queued } = arrangeQueuedPair();
+        const { factory, manager: mgr, queued, running } = arrangeQueuedPair();
         manager = mgr;
 
         expect(manager.getRecord(queued)!.status).toBe("queued");
@@ -513,7 +644,8 @@ describe("SubagentManager", () => {
 
       it("onStart fires when agent transitions from queued to running", async () => {
         const startedIds: string[] = [];
-        const { promise: gate, resolve } = Promise.withResolvers<void>(); // eslint-disable-line @typescript-eslint/no-invalid-void-type -- Promise.withResolvers<void> is valid; rule does not allow void in generic fn call type args
+        // eslint-disable-next-line @typescript-eslint/no-invalid-void-type -- The rule rejects void here.
+        const { promise: gate, resolve } = Promise.withResolvers<void>();
 
         let callCount = 0;
         const factory: SessionFactory = vi.fn(async () => {
@@ -521,7 +653,9 @@ describe("SubagentManager", () => {
           const n = callCount;
           const stub = createSubagentSessionStub();
           stub.runTurnLoop.mockImplementation(async () => {
-            if (n === 1) await gate;
+            if (n === 1) {
+              await gate;
+            }
             return turnLoopResult({ responseText: "ok" });
           });
           return toSubagentSession(stub);
@@ -529,7 +663,11 @@ describe("SubagentManager", () => {
         ({ manager } = createManager({
           createSubagentSession: factory,
           getMaxConcurrent: () => 1,
-          observer: { onSubagentRunStarted: (record) => { startedIds.push(record.id); } },
+          observer: {
+            onSubagentRunStarted: (record) => {
+              startedIds.push(record.id);
+            },
+          },
         }));
 
         const id1 = spawnBg(manager, "a");
@@ -558,7 +696,11 @@ describe("SubagentManager", () => {
 
       it("abort() on a queued agent notifies onSubagentRunFinished", () => {
         const completed: Subagent[] = [];
-        const { manager: mgr, running, queued } = arrangeQueuedPair({
+        const {
+          manager: mgr,
+          queued,
+          running,
+        } = arrangeQueuedPair({
           onSubagentRunFinished: (record) => completed.push(record),
         });
         manager = mgr;
@@ -575,7 +717,11 @@ describe("SubagentManager", () => {
 
       it("abortAll() notifies onSubagentRunFinished for queued agents", () => {
         const completed: Subagent[] = [];
-        const { manager: mgr, running, queued } = arrangeQueuedPair({
+        const {
+          manager: mgr,
+          queued,
+          running,
+        } = arrangeQueuedPair({
           onSubagentRunFinished: (record) => completed.push(record),
         });
         manager = mgr;
@@ -591,7 +737,8 @@ describe("SubagentManager", () => {
 
       it("notifies exactly once, even after the stopped agent's slot frees", async () => {
         const completed: Subagent[] = [];
-        const { promise: gate, resolve } = Promise.withResolvers<void>(); // eslint-disable-line @typescript-eslint/no-invalid-void-type -- Promise.withResolvers<void> is valid; rule does not allow void in generic fn call type args
+        // eslint-disable-next-line @typescript-eslint/no-invalid-void-type -- The rule rejects void here.
+        const { promise: gate, resolve } = Promise.withResolvers<void>();
 
         let callCount = 0;
         const factory: SessionFactory = vi.fn(async () => {
@@ -599,7 +746,9 @@ describe("SubagentManager", () => {
           const n = callCount;
           const stub = createSubagentSessionStub();
           stub.runTurnLoop.mockImplementation(async () => {
-            if (n === 1) await gate;
+            if (n === 1) {
+              await gate;
+            }
             return turnLoopResult({ responseText: `result-${n}` });
           });
           return toSubagentSession(stub);
@@ -607,7 +756,9 @@ describe("SubagentManager", () => {
         ({ manager } = createManager({
           createSubagentSession: factory,
           getMaxConcurrent: () => 1,
-          observer: { onSubagentRunFinished: (record) => completed.push(record) },
+          observer: {
+            onSubagentRunFinished: (record) => completed.push(record),
+          },
         }));
 
         const running = spawnBg(manager, "a");
@@ -615,7 +766,8 @@ describe("SubagentManager", () => {
         expect(manager.getRecord(queued)!.status).toBe("queued");
 
         manager.abort(queued);
-        const notificationsFor = (id: string) => completed.filter((record) => record.id === id);
+        const notificationsFor = (id: string) =>
+          completed.filter((record) => record.id === id);
         expect(notificationsFor(queued)).toHaveLength(1);
 
         // Free the slot. The limiter runs the stopped agent's thunk, which must
@@ -658,37 +810,54 @@ describe("SubagentManager", () => {
        * At a limit of 1: agent X settles its first run, then a holder spawn whose
        * turn loop stays open until releaseHolder() takes the only slot.
        */
-      async function arrangeResumeAtCapacity(observer?: Partial<SubagentManagerObserver>) {
+      async function arrangeResumeAtCapacity(
+        observer?: Partial<SubagentManagerObserver>,
+      ) {
         const holderLoop = Promise.withResolvers<TurnLoopResult>();
         const stubs: Array<ReturnType<typeof createSubagentSessionStub>> = [];
         const factory: SessionFactory = vi.fn(async () => {
           const stub = createSubagentSessionStub();
-          if (stubs.length === 1) stub.runTurnLoop.mockReturnValue(holderLoop.promise);
+          if (stubs.length === 1) {
+            stub.runTurnLoop.mockReturnValue(holderLoop.promise);
+          }
           stubs.push(stub);
           return toSubagentSession(stub);
         });
-        ({ manager } = createManager({ createSubagentSession: factory, getMaxConcurrent: () => 1, observer }));
+        ({ manager } = createManager({
+          createSubagentSession: factory,
+          getMaxConcurrent: () => 1,
+          observer,
+        }));
         const x = spawnBg(manager, "x");
         await manager.getRecord(x)!.promise;
         const xStub = stubs[0];
-        xStub.runTurnLoop.mockResolvedValue(turnLoopResult({ responseText: "resumed" }));
+        xStub.runTurnLoop.mockResolvedValue(
+          turnLoopResult({ responseText: "resumed" }),
+        );
         const holder = spawnBg(manager, "holder");
         // X's slot frees a microtask after its promise resolves.
-        await vi.waitFor(() => expect(manager.getRecord(holder)!.status).toBe("running"));
+        await vi.waitFor(() =>
+          expect(manager.getRecord(holder)!.status).toBe("running"),
+        );
         return {
           x,
           xStub,
           holder,
-          releaseHolder: () => holderLoop.resolve(turnLoopResult({ responseText: "held" })),
+          releaseHolder: () =>
+            holderLoop.resolve(turnLoopResult({ responseText: "held" })),
         };
       }
 
       it("queues at capacity and starts when the slot frees", async () => {
-        const { x, xStub, holder, releaseHolder } = await arrangeResumeAtCapacity();
+        const { holder, releaseHolder, x, xStub } =
+          await arrangeResumeAtCapacity();
 
         const start = manager.startResume(x, "continue", { background: true });
 
-        expect(start).toEqual({ kind: "started", record: manager.getRecord(x) });
+        expect(start).toEqual({
+          kind: "started",
+          record: manager.getRecord(x),
+        });
         expect(manager.getRecord(x)!.status).toBe("queued");
         expect(xStub.runTurnLoop).toHaveBeenCalledOnce();
 
@@ -696,14 +865,23 @@ describe("SubagentManager", () => {
         await manager.getRecord(holder)!.promise;
         await manager.getRecord(x)!.promise;
 
-        expect(xStub.runTurnLoop).toHaveBeenLastCalledWith("continue", expect.anything());
-        expect([manager.getRecord(x)!.status, manager.getRecord(x)!.result]).toEqual(["completed", "resumed"]);
+        expect(xStub.runTurnLoop).toHaveBeenLastCalledWith(
+          "continue",
+          expect.anything(),
+        );
+        expect([
+          manager.getRecord(x)!.status,
+          manager.getRecord(x)!.result,
+        ]).toEqual(["completed", "resumed"]);
       });
 
       it("starts a foreground resume at capacity, as a foreground spawn does", async () => {
-        const { x, releaseHolder } = await arrangeResumeAtCapacity();
+        const { releaseHolder, x } = await arrangeResumeAtCapacity();
 
-        manager.startResume(x, "continue", { background: false, claimOutcome: true });
+        manager.startResume(x, "continue", {
+          background: false,
+          claimOutcome: true,
+        });
 
         expect(manager.getRecord(x)!.status).toBe("running");
         releaseHolder();
@@ -711,10 +889,12 @@ describe("SubagentManager", () => {
       });
 
       it("refuses a second resume while the first waits", async () => {
-        const { x, releaseHolder } = await arrangeResumeAtCapacity();
+        const { releaseHolder, x } = await arrangeResumeAtCapacity();
         manager.startResume(x, "first answer", { background: true });
 
-        expect(manager.startResume(x, "second answer", { background: true })).toEqual({
+        expect(
+          manager.startResume(x, "second answer", { background: true }),
+        ).toEqual({
           kind: "refused",
           reason: "resume-queued",
         });
@@ -723,16 +903,24 @@ describe("SubagentManager", () => {
 
       it("stops a queued resume as a resume, once, without running it", async () => {
         const finished: Array<[string, RunKind]> = [];
-        const { x, xStub, holder, releaseHolder } = await arrangeResumeAtCapacity({
-          onSubagentRunFinished: (record, run) => finished.push([record.id, run.kind]),
-        });
+        const { holder, releaseHolder, x, xStub } =
+          await arrangeResumeAtCapacity({
+            onSubagentRunFinished: (record, run) =>
+              finished.push([record.id, run.kind]),
+          });
         manager.startResume(x, "continue", { background: true });
 
         expect(manager.abort(x)).toBe(true);
 
         const xFinishes = () => finished.filter(([id]) => id === x);
-        expect(xFinishes()).toEqual([[x, "initial"], [x, "resume"]]);
-        expect([manager.getRecord(x)!.status, manager.getRecord(x)!.stoppedWhileQueued]).toEqual(["stopped", true]);
+        expect(xFinishes()).toEqual([
+          [x, "initial"],
+          [x, "resume"],
+        ]);
+        expect([
+          manager.getRecord(x)!.status,
+          manager.getRecord(x)!.stoppedWhileQueued,
+        ]).toEqual(["stopped", true]);
 
         releaseHolder();
         await manager.getRecord(holder)!.promise;
@@ -745,31 +933,44 @@ describe("SubagentManager", () => {
       it("stops a queued resume as a resume on abortAll", async () => {
         const finished: Array<[string, RunKind]> = [];
         const { x } = await arrangeResumeAtCapacity({
-          onSubagentRunFinished: (record, run) => finished.push([record.id, run.kind]),
+          onSubagentRunFinished: (record, run) =>
+            finished.push([record.id, run.kind]),
         });
         manager.startResume(x, "continue", { background: true });
 
         manager.abortAll();
 
-        expect(finished.filter(([id]) => id === x)).toEqual([[x, "initial"], [x, "resume"]]);
+        expect(finished.filter(([id]) => id === x)).toEqual([
+          [x, "initial"],
+          [x, "resume"],
+        ]);
         expect(manager.getRecord(x)!.status).toBe("stopped");
       });
 
       it("keeps the waiting door pending through the queue, then resolves with the resumed run", async () => {
-        const { x, releaseHolder } = await arrangeResumeAtCapacity();
+        const { releaseHolder, x } = await arrangeResumeAtCapacity();
         let settled = false;
 
-        const resumed = manager.resume(x, "continue", { background: true }).then((outcome) => {
-          settled = true;
-          return outcome;
+        const resumed = manager
+          .resume(x, "continue", { background: true })
+          .then((outcome) => {
+            settled = true;
+            return outcome;
+          });
+        await vi.waitFor(() =>
+          expect(manager.getRecord(x)!.status).toBe("queued"),
+        );
+        await new Promise((resolve) => {
+          setTimeout(resolve, 0);
         });
-        await vi.waitFor(() => expect(manager.getRecord(x)!.status).toBe("queued"));
-        await new Promise((resolve) => setTimeout(resolve, 0));
         expect(settled).toBe(false);
 
         releaseHolder();
 
-        expect(await resumed).toEqual({ kind: "resumed", record: manager.getRecord(x) });
+        expect(await resumed).toEqual({
+          kind: "resumed",
+          record: manager.getRecord(x),
+        });
         expect(manager.getRecord(x)!.status).toBe("completed");
       });
     });
@@ -784,9 +985,13 @@ describe("SubagentManager", () => {
       });
 
       it("does not let onComplete errors turn a completed agent into a failed run", async () => {
-        ({ manager } = createManager({ observer: { onSubagentRunFinished: () => {
-          throw new Error("stale extension context");
-        } } }));
+        ({ manager } = createManager({
+          observer: {
+            onSubagentRunFinished: () => {
+              throw new Error("stale extension context");
+            },
+          },
+        }));
 
         const id = spawnBg(manager);
         await expect(manager.getRecord(id)!.promise).resolves.toBeUndefined();
@@ -804,7 +1009,9 @@ describe("SubagentManager", () => {
 
       it("fires onSubagentCreated when a background agent is spawned", () => {
         const onCreated = vi.fn();
-        ({ manager } = createManager({ observer: { onSubagentCreated: onCreated } }));
+        ({ manager } = createManager({
+          observer: { onSubagentCreated: onCreated },
+        }));
 
         const id = manager.spawn(STUB_SNAPSHOT, "general-purpose", "test", {
           description: "test agent",
@@ -819,7 +1026,9 @@ describe("SubagentManager", () => {
 
       it("does not fire onSubagentCreated for foreground agents", async () => {
         const onCreated = vi.fn();
-        ({ manager } = createManager({ observer: { onSubagentCreated: onCreated } }));
+        ({ manager } = createManager({
+          observer: { onSubagentCreated: onCreated },
+        }));
 
         await manager.spawnAndWait(STUB_SNAPSHOT, "general-purpose", "test", {
           description: "foreground agent",
@@ -829,9 +1038,13 @@ describe("SubagentManager", () => {
       });
 
       it("does not let a throwing run-started observer fail the run", async () => {
-        ({ manager } = createManager({ observer: { onSubagentRunStarted: () => {
-          throw new Error("stale extension context");
-        } } }));
+        ({ manager } = createManager({
+          observer: {
+            onSubagentRunStarted: () => {
+              throw new Error("stale extension context");
+            },
+          },
+        }));
 
         const id = spawnBg(manager);
         await expect(manager.getRecord(id)!.promise).resolves.toBeUndefined();
@@ -843,8 +1056,12 @@ describe("SubagentManager", () => {
         const callOrder: string[] = [];
         ({ manager } = createManager({
           observer: {
-            onSubagentCreated: () => { callOrder.push("created"); },
-            onSubagentRunStarted: () => { callOrder.push("started"); },
+            onSubagentCreated: () => {
+              callOrder.push("created");
+            },
+            onSubagentRunStarted: () => {
+              callOrder.push("started");
+            },
           },
         }));
 
@@ -985,11 +1202,16 @@ describe("SubagentManager", () => {
         const { factory, stub } = createSessionFactory();
         const resumed = Promise.withResolvers<TurnLoopResult>();
         stub.runTurnLoop
-          .mockResolvedValueOnce(turnLoopResult({ responseText: "Run A result." }))
+          .mockResolvedValueOnce(
+            turnLoopResult({ responseText: "Run A result." }),
+          )
           .mockReturnValueOnce(resumed.promise);
         ({ manager } = createManager({
           createSubagentSession: factory,
-          observer: { onSubagentRunFinished: (r, run) => notifications.sendCompletion(r, run) },
+          observer: {
+            onSubagentRunFinished: (r, run) =>
+              notifications.sendCompletion(r, run),
+          },
         }));
         notifications.onParentAgentStart();
         const id = spawnBgWithToolCall(manager, "tc-1");
@@ -998,7 +1220,9 @@ describe("SubagentManager", () => {
 
         // Run A's nudge is withheld; a background resume replaces A while the
         // parent's run is still active, and is still running at the flush.
-        expect(manager.startResume(id, "continue", { background: true }).kind).toBe("started");
+        expect(
+          manager.startResume(id, "continue", { background: true }).kind,
+        ).toBe("started");
         notifications.onParentAgentSettled();
 
         expect(sendMessage).not.toHaveBeenCalled();
@@ -1008,9 +1232,13 @@ describe("SubagentManager", () => {
 
       it("onComplete is called for foreground agents", async () => {
         let onCompleteCalled = false;
-        ({ manager } = createManager({ observer: { onSubagentRunFinished: () => {
-          onCompleteCalled = true;
-        } } }));
+        ({ manager } = createManager({
+          observer: {
+            onSubagentRunFinished: () => {
+              onCompleteCalled = true;
+            },
+          },
+        }));
 
         await spawnFg(manager);
 
@@ -1057,7 +1285,10 @@ describe("SubagentManager", () => {
 
       it("does not keep the process alive on its own", () => {
         // An unref'd timer is not an active resource: it keeps nothing alive.
-        const activeTimers = () => process.getActiveResourcesInfo().filter((resource) => resource === "Timeout").length;
+        const activeTimers = () =>
+          process
+            .getActiveResourcesInfo()
+            .filter((resource) => resource === "Timeout").length;
         const before = activeTimers();
 
         ({ manager } = createManager());
@@ -1086,7 +1317,10 @@ describe("SubagentManager", () => {
 
       it("clearCompleted does not remove running or queued agents", async () => {
         // Use maxConcurrent=1 to keep second agent queued; factory never resolves
-        ({ manager } = createManager({ getMaxConcurrent: () => 1, createSubagentSession: createBlockingFactory() }));
+        ({ manager } = createManager({
+          getMaxConcurrent: () => 1,
+          createSubagentSession: createBlockingFactory(),
+        }));
 
         const id1 = spawnBg(manager, "test1", "running agent");
         // Second agent should be queued (limit=1)
@@ -1140,7 +1374,8 @@ describe("SubagentManager", () => {
       /** A manager holding one completed agent whose teardown the test controls. */
       async function seedGatedTeardown() {
         const { factory, stub } = createSessionFactory();
-        const teardown = Promise.withResolvers<void>(); // eslint-disable-line @typescript-eslint/no-invalid-void-type -- Promise.withResolvers<void> is valid; rule does not allow void in generic fn call type args
+        // eslint-disable-next-line @typescript-eslint/no-invalid-void-type -- The rule rejects void here.
+        const teardown = Promise.withResolvers<void>();
         stub.dispose = vi.fn((): Promise<void> => teardown.promise);
         ({ manager } = createManager({ createSubagentSession: factory }));
         const id = spawnBg(manager);
@@ -1190,12 +1425,15 @@ describe("SubagentManager", () => {
 
       it("dispose tears down every record even when one teardown rejects", async () => {
         const failing = createSessionFactory();
-        failing.stub.dispose = vi.fn((): Promise<void> => Promise.reject(new Error("teardown failed")));
+        failing.stub.dispose = vi.fn((): Promise<void> =>
+          Promise.reject(new Error("teardown failed")),
+        );
         const healthy = createSessionFactory();
         const factories = [failing.factory, healthy.factory];
         ({ manager } = createManager({
-          createSubagentSession: vi.fn(async (params: CreateSubagentSessionParams) =>
-            (factories.shift() ?? healthy.factory)(params),
+          createSubagentSession: vi.fn(
+            async (params: CreateSubagentSessionParams) =>
+              (factories.shift() ?? healthy.factory)(params),
           ),
         }));
 
@@ -1234,10 +1472,19 @@ describe("SubagentManager", () => {
       /** Spawn a background agent over a session factory and await its completion. */
       async function spawnCompleted(
         outputFile: string | undefined = "/tasks/agent.jsonl",
-        getRetentionPolicy?: () => { consumedSessionRetentionMinutes: number; unconsumedSessionRetentionMinutes: number },
+        getRetentionPolicy?: () => {
+          consumedSessionRetentionMinutes: number;
+          unconsumedSessionRetentionMinutes: number;
+        },
       ): Promise<string> {
-        const { factory } = createSessionFactory(createMockSession(), outputFile);
-        ({ manager } = createManager({ createSubagentSession: factory, getRetentionPolicy }));
+        const { factory } = createSessionFactory(
+          createMockSession(),
+          outputFile,
+        );
+        ({ manager } = createManager({
+          createSubagentSession: factory,
+          getRetentionPolicy,
+        }));
         const id = spawnBg(manager, "test", "investigate the bug");
         await manager.getRecord(id)!.promise;
         return id;
@@ -1279,13 +1526,22 @@ describe("SubagentManager", () => {
       });
 
       it("never releases a running or queued agent's session", async () => {
-        ({ manager } = createManager({ getMaxConcurrent: () => 1, createSubagentSession: createBlockingFactory() }));
+        ({ manager } = createManager({
+          getMaxConcurrent: () => 1,
+          createSubagentSession: createBlockingFactory(),
+        }));
         const runningId = spawnBg(manager, "t1");
         const queuedId = spawnBg(manager, "t2");
         expect(manager.getRecord(runningId)!.status).toBe("running");
         expect(manager.getRecord(queuedId)!.status).toBe("queued");
-        const runRelease = vi.spyOn(manager.getRecord(runningId)!, "releaseSession");
-        const queueRelease = vi.spyOn(manager.getRecord(queuedId)!, "releaseSession");
+        const runRelease = vi.spyOn(
+          manager.getRecord(runningId)!,
+          "releaseSession",
+        );
+        const queueRelease = vi.spyOn(
+          manager.getRecord(queuedId)!,
+          "releaseSession",
+        );
 
         vi.spyOn(Date, "now").mockReturnValue(Date.now() + 10_000 * 60_000);
         runSweep();
@@ -1341,7 +1597,9 @@ describe("SubagentManager", () => {
       });
 
       it("record.subagentSession is undefined before the session is created", () => {
-        ({ manager } = createManager({ createSubagentSession: createBlockingFactory() }));
+        ({ manager } = createManager({
+          createSubagentSession: createBlockingFactory(),
+        }));
 
         const id = spawnBg(manager);
         const record = manager.getRecord(id)!;
@@ -1361,12 +1619,18 @@ describe("SubagentManager", () => {
 
       it("spawn initializes lifetimeUsage to zeros and compactionCount to 0", () => {
         // Factory never resolves — we just want to inspect the record at spawn time.
-        ({ manager } = createManager({ createSubagentSession: createBlockingFactory() }));
+        ({ manager } = createManager({
+          createSubagentSession: createBlockingFactory(),
+        }));
 
         const id = spawnBg(manager);
         const record = manager.getRecord(id)!;
 
-        expect(record.lifetimeUsage).toEqual({ input: 0, output: 0, cacheWrite: 0 });
+        expect(record.lifetimeUsage).toEqual({
+          input: 0,
+          output: 0,
+          cacheWrite: 0,
+        });
         expect(record.compactionCount).toBe(0);
 
         manager.abort(id);
@@ -1378,8 +1642,20 @@ describe("SubagentManager", () => {
         const session = createMockSession();
         const { factory, stub } = createSessionFactory(session);
         stub.runTurnLoop.mockImplementation(async () => {
-          session.emit({ type: "message_end", message: { role: "assistant", usage: { input: 100, output: 50, cacheWrite: 10 } } });
-          session.emit({ type: "message_end", message: { role: "assistant", usage: { input: 200, output: 80, cacheWrite: 20 } } });
+          session.emit({
+            type: "message_end",
+            message: {
+              role: "assistant",
+              usage: { input: 100, output: 50, cacheWrite: 10 },
+            },
+          });
+          session.emit({
+            type: "message_end",
+            message: {
+              role: "assistant",
+              usage: { input: 200, output: 80, cacheWrite: 20 },
+            },
+          });
           return turnLoopResult({ responseText: "done" });
         });
         ({ manager } = createManager({ createSubagentSession: factory }));
@@ -1388,7 +1664,9 @@ describe("SubagentManager", () => {
         await manager.getRecord(id)!.promise;
 
         expect(manager.getRecord(id)!.lifetimeUsage).toEqual({
-          input: 300, output: 130, cacheWrite: 30,
+          input: 300,
+          output: 130,
+          cacheWrite: 30,
         });
       });
 
@@ -1400,14 +1678,32 @@ describe("SubagentManager", () => {
         stub.runTurnLoop.mockImplementation(async () => {
           // Compaction fires while the agent is still running — the record passed to
           // onCompact should reflect the just-incremented count.
-          session.emit({ type: "compaction_end", aborted: false, result: { tokensBefore: 12345 }, reason: "threshold" });
-          session.emit({ type: "compaction_end", aborted: false, result: { tokensBefore: 22222 }, reason: "manual" });
+          session.emit({
+            type: "compaction_end",
+            aborted: false,
+            result: { tokensBefore: 12345 },
+            reason: "threshold",
+          });
+          session.emit({
+            type: "compaction_end",
+            aborted: false,
+            result: { tokensBefore: 22222 },
+            reason: "manual",
+          });
           return turnLoopResult({ responseText: "done" });
         });
 
-        ({ manager } = createManager({ createSubagentSession: factory, observer: { onSubagentCompacted: (record, info) => {
-          compactSeen.push({ count: record.compactionCount, reason: info.reason });
-        } } }));
+        ({ manager } = createManager({
+          createSubagentSession: factory,
+          observer: {
+            onSubagentCompacted: (record, info) => {
+              compactSeen.push({
+                count: record.compactionCount,
+                reason: info.reason,
+              });
+            },
+          },
+        }));
 
         const id = spawnBg(manager);
         await manager.getRecord(id)!.promise;
@@ -1435,12 +1731,20 @@ describe("SubagentManager", () => {
         });
 
         // Pre-resume: lifetimeUsage from spawn was zero (run did not emit usage events)
-        expect(manager.getRecord(id)!.lifetimeUsage).toEqual({ input: 0, output: 0, cacheWrite: 0 });
+        expect(manager.getRecord(id)!.lifetimeUsage).toEqual({
+          input: 0,
+          output: 0,
+          cacheWrite: 0,
+        });
         expect(manager.getRecord(id)!.compactionCount).toBe(0);
 
         await manager.resume(id, "more", { background: true });
 
-        expect(manager.getRecord(id)!.lifetimeUsage).toEqual({ input: 70, output: 30, cacheWrite: 5 });
+        expect(manager.getRecord(id)!.lifetimeUsage).toEqual({
+          input: 70,
+          output: 30,
+          cacheWrite: 5,
+        });
         expect(manager.getRecord(id)!.compactionCount).toBe(1);
       });
     });
@@ -1453,15 +1757,28 @@ describe("SubagentManager", () => {
       });
 
       it("passes defaultMaxTurns and wrapUpTurns from getRunConfig to the session's turn limits", async () => {
-        const getRunConfig = vi.fn(() => ({ defaultMaxTurns: 10, wrapUpTurns: 3, midRunUpdates: true }));
+        const getRunConfig = vi.fn(() => ({
+          defaultMaxTurns: 10,
+          wrapUpTurns: 3,
+          midRunUpdates: true,
+        }));
         const { factory } = createSessionFactory();
-        ({ manager } = createManager({ getRunConfig, createSubagentSession: factory }));
+        ({ manager } = createManager({
+          getRunConfig,
+          createSubagentSession: factory,
+        }));
 
         const id = spawnBg(manager);
         await manager.getRecord(id)!.promise;
 
         expect(factory).toHaveBeenCalledWith(
-          expect.objectContaining({ turnLimits: { maxTurns: undefined, defaultMaxTurns: 10, wrapUpTurns: 3 } }),
+          expect.objectContaining({
+            turnLimits: {
+              maxTurns: undefined,
+              defaultMaxTurns: 10,
+              wrapUpTurns: 3,
+            },
+          }),
         );
       });
 
@@ -1473,7 +1790,13 @@ describe("SubagentManager", () => {
         await manager.getRecord(id)!.promise;
 
         expect(factory).toHaveBeenCalledWith(
-          expect.objectContaining({ turnLimits: { maxTurns: undefined, defaultMaxTurns: undefined, wrapUpTurns: undefined } }),
+          expect.objectContaining({
+            turnLimits: {
+              maxTurns: undefined,
+              defaultMaxTurns: undefined,
+              wrapUpTurns: undefined,
+            },
+          }),
         );
       });
     });
@@ -1492,14 +1815,21 @@ describe("SubagentManager", () => {
         manager.spawn(STUB_SNAPSHOT, "general-purpose", "test", {
           description: "test",
           background: { kind: "explicit", isBackground: true },
-          parentSession: { parentSessionFile: "/sessions/parent.jsonl", parentSessionId: "parent-session-123" },
+          parentSession: {
+            parentSessionFile: "/sessions/parent.jsonl",
+            parentSessionId: "parent-session-123",
+          },
         });
 
         await vi.waitFor(() => expect(factory).toHaveBeenCalled());
 
         const params = vi.mocked(factory).mock.calls[0][0];
-        expect(params.parentSession?.parentSessionFile).toBe("/sessions/parent.jsonl");
-        expect(params.parentSession?.parentSessionId).toBe("parent-session-123");
+        expect(params.parentSession?.parentSessionFile).toBe(
+          "/sessions/parent.jsonl",
+        );
+        expect(params.parentSession?.parentSessionId).toBe(
+          "parent-session-123",
+        );
       });
     });
   });
@@ -1528,73 +1858,112 @@ describe("SubagentManager", () => {
 
       const id = spawnBg(manager);
       await manager.getRecord(id)!.promise;
-      stub.runTurnLoop.mockResolvedValue(turnLoopResult({ responseText: "second" }));
+      stub.runTurnLoop.mockResolvedValue(
+        turnLoopResult({ responseText: "second" }),
+      );
 
       await manager.resume(id, "continue", { background: true });
 
       expect(stub.runTurnLoop).toHaveBeenCalledTimes(2);
-      expect(stub.runTurnLoop).toHaveBeenLastCalledWith("continue", expect.objectContaining({ signal: expect.any(AbortSignal) }));
+      expect(stub.runTurnLoop).toHaveBeenLastCalledWith(
+        "continue",
+        expect.objectContaining({ signal: expect.any(AbortSignal) }),
+      );
       expect(manager.getRecord(id)!.result).toBe("second");
     });
 
     it("reports a background agent's resumed run finishing, with its kind", async () => {
-      const onSubagentRunFinished = vi.fn<SubagentManagerObserver["onSubagentRunFinished"]>();
+      const onSubagentRunFinished =
+        vi.fn<SubagentManagerObserver["onSubagentRunFinished"]>();
       const { factory, stub } = createSessionFactory();
-      ({ manager } = createManager({ createSubagentSession: factory, observer: { onSubagentRunFinished } }));
+      ({ manager } = createManager({
+        createSubagentSession: factory,
+        observer: { onSubagentRunFinished },
+      }));
 
       const id = spawnBg(manager);
       await manager.getRecord(id)!.promise;
-      stub.runTurnLoop.mockResolvedValue(turnLoopResult({ responseText: "second" }));
+      stub.runTurnLoop.mockResolvedValue(
+        turnLoopResult({ responseText: "second" }),
+      );
       await manager.resume(id, "continue", { background: true });
 
       expect(onSubagentRunFinished).toHaveBeenCalledTimes(2);
-      expect(onSubagentRunFinished.mock.calls.map(([record, run]) => [record, run.kind])).toEqual([
+      expect(
+        onSubagentRunFinished.mock.calls.map(([record, run]) => [
+          record,
+          run.kind,
+        ]),
+      ).toEqual([
         [manager.getRecord(id), "initial"],
         [manager.getRecord(id), "resume"],
       ]);
-      expect(onSubagentRunFinished).toHaveBeenLastCalledWith(manager.getRecord(id), manager.getRecord(id)!.latestRun);
+      expect(onSubagentRunFinished).toHaveBeenLastCalledWith(
+        manager.getRecord(id),
+        manager.getRecord(id)!.latestRun,
+      );
     });
 
     it("reports a foreground agent's resumed run finishing, with its kind", async () => {
       const onSubagentRunFinished = vi.fn();
       const { factory, stub } = createSessionFactory();
-      ({ manager } = createManager({ createSubagentSession: factory, observer: { onSubagentRunFinished } }));
+      ({ manager } = createManager({
+        createSubagentSession: factory,
+        observer: { onSubagentRunFinished },
+      }));
 
       const record = await spawnFg(manager);
-      stub.runTurnLoop.mockResolvedValue(turnLoopResult({ responseText: "second" }));
+      stub.runTurnLoop.mockResolvedValue(
+        turnLoopResult({ responseText: "second" }),
+      );
       await manager.resume(record.id, "continue", { background: true });
 
       // A resumed foreground run is a terminal transition like any other; whether
       // the parent is told is the notification layer's call, not this seam's.
       expect(onSubagentRunFinished).toHaveBeenCalledTimes(2);
-      expect(onSubagentRunFinished).toHaveBeenLastCalledWith(record, record.latestRun);
+      expect(onSubagentRunFinished).toHaveBeenLastCalledWith(
+        record,
+        record.latestRun,
+      );
       expect(record.latestRun.kind).toBe("resume");
     });
 
     it("reports an aborted run's late finish as that run, not the resume that replaced it", async () => {
-      const onSubagentRunFinished = vi.fn<SubagentManagerObserver["onSubagentRunFinished"]>();
+      const onSubagentRunFinished =
+        vi.fn<SubagentManagerObserver["onSubagentRunFinished"]>();
       const { factory, stub } = createSessionFactory();
       // The first loop returns only once released, after the resume has started.
       const first = Promise.withResolvers<TurnLoopResult>();
       const second = Promise.withResolvers<TurnLoopResult>();
-      stub.runTurnLoop.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
-      ({ manager } = createManager({ createSubagentSession: factory, observer: { onSubagentRunFinished } }));
+      stub.runTurnLoop
+        .mockReturnValueOnce(first.promise)
+        .mockReturnValueOnce(second.promise);
+      ({ manager } = createManager({
+        createSubagentSession: factory,
+        observer: { onSubagentRunFinished },
+      }));
       const id = spawnBg(manager);
       await vi.waitFor(() => expect(stub.runTurnLoop).toHaveBeenCalledOnce());
       const record = manager.getRecord(id)!;
       const aborted = record.latestRun;
 
       expect(manager.abort(id)).toBe(true);
-      expect(manager.startResume(id, "continue", { background: true }).kind).toBe("started");
+      expect(
+        manager.startResume(id, "continue", { background: true }).kind,
+      ).toBe("started");
       first.resolve(turnLoopResult({ responseText: "late answer" }));
-      await vi.waitFor(() => expect(onSubagentRunFinished).toHaveBeenCalledOnce());
+      await vi.waitFor(() =>
+        expect(onSubagentRunFinished).toHaveBeenCalledOnce(),
+      );
 
-      expect(onSubagentRunFinished).toHaveBeenCalledExactlyOnceWith(record, aborted);
+      expect(onSubagentRunFinished).toHaveBeenCalledExactlyOnceWith(
+        record,
+        aborted,
+      );
       expect([aborted.status, record.status]).toEqual(["stopped", "running"]);
       second.resolve(turnLoopResult({ responseText: "resumed answer" }));
       await record.promise;
     });
-
   });
 
   describe("registerWorkspaceProvider", () => {
@@ -1648,23 +2017,30 @@ describe("SubagentManager", () => {
 
       await spawnFg(manager);
 
-      expect(provider.prepare).toHaveBeenCalledWith(expect.objectContaining({ baseCwd: "/session/b" }));
+      expect(provider.prepare).toHaveBeenCalledWith(
+        expect.objectContaining({ baseCwd: "/session/b" }),
+      );
     });
 
     it("relays a held workspace's notice to the manager observer when the session is released", async () => {
-      const onSubagentWorkspaceNotice = vi.fn<(record: Subagent, notice: string) => void>();
+      const onSubagentWorkspaceNotice =
+        vi.fn<(record: Subagent, notice: string) => void>();
       const notice = "\n\n---\nChanges saved to branch `pi-agent-1`.";
       const stub = createSubagentSessionStub();
       let askParent: ((question: string) => void) | undefined;
       stub.runTurnLoop.mockImplementation(() => {
         askParent?.("Which config?");
-        return Promise.resolve(turnLoopResult({ responseText: "Mapped them." }));
+        return Promise.resolve(
+          turnLoopResult({ responseText: "Mapped them." }),
+        );
       });
       ({ manager } = createManager({
-        createSubagentSession: vi.fn(async (params: CreateSubagentSessionParams) => {
-          askParent = params.askParent;
-          return toSubagentSession(stub);
-        }),
+        createSubagentSession: vi.fn(
+          async (params: CreateSubagentSessionParams) => {
+            askParent = params.askParent;
+            return toSubagentSession(stub);
+          },
+        ),
         observer: { onSubagentWorkspaceNotice },
       }));
       manager.registerWorkspaceProvider({
@@ -1682,7 +2058,10 @@ describe("SubagentManager", () => {
       await record.promise;
       await record.releaseSession();
 
-      expect(onSubagentWorkspaceNotice).toHaveBeenCalledExactlyOnceWith(record, notice);
+      expect(onSubagentWorkspaceNotice).toHaveBeenCalledExactlyOnceWith(
+        record,
+        notice,
+      );
     });
 
     it("stale disposer does not evict a later provider", () => {
@@ -1711,19 +2090,27 @@ describe("SubagentManager", () => {
       it("reports an id no record answers to", async () => {
         ({ manager } = createManager());
 
-        expect(await manager.resume("nope", "continue", { background: true })).toEqual({
+        expect(
+          await manager.resume("nope", "continue", { background: true }),
+        ).toEqual({
           kind: "refused",
           reason: "unknown-agent",
         });
       });
 
       it("reports a run that has not settled", async () => {
-        ({ manager } = createManager({ createSubagentSession: createBlockingFactory() }));
+        ({ manager } = createManager({
+          createSubagentSession: createBlockingFactory(),
+        }));
         const id = spawnBg(manager);
 
-        await vi.waitFor(() => expect(manager.getRecord(id)!.status).toBe("running"));
+        await vi.waitFor(() =>
+          expect(manager.getRecord(id)!.status).toBe("running"),
+        );
 
-        expect(await manager.resume(id, "continue", { background: true })).toEqual({
+        expect(
+          await manager.resume(id, "continue", { background: true }),
+        ).toEqual({
           kind: "refused",
           reason: "still-running",
         });
@@ -1736,7 +2123,9 @@ describe("SubagentManager", () => {
         await manager.getRecord(id)!.promise;
         await manager.getRecord(id)!.releaseSession();
 
-        expect(await manager.resume(id, "continue", { background: true })).toEqual({
+        expect(
+          await manager.resume(id, "continue", { background: true }),
+        ).toEqual({
           kind: "refused",
           reason: "session-released",
         });
@@ -1745,11 +2134,15 @@ describe("SubagentManager", () => {
       it("reports a workspace torn down at run end, which the old guard let through", async () => {
         const { factory } = createSessionFactory();
         ({ manager } = createManager({ createSubagentSession: factory }));
-        manager.registerWorkspaceProvider(makeWorkspaceProvider(makeWorkspace("/ws/dir")));
+        manager.registerWorkspaceProvider(
+          makeWorkspaceProvider(makeWorkspace("/ws/dir")),
+        );
         const id = spawnBg(manager);
         await manager.getRecord(id)!.promise;
 
-        expect(await manager.resume(id, "continue", { background: true })).toEqual({
+        expect(
+          await manager.resume(id, "continue", { background: true }),
+        ).toEqual({
           kind: "refused",
           reason: "workspace-disposed",
         });
@@ -1775,9 +2168,13 @@ describe("SubagentManager", () => {
         ({ manager } = createManager({ createSubagentSession: factory }));
         const id = spawnBg(manager);
         await manager.getRecord(id)!.promise;
-        stub.runTurnLoop.mockResolvedValue(turnLoopResult({ responseText: "second" }));
+        stub.runTurnLoop.mockResolvedValue(
+          turnLoopResult({ responseText: "second" }),
+        );
 
-        expect(await manager.resume(id, "continue", { background: true })).toEqual({
+        expect(
+          await manager.resume(id, "continue", { background: true }),
+        ).toEqual({
           kind: "resumed",
           record: manager.getRecord(id),
         });
@@ -1790,7 +2187,9 @@ describe("SubagentManager", () => {
         await manager.getRecord(id)!.promise;
         stub.runTurnLoop.mockRejectedValue(new Error("resume exploded"));
 
-        const outcome = await manager.resume(id, "continue", { background: true });
+        const outcome = await manager.resume(id, "continue", {
+          background: true,
+        });
 
         expect(outcome.kind).toBe("resumed");
         expect(manager.getRecord(id)!.status).toBe("error");
@@ -1801,7 +2200,9 @@ describe("SubagentManager", () => {
         ({ manager } = createManager({ createSubagentSession: factory }));
         const id = spawnBg(manager);
         await manager.getRecord(id)!.promise;
-        stub.runTurnLoop.mockResolvedValue(turnLoopResult({ responseText: "second" }));
+        stub.runTurnLoop.mockResolvedValue(
+          turnLoopResult({ responseText: "second" }),
+        );
 
         await manager.resume(id, "continue", { background: true });
 
@@ -1819,7 +2220,10 @@ describe("SubagentManager", () => {
         const { promise, resolve } = Promise.withResolvers<TurnLoopResult>();
         stub.runTurnLoop.mockReturnValue(promise);
 
-        const resumed = manager.resume(id, "continue", { background: false, claimOutcome: true });
+        const resumed = manager.resume(id, "continue", {
+          background: false,
+          claimOutcome: true,
+        });
         await vi.waitFor(() => expect(stub.runTurnLoop).toHaveBeenCalled());
 
         expect(record.claimed).toBe(true);
@@ -1834,16 +2238,24 @@ describe("SubagentManager", () => {
           createSubagentSession: factory,
           observer: {
             onSubagentRunStarted: (_r, kind) => calls.push(`${kind} started`),
-            onSubagentRunFinished: (_r, run) => calls.push(`${run.kind} finished`),
+            onSubagentRunFinished: (_r, run) =>
+              calls.push(`${run.kind} finished`),
           },
         }));
         const id = spawnBg(manager);
         await manager.getRecord(id)!.promise;
-        stub.runTurnLoop.mockResolvedValue(turnLoopResult({ responseText: "second" }));
+        stub.runTurnLoop.mockResolvedValue(
+          turnLoopResult({ responseText: "second" }),
+        );
 
         await manager.resume(id, "continue", { background: true });
 
-        expect(calls).toEqual(["initial started", "initial finished", "resume started", "resume finished"]);
+        expect(calls).toEqual([
+          "initial started",
+          "initial finished",
+          "resume started",
+          "resume finished",
+        ]);
       });
 
       it("runs the resumed turn loop under the record's own lever", async () => {
@@ -1852,17 +2264,22 @@ describe("SubagentManager", () => {
         ({ manager } = createManager({ createSubagentSession: factory }));
         const id = spawnBg(manager);
         await manager.getRecord(id)!.promise;
-        stub.runTurnLoop.mockImplementation((_prompt: string, opts: { signal?: AbortSignal }) => {
-          loopSignal = opts.signal;
-          return Promise.resolve(turnLoopResult({ responseText: "second" }));
-        });
+        stub.runTurnLoop.mockImplementation(
+          (_prompt: string, opts: { signal?: AbortSignal }) => {
+            loopSignal = opts.signal;
+            return Promise.resolve(turnLoopResult({ responseText: "second" }));
+          },
+        );
         const signal = new AbortController().signal;
 
         await manager.resume(id, "continue", { background: true, signal });
 
         // The caller's signal is wired through the record's abort(), so the loop
         // runs under the one lever abort(id) can also pull.
-        expect(stub.runTurnLoop).toHaveBeenLastCalledWith("continue", expect.objectContaining({ signal: expect.any(AbortSignal) }));
+        expect(stub.runTurnLoop).toHaveBeenLastCalledWith(
+          "continue",
+          expect.objectContaining({ signal: expect.any(AbortSignal) }),
+        );
         expect(loopSignal).not.toBe(signal);
       });
 
@@ -1872,14 +2289,19 @@ describe("SubagentManager", () => {
         ({ manager } = createManager({ createSubagentSession: factory }));
         const id = spawnBg(manager);
         await manager.getRecord(id)!.promise;
-        stub.runTurnLoop.mockImplementation((_prompt: string, opts: { signal?: AbortSignal }) => {
-          abortedAtEntry = opts.signal?.aborted;
-          return Promise.resolve(turnLoopResult({ responseText: "" }));
-        });
+        stub.runTurnLoop.mockImplementation(
+          (_prompt: string, opts: { signal?: AbortSignal }) => {
+            abortedAtEntry = opts.signal?.aborted;
+            return Promise.resolve(turnLoopResult({ responseText: "" }));
+          },
+        );
         const controller = new AbortController();
         controller.abort();
 
-        const outcome = await manager.resume(id, "continue", { background: true, signal: controller.signal });
+        const outcome = await manager.resume(id, "continue", {
+          background: true,
+          signal: controller.signal,
+        });
 
         expect(outcome.kind).toBe("resumed");
         expect(abortedAtEntry).toBe(true);
@@ -1893,13 +2315,15 @@ describe("SubagentManager", () => {
         await manager.getRecord(id)!.promise;
         const gate = Promise.withResolvers<TurnLoopResult>();
         let signalled = false;
-        stub.runTurnLoop.mockImplementation((_prompt: string, { signal }: { signal?: AbortSignal }) => {
-          signal?.addEventListener("abort", () => {
-            signalled = true;
-            gate.resolve(turnLoopResult({ responseText: "partial answer" }));
-          });
-          return gate.promise;
-        });
+        stub.runTurnLoop.mockImplementation(
+          (_prompt: string, { signal }: { signal?: AbortSignal }) => {
+            signal?.addEventListener("abort", () => {
+              signalled = true;
+              gate.resolve(turnLoopResult({ responseText: "partial answer" }));
+            });
+            return gate.promise;
+          },
+        );
 
         const resumed = manager.resume(id, "continue", { background: true });
         await vi.waitFor(() => expect(stub.runTurnLoop).toHaveBeenCalled());
@@ -1925,7 +2349,9 @@ describe("SubagentManager", () => {
           createSubagentSession: factory,
           observer: {
             onSubagentRunFinished: (r, run) => {
-              if (run.kind === "resume") notifications.sendCompletion(r, run);
+              if (run.kind === "resume") {
+                notifications.sendCompletion(r, run);
+              }
             },
           },
         }));
@@ -1942,7 +2368,10 @@ describe("SubagentManager", () => {
 
       it("announces an unclaimed resume of an agent a claimed resume delivered", async () => {
         const record = await spawnFg(manager);
-        await manager.resume(record.id, "first answer", { background: false, claimOutcome: true });
+        await manager.resume(record.id, "first answer", {
+          background: false,
+          claimOutcome: true,
+        });
 
         await manager.resume(record.id, "second answer", { background: true });
 
@@ -1965,14 +2394,25 @@ describe("SubagentManager", () => {
             // subagents:completed handler can, before the waiter wakes.
             onSubagentRunFinished: (r, run) => {
               notifications.sendCompletion(r, run);
-              if (run.kind === "initial") resumeOutcome = manager.resume(r.id, "continue", { background: false, claimOutcome: true });
+              if (run.kind === "initial") {
+                resumeOutcome = manager.resume(r.id, "continue", {
+                  background: false,
+                  claimOutcome: true,
+                });
+              }
             },
           },
         }));
         const id = spawnBg(manager);
         const waiter = new GetResultTool(manager, defaultRegistry());
 
-        await waiter.execute("tc-1", { agent_id: id, wait: true }, new AbortController().signal, undefined, STUB_CTX);
+        await waiter.execute(
+          "tc-1",
+          { agent_id: id, wait: true },
+          new AbortController().signal,
+          undefined,
+          STUB_CTX,
+        );
         resumed.resolve(turnLoopResult({ responseText: "second" }));
         await resumeOutcome;
 
@@ -1983,7 +2423,10 @@ describe("SubagentManager", () => {
       it("still announces nothing for a claimed resume", async () => {
         const record = await spawnFg(manager);
 
-        await manager.resume(record.id, "continue", { background: false, claimOutcome: true });
+        await manager.resume(record.id, "continue", {
+          background: false,
+          claimOutcome: true,
+        });
 
         expect(sendMessage).not.toHaveBeenCalled();
       });
@@ -2018,7 +2461,9 @@ describe("SubagentManager", () => {
     it("refuses an id no record answers to", () => {
       ({ manager } = createManager());
 
-      expect(manager.startResume("nope", "continue", { background: true })).toEqual({ kind: "refused", reason: "unknown-agent" });
+      expect(
+        manager.startResume("nope", "continue", { background: true }),
+      ).toEqual({ kind: "refused", reason: "unknown-agent" });
     });
 
     it("refuses a run that has not settled, starting no turn loop", async () => {
@@ -2030,7 +2475,9 @@ describe("SubagentManager", () => {
       const id = spawnBg(manager);
       await vi.waitFor(() => expect(stub.runTurnLoop).toHaveBeenCalled());
 
-      expect(manager.startResume(id, "continue", { background: true })).toEqual({ kind: "refused", reason: "still-running" });
+      expect(manager.startResume(id, "continue", { background: true })).toEqual(
+        { kind: "refused", reason: "still-running" },
+      );
       // The first run's loop, still in flight, alone.
       expect(stub.runTurnLoop).toHaveBeenCalledOnce();
     });
@@ -2068,7 +2515,12 @@ describe("resolveRetentionWindow", () => {
     it("holds for the long window, measured from completion", () => {
       expect(
         resolveRetentionWindow(
-          { consumed: false, completedAt: 5_000, consumedAt: undefined, pendingQuestion: undefined },
+          {
+            consumed: false,
+            completedAt: 5_000,
+            consumedAt: undefined,
+            pendingQuestion: undefined,
+          },
           policy,
         ),
       ).toEqual({ referenceAt: 5_000, windowMinutes: 720 });
@@ -2077,7 +2529,12 @@ describe("resolveRetentionWindow", () => {
     it("measures from zero when the record has no completion time", () => {
       expect(
         resolveRetentionWindow(
-          { consumed: false, completedAt: undefined, consumedAt: undefined, pendingQuestion: undefined },
+          {
+            consumed: false,
+            completedAt: undefined,
+            consumedAt: undefined,
+            pendingQuestion: undefined,
+          },
           policy,
         ),
       ).toEqual({ referenceAt: 0, windowMinutes: 720 });
@@ -2088,7 +2545,12 @@ describe("resolveRetentionWindow", () => {
     it("holds for the short window, measured from collection", () => {
       expect(
         resolveRetentionWindow(
-          { consumed: true, completedAt: 5_000, consumedAt: 9_000, pendingQuestion: undefined },
+          {
+            consumed: true,
+            completedAt: 5_000,
+            consumedAt: 9_000,
+            pendingQuestion: undefined,
+          },
           policy,
         ),
       ).toEqual({ referenceAt: 9_000, windowMinutes: 10 });
@@ -2097,7 +2559,12 @@ describe("resolveRetentionWindow", () => {
     it("measures from completion when that is the later of the two", () => {
       expect(
         resolveRetentionWindow(
-          { consumed: true, completedAt: 9_000, consumedAt: 5_000, pendingQuestion: undefined },
+          {
+            consumed: true,
+            completedAt: 9_000,
+            consumedAt: 5_000,
+            pendingQuestion: undefined,
+          },
           policy,
         ),
       ).toEqual({ referenceAt: 9_000, windowMinutes: 10 });
@@ -2108,7 +2575,12 @@ describe("resolveRetentionWindow", () => {
     it("holds for the long window, because the parent has not finished with it", () => {
       expect(
         resolveRetentionWindow(
-          { consumed: true, completedAt: 5_000, consumedAt: 9_000, pendingQuestion: "Which config wins?" },
+          {
+            consumed: true,
+            completedAt: 5_000,
+            consumedAt: 9_000,
+            pendingQuestion: "Which config wins?",
+          },
           policy,
         ),
       ).toEqual({ referenceAt: 5_000, windowMinutes: 720 });
@@ -2117,7 +2589,12 @@ describe("resolveRetentionWindow", () => {
     it("measures from completion rather than collection, as an uncollected outcome does", () => {
       expect(
         resolveRetentionWindow(
-          { consumed: true, completedAt: 9_000, consumedAt: 5_000, pendingQuestion: "Which config wins?" },
+          {
+            consumed: true,
+            completedAt: 9_000,
+            consumedAt: 5_000,
+            pendingQuestion: "Which config wins?",
+          },
           policy,
         ),
       ).toEqual({ referenceAt: 9_000, windowMinutes: 720 });

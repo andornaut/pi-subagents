@@ -6,9 +6,13 @@
  */
 
 import type { TuiMode } from "@earendil-works/pi-tui";
-import { AgentTypeRegistry } from "#src/config/agent-types";
+
+import type { AgentTypeRegistry } from "#src/config/agent-types";
 import type { Subagent } from "#src/lifecycle/subagent";
-import type { SubagentManager, SubagentManagerObserver } from "#src/lifecycle/subagent-manager";
+import type {
+  SubagentManager,
+  SubagentManagerObserver,
+} from "#src/lifecycle/subagent-manager";
 import type { RunKind, RunOutcome } from "#src/lifecycle/subagent-run";
 import type { CompactionInfo } from "#src/types";
 import { ERROR_STATUSES, type Theme } from "#src/ui/display";
@@ -44,9 +48,13 @@ export function assembleWidgetState(
   let queuedCount = 0;
   let hasFinished = false;
   for (const a of agents) {
-    if (a.status === "running") { runningCount++; }
-    else if (a.status === "queued") { queuedCount++; }
-    else if (a.completedAt && shouldShowFinished(a.id, a.status)) { hasFinished = true; }
+    if (a.status === "running") {
+      runningCount++;
+    } else if (a.status === "queued") {
+      queuedCount++;
+    } else if (a.completedAt && shouldShowFinished(a.id, a.status)) {
+      hasFinished = true;
+    }
   }
   const hasActive = runningCount > 0 || queuedCount > 0;
   return { runningCount, queuedCount, hasFinished, hasActive };
@@ -67,7 +75,12 @@ export type UICtx = {
   setStatus(key: string, text: string | undefined): void;
   setWidget(
     key: string,
-    content: undefined | ((tui: TuiSurface, theme: Theme) => { render(): string[]; invalidate(): void }),
+    content:
+      | undefined
+      | ((
+          tui: TuiSurface,
+          theme: Theme,
+        ) => { render(): string[]; invalidate(): void }),
     options?: { placement?: "aboveEditor" | "belowEditor" },
   ): void;
 };
@@ -189,7 +202,9 @@ export class AgentWidget implements SubagentManagerObserver {
   /** Check if a finished agent should still be shown in the widget. */
   private shouldShowFinished(agentId: string, status: string): boolean {
     const age = this.finishedTurnAge.get(agentId) ?? 0;
-    const maxAge = ERROR_STATUSES.has(status) ? AgentWidget.ERROR_LINGER_TURNS : 1;
+    const maxAge = ERROR_STATUSES.has(status)
+      ? AgentWidget.ERROR_LINGER_TURNS
+      : 1;
     return age < maxAge;
   }
 
@@ -204,7 +219,7 @@ export class AgentWidget implements SubagentManagerObserver {
    * spawned in, and one resumed in the foreground streams inline instead.
    */
   private listBackgroundAgents(): Subagent[] {
-    return this.manager.listAgents().filter(record => record.isBackground);
+    return this.manager.listAgents().filter((record) => record.isBackground);
   }
 
   /** Project a live Subagent record onto a pure-data WidgetAgent snapshot. */
@@ -231,7 +246,7 @@ export class AgentWidget implements SubagentManagerObserver {
   /** Delegate rendering to the pure widget-renderer module. */
   private renderWidget(tui: TuiSurface, theme: Theme): string[] {
     return renderWidgetLines({
-      agents: this.listBackgroundAgents().map(r => this.toWidgetAgent(r)),
+      agents: this.listBackgroundAgents().map((r) => this.toWidgetAgent(r)),
       registry: this.registry,
       spinnerFrame: this.widgetFrame,
       terminalWidth: tui.terminal.columns,
@@ -258,7 +273,9 @@ export class AgentWidget implements SubagentManagerObserver {
     }
     this.setTimerRunning(false);
     for (const [id] of this.finishedTurnAge) {
-      if (!backgroundAgents.some(a => a.id === id)) this.finishedTurnAge.delete(id);
+      if (!backgroundAgents.some((a) => a.id === id)) {
+        this.finishedTurnAge.delete(id);
+      }
     }
   }
 
@@ -270,8 +287,12 @@ export class AgentWidget implements SubagentManagerObserver {
     let newStatusText: string | undefined;
     if (state.hasActive) {
       const statusParts: string[] = [];
-      if (state.runningCount > 0) statusParts.push(`${state.runningCount} running`);
-      if (state.queuedCount > 0) statusParts.push(`${state.queuedCount} queued`);
+      if (state.runningCount > 0) {
+        statusParts.push(`${state.runningCount} running`);
+      }
+      if (state.queuedCount > 0) {
+        statusParts.push(`${state.queuedCount} queued`);
+      }
       const total = state.runningCount + state.queuedCount;
       newStatusText = `${statusParts.join(", ")} subagent${total === 1 ? "" : "s"}`;
     }
@@ -298,11 +319,15 @@ export class AgentWidget implements SubagentManagerObserver {
 
   /** Force an immediate widget update. */
   update() {
-    if (!this.uiCtx) return;
+    if (!this.uiCtx) {
+      return;
+    }
 
     const backgroundAgents = this.listBackgroundAgents();
     this.seedFinishedAgents(backgroundAgents);
-    const state = assembleWidgetState(backgroundAgents, (id, status) => this.shouldShowFinished(id, status));
+    const state = assembleWidgetState(backgroundAgents, (id, status) =>
+      this.shouldShowFinished(id, status),
+    );
 
     if (!state.hasActive && !state.hasFinished) {
       this.clearWidget(backgroundAgents);
@@ -315,17 +340,21 @@ export class AgentWidget implements SubagentManagerObserver {
     // Register widget callback once; subsequent updates use requestRender()
     // which re-invokes render() without replacing the component (avoids layout thrashing).
     if (!this.widgetRegistered) {
-      this.uiCtx.setWidget("agents", (tui, theme) => {
-        this.tui = tui;
-        return {
-          render: () => this.renderWidget(tui, theme),
-          invalidate: () => {
-            // Theme changed — force re-registration so factory captures fresh theme.
-            this.widgetRegistered = false;
-            this.tui = undefined;
-          },
-        };
-      }, { placement: "aboveEditor" });
+      this.uiCtx.setWidget(
+        "agents",
+        (tui, theme) => {
+          this.tui = tui;
+          return {
+            render: () => this.renderWidget(tui, theme),
+            invalidate: () => {
+              // Theme changed — force re-registration so factory captures fresh theme.
+              this.widgetRegistered = false;
+              this.tui = undefined;
+            },
+          };
+        },
+        { placement: "aboveEditor" },
+      );
       this.widgetRegistered = true;
     } else {
       // Widget already registered — just request a re-render of existing components.

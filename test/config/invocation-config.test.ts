@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+
 import { resolveAgentInvocationConfig } from "#src/config/invocation-config";
 import type { AgentConfig } from "#src/types";
 import { makeAgentConfig } from "#test/helpers/make-agent-config";
@@ -24,7 +25,10 @@ const overridingParams = {
 describe("resolveAgentInvocationConfig", () => {
   describe("with no lock declared", () => {
     it("prefers the caller's parameters over the agent's frontmatter", () => {
-      const resolved = resolveAgentInvocationConfig(makeAgentConfig(OPINIONATED), overridingParams);
+      const resolved = resolveAgentInvocationConfig(
+        makeAgentConfig(OPINIONATED),
+        overridingParams,
+      );
 
       expect(resolved.modelInput).toBe("provider/param-model");
       expect(resolved.thinking).toBe("minimal");
@@ -34,7 +38,10 @@ describe("resolveAgentInvocationConfig", () => {
     });
 
     it("falls back to the agent's frontmatter for parameters the caller omits", () => {
-      const resolved = resolveAgentInvocationConfig(makeAgentConfig(OPINIONATED), {});
+      const resolved = resolveAgentInvocationConfig(
+        makeAgentConfig(OPINIONATED),
+        {},
+      );
 
       expect(resolved.modelInput).toBe("provider/config-model");
       expect(resolved.thinking).toBe("high");
@@ -45,7 +52,10 @@ describe("resolveAgentInvocationConfig", () => {
 
     it("lets the caller fill booleans the agent leaves undefined", () => {
       const resolved = resolveAgentInvocationConfig(
-        makeAgentConfig({ inheritContext: undefined, runInBackground: undefined }),
+        makeAgentConfig({
+          inheritContext: undefined,
+          runInBackground: undefined,
+        }),
         { inherit_context: true, run_in_background: true },
       );
 
@@ -55,7 +65,10 @@ describe("resolveAgentInvocationConfig", () => {
 
     it("defaults booleans to false when neither side sets them", () => {
       const resolved = resolveAgentInvocationConfig(
-        makeAgentConfig({ inheritContext: undefined, runInBackground: undefined }),
+        makeAgentConfig({
+          inheritContext: undefined,
+          runInBackground: undefined,
+        }),
         {},
       );
 
@@ -72,13 +85,19 @@ describe("resolveAgentInvocationConfig", () => {
    */
   describe("with a falsy value on either side", () => {
     it("lets the caller turn an agent's turn limit off", () => {
-      const resolved = resolveAgentInvocationConfig(makeAgentConfig(OPINIONATED), { max_turns: 0 });
+      const resolved = resolveAgentInvocationConfig(
+        makeAgentConfig(OPINIONATED),
+        { max_turns: 0 },
+      );
 
       expect(resolved.maxTurns).toBe(0);
     });
 
     it("keeps an agent's turn limit of zero when the caller passes none", () => {
-      const resolved = resolveAgentInvocationConfig(makeAgentConfig({ maxTurns: 0 }), {});
+      const resolved = resolveAgentInvocationConfig(
+        makeAgentConfig({ maxTurns: 0 }),
+        {},
+      );
 
       expect(resolved.maxTurns).toBe(0);
     });
@@ -94,7 +113,10 @@ describe("resolveAgentInvocationConfig", () => {
     });
 
     it("lets the caller clear an agent's model with an empty string", () => {
-      const resolved = resolveAgentInvocationConfig(makeAgentConfig(OPINIONATED), { model: "" });
+      const resolved = resolveAgentInvocationConfig(
+        makeAgentConfig(OPINIONATED),
+        { model: "" },
+      );
 
       expect(resolved.modelInput).toBe("");
       expect(resolved.modelFromParams).toBe(true);
@@ -128,7 +150,11 @@ describe("resolveAgentInvocationConfig", () => {
 
     it("leaves a field the agent file does not set open to the caller", () => {
       const resolved = resolveAgentInvocationConfig(
-        makeAgentConfig({ locked: true, model: undefined, thinking: undefined }),
+        makeAgentConfig({
+          locked: true,
+          model: undefined,
+          thinking: undefined,
+        }),
         overridingParams,
       );
 
@@ -153,7 +179,11 @@ describe("resolveAgentInvocationConfig", () => {
 
     it("denies the caller a field the agent file never sets", () => {
       const resolved = resolveAgentInvocationConfig(
-        makeAgentConfig({ locked: ["model", "thinking"], model: undefined, thinking: undefined }),
+        makeAgentConfig({
+          locked: ["model", "thinking"],
+          model: undefined,
+          thinking: undefined,
+        }),
         overridingParams,
       );
 
@@ -178,13 +208,19 @@ describe("resolveAgentInvocationConfig", () => {
 
   describe("discarded", () => {
     it("is empty when no lock is declared", () => {
-      const resolved = resolveAgentInvocationConfig(makeAgentConfig(OPINIONATED), overridingParams);
+      const resolved = resolveAgentInvocationConfig(
+        makeAgentConfig(OPINIONATED),
+        overridingParams,
+      );
 
       expect(resolved.discarded).toEqual([]);
     });
 
     it("is empty when the caller passed nothing to discard", () => {
-      const resolved = resolveAgentInvocationConfig(makeAgentConfig({ ...OPINIONATED, locked: true }), {});
+      const resolved = resolveAgentInvocationConfig(
+        makeAgentConfig({ ...OPINIONATED, locked: true }),
+        {},
+      );
 
       expect(resolved.discarded).toEqual([]);
     });
@@ -240,13 +276,19 @@ describe("resolveAgentInvocationConfig", () => {
    */
   describe("modelFromParams", () => {
     it("is true when the caller's model won", () => {
-      const resolved = resolveAgentInvocationConfig(makeAgentConfig(OPINIONATED), overridingParams);
+      const resolved = resolveAgentInvocationConfig(
+        makeAgentConfig(OPINIONATED),
+        overridingParams,
+      );
 
       expect(resolved.modelFromParams).toBe(true);
     });
 
     it("is false when the caller passed no model", () => {
-      const resolved = resolveAgentInvocationConfig(makeAgentConfig(OPINIONATED), {});
+      const resolved = resolveAgentInvocationConfig(
+        makeAgentConfig(OPINIONATED),
+        {},
+      );
 
       expect(resolved.modelFromParams).toBe(false);
     });

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+
 import { makeAgentConfig } from "./make-agent-config";
 
 describe("makeAgentConfig", () => {
@@ -15,7 +16,11 @@ describe("makeAgentConfig", () => {
   });
 
   it("applies overrides while keeping other defaults", () => {
-    const config = makeAgentConfig({ name: "twin", promptMode: "append", systemPrompt: "" });
+    const config = makeAgentConfig({
+      name: "twin",
+      promptMode: "append",
+      systemPrompt: "",
+    });
     expect(config.name).toBe("twin");
     expect(config.promptMode).toBe("append");
     expect(config.systemPrompt).toBe("");

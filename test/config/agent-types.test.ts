@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
+
 import { AgentTypeRegistry, BUILTIN_TOOL_NAMES } from "#src/config/agent-types";
 import type { AgentConfig } from "#src/types";
 import { makeAgentConfig } from "#test/helpers/make-agent-config";
 
 describe("AgentTypeRegistry", () => {
-  function makeRegistry(userAgents: Map<string, AgentConfig> = new Map()): AgentTypeRegistry {
+  function makeRegistry(
+    userAgents: Map<string, AgentConfig> = new Map(),
+  ): AgentTypeRegistry {
     return new AgentTypeRegistry(() => userAgents);
   }
 
@@ -41,7 +44,9 @@ describe("AgentTypeRegistry", () => {
     });
 
     it("reload clears previous user agents", () => {
-      const userAgents = new Map([["auditor", makeAgentConfig({ name: "auditor" })]]);
+      const userAgents = new Map([
+        ["auditor", makeAgentConfig({ name: "auditor" })],
+      ]);
       const registry = new AgentTypeRegistry(() => userAgents);
       expect(registry.isValidType("auditor")).toBe(true);
 
@@ -94,7 +99,16 @@ describe("AgentTypeRegistry", () => {
 
     it("returns config for disabled type (no fallback for existing disabled)", () => {
       const registry = makeRegistry(
-        new Map([["Plan", makeAgentConfig({ name: "Plan", description: "Disabled", enabled: false })]])
+        new Map([
+          [
+            "Plan",
+            makeAgentConfig({
+              name: "Plan",
+              description: "Disabled",
+              enabled: false,
+            }),
+          ],
+        ]),
       );
       const config = registry.resolveAgentConfig("Plan");
       expect(config.name).toBe("Plan");
@@ -103,7 +117,15 @@ describe("AgentTypeRegistry", () => {
 
     it("returns user-defined agent config", () => {
       const registry = makeRegistry(
-        new Map([["auditor", makeAgentConfig({ name: "auditor", description: "Security auditor" })]])
+        new Map([
+          [
+            "auditor",
+            makeAgentConfig({
+              name: "auditor",
+              description: "Security auditor",
+            }),
+          ],
+        ]),
       );
       const config = registry.resolveAgentConfig("auditor");
       expect(config.name).toBe("auditor");
@@ -122,14 +144,14 @@ describe("AgentTypeRegistry", () => {
 
     it("excludes disabled agents", () => {
       const registry = makeRegistry(
-        new Map([["Plan", makeAgentConfig({ name: "Plan", enabled: false })]])
+        new Map([["Plan", makeAgentConfig({ name: "Plan", enabled: false })]]),
       );
       expect(registry.getAvailableTypes()).not.toContain("Plan");
     });
 
     it("includes user agents", () => {
       const registry = makeRegistry(
-        new Map([["auditor", makeAgentConfig({ name: "auditor" })]])
+        new Map([["auditor", makeAgentConfig({ name: "auditor" })]]),
       );
       expect(registry.getAvailableTypes()).toContain("auditor");
     });
@@ -138,7 +160,7 @@ describe("AgentTypeRegistry", () => {
   describe("getAllTypes", () => {
     it("includes disabled agents", () => {
       const registry = makeRegistry(
-        new Map([["Plan", makeAgentConfig({ name: "Plan", enabled: false })]])
+        new Map([["Plan", makeAgentConfig({ name: "Plan", enabled: false })]]),
       );
       expect(registry.getAllTypes()).toContain("Plan");
     });
@@ -147,7 +169,7 @@ describe("AgentTypeRegistry", () => {
   describe("getDefaultAgentNames", () => {
     it("returns only default agents", () => {
       const registry = makeRegistry(
-        new Map([["auditor", makeAgentConfig({ name: "auditor" })]])
+        new Map([["auditor", makeAgentConfig({ name: "auditor" })]]),
       );
       const names = registry.getDefaultAgentNames();
       expect(names).toContain("general-purpose");
@@ -163,7 +185,7 @@ describe("AgentTypeRegistry", () => {
         new Map([
           ["auditor", makeAgentConfig({ name: "auditor" })],
           ["reviewer", makeAgentConfig({ name: "reviewer" })],
-        ])
+        ]),
       );
       const names = registry.getUserAgentNames();
       expect(names).toEqual(["auditor", "reviewer"]);
@@ -186,7 +208,7 @@ describe("AgentTypeRegistry", () => {
 
     it("returns false for disabled agents", () => {
       const registry = makeRegistry(
-        new Map([["Plan", makeAgentConfig({ name: "Plan", enabled: false })]])
+        new Map([["Plan", makeAgentConfig({ name: "Plan", enabled: false })]]),
       );
       expect(registry.isValidType("Plan")).toBe(false);
     });
@@ -213,7 +235,12 @@ describe("AgentTypeRegistry", () => {
 
     it("returns custom tool names for user agent", () => {
       const registry = makeRegistry(
-        new Map([["auditor", makeAgentConfig({ name: "auditor", toolNames: ["read", "grep"] })]])
+        new Map([
+          [
+            "auditor",
+            makeAgentConfig({ name: "auditor", toolNames: ["read", "grep"] }),
+          ],
+        ]),
       );
       expect(registry.getToolNamesForType("auditor")).toEqual(["read", "grep"]);
     });
@@ -226,23 +253,39 @@ describe("AgentTypeRegistry", () => {
 
     it("returns an empty list for an agent that declared tools: none", () => {
       const registry = makeRegistry(
-        new Map([["silent", makeAgentConfig({ name: "silent", toolNames: [] })]])
+        new Map([
+          ["silent", makeAgentConfig({ name: "silent", toolNames: [] })],
+        ]),
       );
       expect(registry.getToolNamesForType("silent")).toEqual([]);
     });
 
     it("returns the built-ins for a user agent that declared no tools key", () => {
       const registry = makeRegistry(
-        new Map([["unrestricted", makeAgentConfig({ name: "unrestricted", toolNames: undefined })]])
+        new Map([
+          [
+            "unrestricted",
+            makeAgentConfig({ name: "unrestricted", toolNames: undefined }),
+          ],
+        ]),
       );
-      expect(registry.getToolNamesForType("unrestricted")).toEqual(BUILTIN_TOOL_NAMES);
+      expect(registry.getToolNamesForType("unrestricted")).toEqual(
+        BUILTIN_TOOL_NAMES,
+      );
     });
 
     it("returns a disabled agent's own list rather than the built-ins", () => {
       const registry = makeRegistry(
         new Map([
-          ["retired", makeAgentConfig({ name: "retired", toolNames: ["read"], enabled: false })],
-        ])
+          [
+            "retired",
+            makeAgentConfig({
+              name: "retired",
+              toolNames: ["read"],
+              enabled: false,
+            }),
+          ],
+        ]),
       );
       expect(registry.getToolNamesForType("retired")).toEqual(["read"]);
     });
@@ -254,20 +297,28 @@ describe("AgentTypeRegistry", () => {
     });
 
     it("contains the three built-in default names", () => {
-      expect(AgentTypeRegistry.DEFAULT_AGENT_NAMES).toEqual(["general-purpose", "Explore", "Plan"]);
+      expect(AgentTypeRegistry.DEFAULT_AGENT_NAMES).toEqual([
+        "general-purpose",
+        "Explore",
+        "Plan",
+      ]);
     });
 
     it("is no longer exported from types.ts", async () => {
       // DEFAULT_AGENT_NAMES was moved to AgentTypeRegistry; it must NOT appear
       // as a named export from types.ts anymore.
       const typesModule = await import("#src/types");
-      expect((typesModule as Record<string, unknown>).DEFAULT_AGENT_NAMES).toBeUndefined();
+      expect(
+        (typesModule as Record<string, unknown>).DEFAULT_AGENT_NAMES,
+      ).toBeUndefined();
     });
   });
 
   describe("instance isolation", () => {
     it("two registries have independent state", () => {
-      const r1 = makeRegistry(new Map([["auditor", makeAgentConfig({ name: "auditor" })]]));
+      const r1 = makeRegistry(
+        new Map([["auditor", makeAgentConfig({ name: "auditor" })]]),
+      );
       const r2 = makeRegistry();
 
       expect(r1.isValidType("auditor")).toBe(true);

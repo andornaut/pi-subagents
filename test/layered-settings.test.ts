@@ -1,9 +1,17 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { loadLayeredSettings, loadProjectSettings } from "#src/layered-settings";
+
+import {
+  loadLayeredSettings,
+  loadProjectSettings,
+} from "#src/layered-settings";
 import { captureWarn } from "#test/helpers/capture-warn";
-import { createSettingsDirs, type SettingsDirs } from "#test/helpers/tmp-settings-dirs";
+import {
+  createSettingsDirs,
+  type SettingsDirs,
+} from "#test/helpers/tmp-settings-dirs";
 
 interface TestConfig {
   name?: string;
@@ -11,11 +19,17 @@ interface TestConfig {
 }
 
 function sanitize(raw: unknown): Partial<TestConfig> {
-  if (!raw || typeof raw !== "object") return {};
+  if (!raw || typeof raw !== "object") {
+    return {};
+  }
   const r = raw as Record<string, unknown>;
   const out: Partial<TestConfig> = {};
-  if (typeof r.name === "string") out.name = r.name;
-  if (typeof r.count === "number") out.count = r.count;
+  if (typeof r.name === "string") {
+    out.name = r.name;
+  }
+  if (typeof r.count === "number") {
+    out.count = r.count;
+  }
   return out;
 }
 
@@ -32,7 +46,14 @@ describe("loadLayeredSettings", () => {
 
   beforeEach(() => {
     dirs = createSettingsDirs(FILENAME);
-    ({ globalDir: agentDir, projectDir: cwd, globalFile, projectFile, writeGlobal, writeProject } = dirs);
+    ({
+      globalDir: agentDir,
+      globalFile,
+      projectDir: cwd,
+      projectFile,
+      writeGlobal,
+      writeProject,
+    } = dirs);
   });
 
   afterEach(() => {
@@ -40,7 +61,13 @@ describe("loadLayeredSettings", () => {
   });
 
   function source() {
-    return { agentDir, cwd, filename: FILENAME, sanitize, warnLabel: "test-pkg" };
+    return {
+      agentDir,
+      cwd,
+      filename: FILENAME,
+      sanitize,
+      warnLabel: "test-pkg",
+    };
   }
 
   function load(projectAuthorized = true) {
@@ -111,7 +138,10 @@ describe("loadLayeredSettings", () => {
 
   describe("malformed files", () => {
     it.each([
-      { layer: "global", writeMalformed: () => writeFileSync(globalFile(), "not valid {{{{") },
+      {
+        layer: "global",
+        writeMalformed: () => writeFileSync(globalFile(), "not valid {{{{"),
+      },
       {
         layer: "project",
         writeMalformed: () => {
@@ -119,15 +149,18 @@ describe("loadLayeredSettings", () => {
           writeFileSync(projectFile(), "also invalid {{{");
         },
       },
-    ])("returns {} and warns when the $layer file is malformed JSON", ({ writeMalformed }) => {
-      writeMalformed();
-      const warnings = captureWarn(() => {
-        expect(load()).toEqual({});
-      });
-      expect(warnings).toHaveLength(1);
-      expect(warnings[0]).toMatch(/\[test-pkg\]/);
-      expect(warnings[0]).toMatch(/Ignoring malformed settings/);
-    });
+    ])(
+      "returns {} and warns when the $layer file is malformed JSON",
+      ({ writeMalformed }) => {
+        writeMalformed();
+        const warnings = captureWarn(() => {
+          expect(load()).toEqual({});
+        });
+        expect(warnings).toHaveLength(1);
+        expect(warnings[0]).toMatch(/\[test-pkg\]/);
+        expect(warnings[0]).toMatch(/Ignoring malformed settings/);
+      },
+    );
 
     it("warns once per bad file (two malformed files → two warnings)", () => {
       writeFileSync(globalFile(), "bad1");
@@ -171,7 +204,9 @@ describe("loadLayeredSettings", () => {
       writeGlobal({ name: "global" });
       writeProject({ name: "project" });
 
-      expect(loadLayeredSettings<TestConfig>(source())).toEqual({ name: "global" });
+      expect(loadLayeredSettings<TestConfig>(source())).toEqual({
+        name: "global",
+      });
     });
 
     it("does not read or warn about a denied malformed project file", () => {
@@ -180,7 +215,9 @@ describe("loadLayeredSettings", () => {
       writeFileSync(projectFile(), "not valid JSON {");
 
       const warnings = captureWarn(() => {
-        expect(loadLayeredSettings<TestConfig>(source())).toEqual({ name: "global" });
+        expect(loadLayeredSettings<TestConfig>(source())).toEqual({
+          name: "global",
+        });
       });
       expect(warnings).toEqual([]);
     });
@@ -189,7 +226,9 @@ describe("loadLayeredSettings", () => {
       writeProject({ name: "project" });
 
       expect(loadProjectSettings<TestConfig>(source())).toEqual({});
-      expect(loadProjectSettings<TestConfig>(source(), true)).toEqual({ name: "project" });
+      expect(loadProjectSettings<TestConfig>(source(), true)).toEqual({
+        name: "project",
+      });
     });
   });
 });

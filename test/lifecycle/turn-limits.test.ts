@@ -8,6 +8,7 @@
  *   - test/lifecycle/subagent-session.test.ts - turn-loop limit integration
  */
 import { describe, expect, it } from "vitest";
+
 import {
   normalizeMaxTurns,
   resolveTurnLimits,
@@ -48,14 +49,21 @@ describe("normalizeMaxTurns", () => {
 });
 
 describe("invalid numeric turn limits", () => {
-  it.each([NaN, Infinity, -Infinity, 2.5, -2.5])("rejects %s before normalization or budget construction", (value) => {
-    const expected = `Invalid turn limit ${String(value)}. Expected a finite integer.`;
-    expect(invalidMaxTurnsError(value)).toBe(expected);
-    expect(() => assertValidMaxTurns(value)).toThrow(expected);
-    expect(() => normalizeMaxTurns(value)).toThrow(expected);
-    expect(() => resolveTurnLimits({ maxTurns: value }, undefined)).toThrow(expected);
-    expect(() => new TurnBudgetTracker({ maxTurns: value, wrapUpTurns: 2 })).toThrow(expected);
-  });
+  it.each([NaN, Infinity, -Infinity, 2.5, -2.5])(
+    "rejects %s before normalization or budget construction",
+    (value) => {
+      const expected = `Invalid turn limit ${String(value)}. Expected a finite integer.`;
+      expect(invalidMaxTurnsError(value)).toBe(expected);
+      expect(() => assertValidMaxTurns(value)).toThrow(expected);
+      expect(() => normalizeMaxTurns(value)).toThrow(expected);
+      expect(() => resolveTurnLimits({ maxTurns: value }, undefined)).toThrow(
+        expected,
+      );
+      expect(
+        () => new TurnBudgetTracker({ maxTurns: value, wrapUpTurns: 2 }),
+      ).toThrow(expected);
+    },
+  );
 
   it("keeps finite integers and zero on their existing paths", () => {
     expect(normalizeMaxTurns(-3)).toBe(2);
@@ -69,7 +77,9 @@ describe("invalid numeric turn limits", () => {
 describe("resolveTurnLimits", () => {
   describe("the ceiling", () => {
     it("takes the per-call maxTurns over the agent's and the default", () => {
-      expect(resolveTurnLimits({ maxTurns: 3, defaultMaxTurns: 9 }, 7).maxTurns).toBe(3);
+      expect(
+        resolveTurnLimits({ maxTurns: 3, defaultMaxTurns: 9 }, 7).maxTurns,
+      ).toBe(3);
     });
 
     it("falls back to the agent's maxTurns when no per-call one is set", () => {
@@ -77,11 +87,16 @@ describe("resolveTurnLimits", () => {
     });
 
     it("falls back to the default when neither the call nor the agent sets one", () => {
-      expect(resolveTurnLimits({ defaultMaxTurns: 9 }, undefined).maxTurns).toBe(9);
+      expect(
+        resolveTurnLimits({ defaultMaxTurns: 9 }, undefined).maxTurns,
+      ).toBe(9);
     });
 
     it("is unlimited when nothing sets one", () => {
-      expect(resolveTurnLimits(undefined, undefined)).toEqual({ maxTurns: undefined, wrapUpTurns: 2 });
+      expect(resolveTurnLimits(undefined, undefined)).toEqual({
+        maxTurns: undefined,
+        wrapUpTurns: 2,
+      });
     });
 
     it("raises a ceiling below the minimum to it", () => {
@@ -91,7 +106,9 @@ describe("resolveTurnLimits", () => {
 
   describe("the wrap-up turns", () => {
     it("takes the requested count", () => {
-      expect(resolveTurnLimits({ wrapUpTurns: 3 }, undefined).wrapUpTurns).toBe(3);
+      expect(resolveTurnLimits({ wrapUpTurns: 3 }, undefined).wrapUpTurns).toBe(
+        3,
+      );
     });
 
     it("defaults to the setting's default of 2", () => {
@@ -101,14 +118,26 @@ describe("resolveTurnLimits", () => {
 });
 
 describe("wrappedUpAtTurnLimit", () => {
-  const statuses = ["queued", "running", "completed", "aborted", "stopped", "error"] as const;
+  const statuses = [
+    "queued",
+    "running",
+    "completed",
+    "aborted",
+    "stopped",
+    "error",
+  ] as const;
   const phases: TurnBudgetPhase[] = ["within", "warned", "exhausted"];
 
   for (const status of statuses) {
     for (const phase of phases) {
       const expected = status === "completed" && phase === "warned";
       it(`is ${expected} for ${status} with phase ${phase}`, () => {
-        expect(wrappedUpAtTurnLimit({ status, turnBudget: { maxTurns: 2, used: 3, phase } })).toBe(expected);
+        expect(
+          wrappedUpAtTurnLimit({
+            status,
+            turnBudget: { maxTurns: 2, used: 3, phase },
+          }),
+        ).toBe(expected);
       });
     }
 
@@ -133,7 +162,9 @@ function work(tracker: TurnBudgetTracker, n: number) {
 describe("TurnBudgetTracker", () => {
   describe("counting", () => {
     it("starts with no turns used", () => {
-      expect(new TurnBudgetTracker({ maxTurns: 5, wrapUpTurns: 2 }).budget).toEqual({
+      expect(
+        new TurnBudgetTracker({ maxTurns: 5, wrapUpTurns: 2 }).budget,
+      ).toEqual({
         used: 0,
         maxTurns: 5,
         phase: "within",
@@ -164,7 +195,12 @@ describe("TurnBudgetTracker", () => {
   describe("warning", () => {
     it("warns once, after the turn that leaves wrapUpTurns turns", () => {
       const tracker = new TurnBudgetTracker({ maxTurns: 5, wrapUpTurns: 2 });
-      expect(work(tracker, 4)).toEqual([undefined, undefined, "warn", undefined]);
+      expect(work(tracker, 4)).toEqual([
+        undefined,
+        undefined,
+        "warn",
+        undefined,
+      ]);
       expect(tracker.budget).toEqual({ used: 4, maxTurns: 5, phase: "warned" });
     });
 
@@ -199,7 +235,11 @@ describe("TurnBudgetTracker", () => {
     it("stops after the ceiling turn when that turn ran tools", () => {
       const tracker = new TurnBudgetTracker({ maxTurns: 3, wrapUpTurns: 1 });
       expect(work(tracker, 3)).toEqual([undefined, "warn", "stop"]);
-      expect(tracker.budget).toEqual({ used: 3, maxTurns: 3, phase: "exhausted" });
+      expect(tracker.budget).toEqual({
+        used: 3,
+        maxTurns: 3,
+        phase: "exhausted",
+      });
     });
 
     it("lets a ceiling turn with no tool calls end the run on its own", () => {
@@ -236,7 +276,9 @@ describe("TurnBudgetTracker", () => {
     it("counts turns but never warns or stops", () => {
       const tracker = new TurnBudgetTracker({ wrapUpTurns: 2 });
       expect(tracker.warnBeforeFirstTurn()).toBe(false);
-      expect(work(tracker, 50).every((action) => action === undefined)).toBe(true);
+      expect(work(tracker, 50).every((action) => action === undefined)).toBe(
+        true,
+      );
       expect(tracker.onTurnStart()).toBeUndefined();
       expect(tracker.budget).toEqual({ used: 50, phase: "within" });
       expect(tracker.remaining).toBeUndefined();

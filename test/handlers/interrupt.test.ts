@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, it, type Mock, vi } from "vitest";
-import type { InterruptManager } from "#src/handlers/interrupt";
-import { InterruptHandler } from "#src/handlers/interrupt";
+
+import {
+  InterruptHandler,
+  type InterruptManager,
+} from "#src/handlers/interrupt";
 
 describe("InterruptHandler", () => {
   let manager: InterruptManager;
@@ -65,7 +68,9 @@ describe("InterruptHandler", () => {
     });
 
     it("is a no-op when called with an undefined signal", () => {
-      expect(() => handler.handleTurnStart({ signal: undefined })).not.toThrow();
+      expect(() =>
+        handler.handleTurnStart({ signal: undefined }),
+      ).not.toThrow();
       expect(mockAbortAll).not.toHaveBeenCalled();
     });
   });

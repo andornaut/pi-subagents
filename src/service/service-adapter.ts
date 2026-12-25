@@ -5,15 +5,23 @@
  * (stripping non-serializable fields), and session gating.
  */
 
-import type { Model } from "@earendil-works/pi-ai";
+import type { Api, Model } from "@earendil-works/pi-ai";
+
 import {
   isServiceCallerContext,
-  type ServiceCallerContext,
   sameServiceCaller,
+  type ServiceCallerContext,
 } from "#src/caller-context";
-import { parseThinkingLevel, thinkingLevelError } from "#src/config/thinking-level";
+import {
+  parseThinkingLevel,
+  thinkingLevelError,
+} from "#src/config/thinking-level";
 import type { ParentSnapshot } from "#src/lifecycle/parent-snapshot";
-import type { AgentSpawnConfig, ResumeCallOptions, ResumeOutcome } from "#src/lifecycle/subagent-manager";
+import type {
+  AgentSpawnConfig,
+  ResumeCallOptions,
+  ResumeOutcome,
+} from "#src/lifecycle/subagent-manager";
 import type { WorkspaceProvider } from "#src/lifecycle/workspace";
 import { assertValidMaxTurns } from "#src/limits";
 import {
@@ -29,14 +37,23 @@ import type { SessionContext, Subagent, ThinkingLevel } from "#src/types";
 
 /** Narrow interface for the SubagentManager — avoids coupling to the concrete class. */
 export interface SubagentManagerLike {
-  spawn(snapshot: ParentSnapshot, type: string, prompt: string, options: AgentSpawnConfig): string;
+  spawn(
+    snapshot: ParentSnapshot,
+    type: string,
+    prompt: string,
+    options: AgentSpawnConfig,
+  ): string;
   getRecord(id: string): Subagent | undefined;
   listAgents(): Subagent[];
   abort(id: string): boolean;
   waitForAll(): Promise<void>;
   hasRunning(): boolean;
   registerWorkspaceProvider(provider: WorkspaceProvider): () => void;
-  resume(id: string, prompt: string, options: ResumeCallOptions): Promise<ResumeOutcome>;
+  resume(
+    id: string,
+    prompt: string,
+    options: ResumeCallOptions,
+  ): Promise<ResumeOutcome>;
 }
 
 /**
@@ -60,21 +77,32 @@ export interface SubagentsServiceEvents {
 export class SubagentsServiceAdapter implements SubagentsService {
   constructor(
     private readonly manager: SubagentManagerLike,
-    private readonly resolveModel: (input: string, registry: ModelRegistry) => Model<any> | string,
+    private readonly resolveModel: (
+      input: string,
+      registry: ModelRegistry,
+    ) => Model<Api> | string,
     private readonly runtime: ServiceRuntimeLike,
     private readonly events: SubagentsServiceEvents,
     private readonly owner: ServiceCallerContext,
   ) {}
 
-  spawn(caller: ServiceCallerContext, type: string, prompt: string, options?: SpawnOptions): string {
+  spawn(
+    caller: ServiceCallerContext,
+    type: string,
+    prompt: string,
+    options?: SpawnOptions,
+  ): string {
     this.assertCaller(caller);
     assertValidMaxTurns(options?.maxTurns);
 
     const model = this.resolveModelOption(options?.model);
     const description = options?.description ?? prompt.slice(0, 80);
 
-    const snapshot = this.runtime.buildSnapshot(options?.inheritContext ?? false);
-    const { parentSessionFile, parentSessionId } = this.runtime.getSessionInfo();
+    const snapshot = this.runtime.buildSnapshot(
+      options?.inheritContext ?? false,
+    );
+    const { parentSessionFile, parentSessionId } =
+      this.runtime.getSessionInfo();
     return this.manager.spawn(snapshot, type, prompt, {
       description,
       model,
@@ -156,9 +184,14 @@ export class SubagentsServiceAdapter implements SubagentsService {
   /** Require the published owner and active runtime to present the same top-level identity. */
   private assertCaller(caller: ServiceCallerContext | undefined): void {
     if (!this.runtime.currentCtx) {
-      throw new Error("No active session: cannot spawn or resume subagents outside a session.");
+      throw new Error(
+        "No active session: cannot spawn or resume subagents outside a session.",
+      );
     }
-    if (!isServiceCallerContext(caller) || !isServiceCallerContext(this.owner)) {
+    if (
+      !isServiceCallerContext(caller) ||
+      !isServiceCallerContext(this.owner)
+    ) {
       throw new Error("Unknown service caller identity.");
     }
     const active = this.runtime.getCallerContext();
@@ -170,10 +203,17 @@ export class SubagentsServiceAdapter implements SubagentsService {
       this.owner.parentSessionId !== undefined ||
       active.parentSessionId !== undefined
     ) {
-      throw new Error("Child sessions cannot spawn or resume subagents through this service.");
+      throw new Error(
+        "Child sessions cannot spawn or resume subagents through this service.",
+      );
     }
-    if (!sameServiceCaller(caller, this.owner) || !sameServiceCaller(caller, active)) {
-      throw new Error("Service caller identity does not match the active session.");
+    if (
+      !sameServiceCaller(caller, this.owner) ||
+      !sameServiceCaller(caller, active)
+    ) {
+      throw new Error(
+        "Service caller identity does not match the active session.",
+      );
     }
   }
 
@@ -184,16 +224,26 @@ export class SubagentsServiceAdapter implements SubagentsService {
    * unrecognized level down to `off` rather than reporting it — so a typo would silently
    * disable thinking in the child. Throwing matches the adapter's other input failures.
    */
-  private resolveThinkingLevel(input: string | undefined): ThinkingLevel | undefined {
-    if (input == null) return undefined;
+  private resolveThinkingLevel(
+    input: string | undefined,
+  ): ThinkingLevel | undefined {
+    if (input == null) {
+      return undefined;
+    }
     const level = parseThinkingLevel(input);
-    if (level === undefined) throw new Error(thinkingLevelError(input));
+    if (level === undefined) {
+      throw new Error(thinkingLevelError(input));
+    }
     return level;
   }
 
   /** Resolve an optional model-string override against the current session's registry. */
-  private resolveModelOption(modelInput: string | undefined): Model<any> | undefined {
-    if (!modelInput) return undefined;
+  private resolveModelOption(
+    modelInput: string | undefined,
+  ): Model<Api> | undefined {
+    if (!modelInput) {
+      return undefined;
+    }
     const registry = this.runtime.currentCtx?.modelRegistry;
     if (!registry) {
       throw new Error("No model registry available.");
@@ -231,14 +281,28 @@ export function toSubagentRecord(record: Subagent): SubagentRecord {
     compactionCount: record.compactionCount,
   };
 
-  if (record.result !== undefined) out.result = record.result;
-  if (record.pendingQuestion !== undefined) out.pendingQuestion = record.pendingQuestion;
-  if (record.error !== undefined) out.error = record.error;
-  if (record.completedAt !== undefined) out.completedAt = record.completedAt;
+  if (record.result !== undefined) {
+    out.result = record.result;
+  }
+  if (record.pendingQuestion !== undefined) {
+    out.pendingQuestion = record.pendingQuestion;
+  }
+  if (record.error !== undefined) {
+    out.error = record.error;
+  }
+  if (record.completedAt !== undefined) {
+    out.completedAt = record.completedAt;
+  }
   // Copy, like lifetimeUsage: the snapshot is by value.
-  if (record.turnBudget !== undefined) out.turnBudget = { ...record.turnBudget };
-  if (record.outputFile !== undefined) out.outputFile = record.outputFile;
-  if (record.resumeRefusal !== undefined) out.resumeRefusal = record.resumeRefusal;
+  if (record.turnBudget !== undefined) {
+    out.turnBudget = { ...record.turnBudget };
+  }
+  if (record.outputFile !== undefined) {
+    out.outputFile = record.outputFile;
+  }
+  if (record.resumeRefusal !== undefined) {
+    out.resumeRefusal = record.resumeRefusal;
+  }
 
   return out;
 }

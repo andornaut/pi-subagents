@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+
 import {
   type ChildLifecyclePublisher,
   createChildLifecyclePublisher,
@@ -50,7 +51,10 @@ describe("createChildLifecyclePublisher", () => {
   it("emits subagents:child:completed with the run outcome", () => {
     const { emit, publisher } = setup();
 
-    const event = childCompletedEvent({ sessionDir: "/sessions/child-abc", turnBudget: { maxTurns: 2, used: 3, phase: "warned" } });
+    const event = childCompletedEvent({
+      sessionDir: "/sessions/child-abc",
+      turnBudget: { maxTurns: 2, used: 3, phase: "warned" },
+    });
     publisher.completed(event);
 
     expect(emit).toHaveBeenCalledOnce();
@@ -86,7 +90,10 @@ describe("createChildLifecyclePublisher", () => {
   it("passes an undefined parentSessionId through unchanged", () => {
     const { emit, publisher } = setup();
 
-    publisher.spawning({ agentName: "general-purpose", parentSessionId: undefined });
+    publisher.spawning({
+      agentName: "general-purpose",
+      parentSessionId: undefined,
+    });
 
     expect(emit).toHaveBeenCalledWith(SUBAGENT_CHILD_SPAWNING, {
       agentName: "general-purpose",
@@ -96,7 +103,9 @@ describe("createChildLifecyclePublisher", () => {
 
   it("exposes the canonical channel-name strings", () => {
     expect(SUBAGENT_CHILD_SPAWNING).toBe("subagents:child:spawning");
-    expect(SUBAGENT_CHILD_SESSION_CREATED).toBe("subagents:child:session-created");
+    expect(SUBAGENT_CHILD_SESSION_CREATED).toBe(
+      "subagents:child:session-created",
+    );
     expect(SUBAGENT_CHILD_BOUND).toBe("subagents:child:bound");
     expect(SUBAGENT_CHILD_COMPLETED).toBe("subagents:child:completed");
     expect(SUBAGENT_CHILD_DISPOSED).toBe("subagents:child:disposed");

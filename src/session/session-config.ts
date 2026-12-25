@@ -11,7 +11,8 @@
  * before invoking this function, keeping the assembler synchronous.
  */
 
-import type { Model } from "@earendil-works/pi-ai";
+import type { Api, Model } from "@earendil-works/pi-ai";
+
 import type { AgentConfigLookup } from "#src/config/agent-types";
 import type { EnvInfo } from "#src/session/env";
 import type { ModelRegistry } from "#src/session/model-resolver";
@@ -68,9 +69,11 @@ export interface AssemblerContext {
    * Which prompt-inheritance strategy the child's provider calls for.
    * Absent resolves every child to `"full"`.
    */
-  resolvePromptInheritance?: (provider: string | undefined) => PromptInheritance;
+  resolvePromptInheritance?: (
+    provider: string | undefined,
+  ) => PromptInheritance;
   /** Parent's current model instance (fallback when agent config has no model). */
-  parentModel?: Model<any>;
+  parentModel?: Model<Api>;
   /** Model registry for resolving config.model strings. */
   modelRegistry: ModelRegistry;
 }
@@ -83,7 +86,7 @@ export interface AssemblerOptions {
   /** Override working directory (e.g. for worktree isolation). */
   cwd?: string;
   /** Explicit model override — wins over agentConfig.model and parent model. */
-  model?: Model<any>;
+  model?: Model<Api>;
   /** Explicit thinking level — wins over agentConfig.thinking. */
   thinkingLevel?: ThinkingLevel;
 }
@@ -101,7 +104,7 @@ export interface SessionConfig {
   /** Built-in tool name allowlist for this agent type. */
   toolNames: string[];
   /** Resolved model instance (undefined → use parent model as passed to SDK). */
-  model: Model<any> | undefined;
+  model: Model<Api> | undefined;
   /** Resolved thinking level (undefined → inherit from session). */
   thinkingLevel: ThinkingLevel | undefined;
   /** Per-agent configured max turns (from agentConfig.maxTurns). */
@@ -118,10 +121,10 @@ export interface SessionConfig {
  * that model instead.
  */
 function resolveDefaultModel(
-  parentModel: Model<any> | undefined,
+  parentModel: Model<Api> | undefined,
   registry: AssemblerContext["modelRegistry"],
   configModel?: string,
-): Model<any> | undefined {
+): Model<Api> | undefined {
   if (configModel) {
     const slashIdx = configModel.indexOf("/");
     if (slashIdx !== -1) {
@@ -136,7 +139,9 @@ function resolveDefaultModel(
         !availableKeys || availableKeys.has(`${p}/${id}`);
 
       const found = registry.find(provider, modelId);
-      if (found && isAvailable(provider, modelId)) return found;
+      if (found && isAvailable(provider, modelId)) {
+        return found;
+      }
     }
   }
   return parentModel;

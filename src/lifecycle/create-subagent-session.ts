@@ -11,26 +11,39 @@
  * directory for environment detection, configuration, and session creation.
  */
 
-import type { Model } from "@earendil-works/pi-ai";
-import {
-  type AgentSession,
-  type InlineExtension,
-  type SettingsManager,
-  type ToolDefinition,
+import type { Api, Model } from "@earendil-works/pi-ai";
+import type {
+  AgentSession,
+  InlineExtension,
+  SettingsManager,
+  ToolDefinition,
 } from "@earendil-works/pi-coding-agent";
+
 import type { AgentConfigLookup } from "#src/config/agent-types";
 import { debugLog, debugNote } from "#src/debug";
 import type { ChildLifecyclePublisher } from "#src/lifecycle/child-lifecycle";
 import type { ParentSnapshot } from "#src/lifecycle/parent-snapshot";
 import { SubagentSession } from "#src/lifecycle/subagent-session";
-import { resolveTurnLimits, type TurnLimitRequest } from "#src/lifecycle/turn-limits";
-import { AskParentTool, type QuestionRecorder } from "#src/session/ask-parent-tool";
+import {
+  resolveTurnLimits,
+  type TurnLimitRequest,
+} from "#src/lifecycle/turn-limits";
+import {
+  AskParentTool,
+  type QuestionRecorder,
+} from "#src/session/ask-parent-tool";
 import { builtinExtensionsFor } from "#src/session/builtin-extensions";
 import type { EnvInfo } from "#src/session/env";
 import { expandMcpToolPatterns } from "#src/session/mcp-tool-patterns";
 import type { ModelRegistry } from "#src/session/model-resolver";
-import { NotifyParentTool, type UpdateAnnouncer } from "#src/session/notify-parent-tool";
-import { type AssemblerIO, assembleSessionConfig } from "#src/session/session-config";
+import {
+  NotifyParentTool,
+  type UpdateAnnouncer,
+} from "#src/session/notify-parent-tool";
+import {
+  type AssemblerIO,
+  assembleSessionConfig,
+} from "#src/session/session-config";
 import type {
   ParentSessionInfo,
   PromptInheritance,
@@ -46,7 +59,11 @@ import type {
  * child extension registering a tool of its own. Filtering the active set once
  * after `bindExtensions` would be undone by that rebuild (#725).
  */
-const EXCLUDED_TOOL_NAMES = ["subagent", "get_subagent_result", "steer_subagent"];
+const EXCLUDED_TOOL_NAMES = [
+  "subagent",
+  "get_subagent_result",
+  "steer_subagent",
+];
 
 // ── IO boundary ───────────────────────────────────────────────────────────────
 
@@ -85,7 +102,7 @@ export interface CreateSessionOptions {
   sessionManager: SessionManagerLike;
   settingsManager: SettingsManager;
   modelRegistry: ModelRegistry;
-  model?: Model<any>;
+  model?: Model<Api>;
   /** Allowlist: only these tool names are enabled in the session. */
   tools: string[];
   /**
@@ -119,7 +136,10 @@ export interface ChildSettingsOptions {
 export interface EnvironmentIO {
   detectEnv: (exec: ShellExec, cwd: string) => Promise<EnvInfo>;
   getAgentDir: () => string;
-  deriveSessionDir: (parentSessionFile: string | undefined, effectiveCwd: string) => string;
+  deriveSessionDir: (
+    parentSessionFile: string | undefined,
+    effectiveCwd: string,
+  ) => string;
 }
 
 /**
@@ -131,14 +151,20 @@ export interface EnvironmentIO {
 export interface SessionFactoryIO {
   createResourceLoader: (opts: ResourceLoaderOptions) => ResourceLoaderLike;
   createSessionManager: (cwd: string, sessionDir: string) => SessionManagerLike;
-  createSettingsManager: (cwd: string, agentDir: string, options: ChildSettingsOptions) => SettingsManager;
+  createSettingsManager: (
+    cwd: string,
+    agentDir: string,
+    options: ChildSettingsOptions,
+  ) => SettingsManager;
   /**
    * Settings view the child's resource loader resolves packages from.
    * The composition root decides whether any package extensions are excluded;
    * the identity function reproduces the child's default full inheritance.
    */
   createLoaderSettingsManager: (parent: SettingsManager) => SettingsManager;
-  createSession: (opts: CreateSessionOptions) => Promise<{ session: AgentSession }>;
+  createSession: (
+    opts: CreateSessionOptions,
+  ) => Promise<{ session: AgentSession }>;
   assemblerIO: AssemblerIO;
 }
 
@@ -185,7 +211,7 @@ export interface CreateSubagentSessionParams {
   cwd?: string;
   /** Parent session identity (file path + session ID). */
   parentSession?: ParentSessionInfo;
-  model?: Model<any>;
+  model?: Model<Api>;
   thinkingLevel?: ThinkingLevel;
   /**
    * Records a question the child declares with `ask_parent`. Supplied for every
@@ -214,9 +240,16 @@ function buildChildTools(
   maxUpdateMessageChars: number,
 ): ToolDefinition[] {
   const tools: ToolDefinition[] = [];
-  if (params.askParent) tools.push(new AskParentTool(params.askParent).toToolDefinition());
+  if (params.askParent) {
+    tools.push(new AskParentTool(params.askParent).toToolDefinition());
+  }
   if (params.notifyParent) {
-    tools.push(new NotifyParentTool(params.notifyParent, maxUpdateMessageChars).toToolDefinition());
+    tools.push(
+      new NotifyParentTool(
+        params.notifyParent,
+        maxUpdateMessageChars,
+      ).toToolDefinition(),
+    );
   }
   return tools;
 }
@@ -263,13 +296,19 @@ export async function createSubagentSession(
     deps.listParentToolNames(),
   );
   for (const pattern of unmatchedPatterns) {
-    debugNote(`agent ${type}: tools pattern ${pattern} matched no tool the parent has`);
+    debugNote(
+      `agent ${type}: tools pattern ${pattern} matched no tool the parent has`,
+    );
   }
 
   const agentDir = deps.io.getAgentDir();
-  const sessionSettings = deps.io.createSettingsManager(cfg.effectiveCwd, agentDir, {
-    projectTrusted: snapshot.projectTrusted,
-  });
+  const sessionSettings = deps.io.createSettingsManager(
+    cfg.effectiveCwd,
+    agentDir,
+    {
+      projectTrusted: snapshot.projectTrusted,
+    },
+  );
   const loaderSettings = deps.io.createLoaderSettingsManager(sessionSettings);
 
   // Children inherit the parent's skills and every extension the composition
@@ -297,9 +336,17 @@ export async function createSubagentSession(
   // Create a persisted SessionManager so transcripts are written in Pi's
   // official JSONL format. Falls back to a temp directory when the parent
   // session is not persisted (e.g. headless/API mode).
-  const sessionDir = deps.io.deriveSessionDir(params.parentSession?.parentSessionFile, cfg.effectiveCwd);
-  const sessionManager = deps.io.createSessionManager(cfg.effectiveCwd, sessionDir);
-  sessionManager.newSession({ parentSession: params.parentSession?.parentSessionId });
+  const sessionDir = deps.io.deriveSessionDir(
+    params.parentSession?.parentSessionFile,
+    cfg.effectiveCwd,
+  );
+  const sessionManager = deps.io.createSessionManager(
+    cfg.effectiveCwd,
+    sessionDir,
+  );
+  sessionManager.newSession({
+    parentSession: params.parentSession?.parentSessionId,
+  });
   const sessionId = sessionManager.getSessionId();
 
   const childTools = buildChildTools(params, deps.getMaxUpdateMessageChars());

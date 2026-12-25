@@ -1,5 +1,6 @@
 import { SettingsManager } from "@earendil-works/pi-coding-agent";
 import { describe, expect, it, vi } from "vitest";
+
 import {
   createExcludedPackagesStorage,
   withPackageExtensionsDisabled,
@@ -13,16 +14,28 @@ describe("withPackageExtensionsDisabled", () => {
       { packages: [MAGIC, "npm:keep-me"] },
       new Set([MAGIC]),
     );
-    expect(result.packages).toEqual([{ source: MAGIC, extensions: [] }, "npm:keep-me"]);
+    expect(result.packages).toEqual([
+      { source: MAGIC, extensions: [] },
+      "npm:keep-me",
+    ]);
   });
 
   it("preserves a matched object entry's other resource filters", () => {
     const result = withPackageExtensionsDisabled(
-      { packages: [{ source: MAGIC, skills: ["skills/**"], prompts: ["prompts/**"] }] },
+      {
+        packages: [
+          { source: MAGIC, skills: ["skills/**"], prompts: ["prompts/**"] },
+        ],
+      },
       new Set([MAGIC]),
     );
     expect(result.packages).toEqual([
-      { source: MAGIC, skills: ["skills/**"], prompts: ["prompts/**"], extensions: [] },
+      {
+        source: MAGIC,
+        skills: ["skills/**"],
+        prompts: ["prompts/**"],
+        extensions: [],
+      },
     ]);
   });
 
@@ -58,7 +71,9 @@ describe("withPackageExtensionsDisabled", () => {
     const entry = { source: MAGIC, skills: ["skills/**"] };
     const settings = { packages: [entry] };
     withPackageExtensionsDisabled(settings, new Set([MAGIC]));
-    expect(settings).toEqual({ packages: [{ source: MAGIC, skills: ["skills/**"] }] });
+    expect(settings).toEqual({
+      packages: [{ source: MAGIC, skills: ["skills/**"] }],
+    });
     expect(entry).toEqual({ source: MAGIC, skills: ["skills/**"] });
   });
 
@@ -69,7 +84,9 @@ describe("withPackageExtensionsDisabled", () => {
 
   it("returns the settings unchanged when there are no packages", () => {
     const settings = { theme: "dark" };
-    expect(withPackageExtensionsDisabled(settings, new Set([MAGIC]))).toBe(settings);
+    expect(withPackageExtensionsDisabled(settings, new Set([MAGIC]))).toBe(
+      settings,
+    );
   });
 
   it("leaves top-level non-package settings intact", () => {
@@ -85,8 +102,13 @@ describe("createExcludedPackagesStorage", () => {
   /** A stand-in for the parent's real, file-backed SettingsManager. */
   function createParent() {
     return {
-      getGlobalSettings: vi.fn(() => ({ packages: [MAGIC, "npm:keep-me"], theme: "dark" })),
-      getProjectSettings: vi.fn(() => ({ packages: [{ source: MAGIC, skills: ["skills/**"] }] })),
+      getGlobalSettings: vi.fn(() => ({
+        packages: [MAGIC, "npm:keep-me"],
+        theme: "dark",
+      })),
+      getProjectSettings: vi.fn(() => ({
+        packages: [{ source: MAGIC, skills: ["skills/**"] }],
+      })),
     };
   }
 
@@ -107,7 +129,9 @@ describe("createExcludedPackagesStorage", () => {
 
   it("leaves the parent's own settings untouched", () => {
     const parent = createParent();
-    SettingsManager.fromStorage(createExcludedPackagesStorage(parent, new Set([MAGIC])));
+    SettingsManager.fromStorage(
+      createExcludedPackagesStorage(parent, new Set([MAGIC])),
+    );
 
     expect(parent.getGlobalSettings().packages).toEqual([MAGIC, "npm:keep-me"]);
     expect(parent.getProjectSettings().packages).toEqual([
@@ -133,7 +157,9 @@ describe("createExcludedPackagesStorage", () => {
     const parent = createParent();
     const storage = createExcludedPackagesStorage(parent, new Set([MAGIC]));
 
-    storage.withLock("global", () => JSON.stringify({ packages: ["npm:injected"] }));
+    storage.withLock("global", () =>
+      JSON.stringify({ packages: ["npm:injected"] }),
+    );
 
     expect(parent.getGlobalSettings().packages).toEqual([MAGIC, "npm:keep-me"]);
     const child = SettingsManager.fromStorage(storage);
@@ -149,7 +175,10 @@ describe("createExcludedPackagesStorage", () => {
       createExcludedPackagesStorage(parent, new Set([MAGIC])),
     );
 
-    parent.getGlobalSettings.mockReturnValue({ packages: ["npm:added-later"], theme: "dark" });
+    parent.getGlobalSettings.mockReturnValue({
+      packages: ["npm:added-later"],
+      theme: "dark",
+    });
     await child.reload();
 
     expect(child.getGlobalSettings().packages).toEqual(["npm:added-later"]);

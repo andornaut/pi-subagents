@@ -4,10 +4,17 @@
  * Resolves type, invocation, model, turn limits, tags, and display details.
  */
 
-import type { Model } from "@earendil-works/pi-ai";
+import type { Api, Model } from "@earendil-works/pi-ai";
+
 import type { AgentTypeRegistry } from "#src/config/agent-types";
-import { type LockableField, resolveAgentInvocationConfig } from "#src/config/invocation-config";
-import { parseThinkingLevel, thinkingLevelError } from "#src/config/thinking-level";
+import {
+  type LockableField,
+  resolveAgentInvocationConfig,
+} from "#src/config/invocation-config";
+import {
+  parseThinkingLevel,
+  thinkingLevelError,
+} from "#src/config/thinking-level";
 import {
   DEFAULT_MAX_TURNS,
   isBelowMinimumTurns,
@@ -15,8 +22,10 @@ import {
   normalizeMaxTurns,
 } from "#src/lifecycle/turn-limits";
 import { invalidMaxTurnsError } from "#src/limits";
-import type { ModelRegistry } from "#src/session/model-resolver";
-import { resolveInvocationModel } from "#src/session/model-resolver";
+import {
+  type ModelRegistry,
+  resolveInvocationModel,
+} from "#src/session/model-resolver";
 import type { AgentInvocation, SubagentType, ThinkingLevel } from "#src/types";
 import {
   type AgentDetails,
@@ -28,7 +37,7 @@ import {
 
 /** Model info extracted from the parent session context. */
 export interface ModelInfo {
-  parentModel: Model<any> | undefined;
+  parentModel: Model<Api> | undefined;
   modelRegistry: ModelRegistry | undefined;
 }
 
@@ -44,7 +53,7 @@ export interface SpawnIdentity {
 export interface SpawnExecution {
   prompt: string;
   description: string;
-  model: Model<any> | undefined;
+  model: Model<Api> | undefined;
   effectiveMaxTurns: number | undefined;
   thinking: ThinkingLevel | undefined;
   inheritContext: boolean;
@@ -55,7 +64,10 @@ export interface SpawnExecution {
 /** Presentation: display/UI values derived from identity and execution. */
 export interface SpawnPresentation {
   agentTags: string[];
-  detailBase: Pick<AgentDetails, "displayName" | "description" | "subagentType" | "modelName" | "tags">;
+  detailBase: Pick<
+    AgentDetails,
+    "displayName" | "description" | "subagentType" | "modelName" | "tags"
+  >;
 }
 
 /** Fully resolved config for spawning an agent — composed of domain-aligned sub-interfaces. */
@@ -92,9 +104,13 @@ export function resolveSpawnConfig(
   }
 
   const maxTurnsParamError = invalidMaxTurnsError(params.max_turns);
-  if (maxTurnsParamError !== undefined) return { error: maxTurnsParamError };
+  if (maxTurnsParamError !== undefined) {
+    return { error: maxTurnsParamError };
+  }
   const defaultMaxTurnsError = invalidMaxTurnsError(settings.defaultMaxTurns);
-  if (defaultMaxTurnsError !== undefined) return { error: defaultMaxTurnsError };
+  if (defaultMaxTurnsError !== undefined) {
+    return { error: defaultMaxTurnsError };
+  }
 
   const rawType = params.subagent_type as SubagentType;
   const resolved = registry.resolveType(rawType);
@@ -109,7 +125,9 @@ export function resolveSpawnConfig(
   // Merge agent config defaults with tool-call params
   const customConfig = registry.resolveAgentConfig(subagentType);
   const agentMaxTurnsError = invalidMaxTurnsError(customConfig.maxTurns);
-  if (agentMaxTurnsError !== undefined) return { error: agentMaxTurnsError };
+  if (agentMaxTurnsError !== undefined) {
+    return { error: agentMaxTurnsError };
+  }
   const resolvedConfig = resolveAgentInvocationConfig(customConfig, {
     ...params,
     thinking: thinkingFromParams,
@@ -122,7 +140,9 @@ export function resolveSpawnConfig(
     resolvedConfig.modelFromParams,
     modelInfo.modelRegistry,
   );
-  if (resolution.error) return { error: resolution.error };
+  if (resolution.error) {
+    return { error: resolution.error };
+  }
   const model = resolution.model;
 
   const thinking = resolvedConfig.thinking;
@@ -176,8 +196,13 @@ export function resolveSpawnConfig(
 }
 
 /** Advise that the named type does not exist, so general-purpose ran instead. */
-export function buildFallbackNote(rawType: SubagentType, fellBack: boolean): string[] {
-  return fellBack ? [`Note: Unknown subagent type "${rawType}"; using general-purpose.`] : [];
+export function buildFallbackNote(
+  rawType: SubagentType,
+  fellBack: boolean,
+): string[] {
+  return fellBack
+    ? [`Note: Unknown subagent type "${rawType}"; using general-purpose.`]
+    : [];
 }
 
 /**
@@ -187,9 +212,12 @@ export function buildFallbackNote(rawType: SubagentType, fellBack: boolean): str
  * would otherwise read a budget it never got.
  */
 function buildMinimumTurnsNote(maxTurns: number | undefined): string[] {
-  if (!isBelowMinimumTurns(maxTurns)) return [];
+  if (!isBelowMinimumTurns(maxTurns)) {
+    return [];
+  }
   return [
-    `Note: max_turns ${maxTurns} is below the minimum of ${MIN_MAX_TURNS} (one turn to work, one to answer), so the subagent runs with ${MIN_MAX_TURNS}.`,
+    `Note: max_turns ${maxTurns} is below the minimum of ${MIN_MAX_TURNS} (one turn to work, one to ` +
+      `answer), so the subagent runs with ${MIN_MAX_TURNS}.`,
   ];
 }
 
@@ -199,11 +227,18 @@ function buildMinimumTurnsNote(maxTurns: number | undefined): string[] {
  * The caller cannot see the agent file, so report discarded parameters rather
  * than letting the tool appear to ignore its own schema.
  */
-function buildLockNote(agentName: string, discarded: readonly LockableField[]): string[] {
-  if (discarded.length === 0) return [];
+function buildLockNote(
+  agentName: string,
+  discarded: readonly LockableField[],
+): string[] {
+  if (discarded.length === 0) {
+    return [];
+  }
   const tail =
     discarded.length === 1
       ? `so the ${discarded[0]} parameter was ignored`
       : "so those parameters were ignored";
-  return [`Note: subagent "${agentName}" locks ${discarded.join(", ")}, ${tail}.`];
+  return [
+    `Note: subagent "${agentName}" locks ${discarded.join(", ")}, ${tail}.`,
+  ];
 }

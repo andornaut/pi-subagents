@@ -1,6 +1,10 @@
 import type { TextContent, ToolCall } from "@earendil-works/pi-ai";
 import { describe, expect, it } from "vitest";
-import { extractAssistantContent, getToolCallName } from "#src/session/content-items";
+
+import {
+  extractAssistantContent,
+  getToolCallName,
+} from "#src/session/content-items";
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -31,7 +35,10 @@ describe("getToolCallName", () => {
 
 describe("extractAssistantContent", () => {
   it("returns empty arrays for empty content", () => {
-    expect(extractAssistantContent([])).toEqual({ textParts: [], toolNames: [] });
+    expect(extractAssistantContent([])).toEqual({
+      textParts: [],
+      toolNames: [],
+    });
   });
 
   it("collects text items", () => {
@@ -42,14 +49,21 @@ describe("extractAssistantContent", () => {
   });
 
   it("collects toolCall items", () => {
-    expect(extractAssistantContent([toolCall("Bash"), toolCall("Read")])).toEqual({
+    expect(
+      extractAssistantContent([toolCall("Bash"), toolCall("Read")]),
+    ).toEqual({
       textParts: [],
       toolNames: ["Bash", "Read"],
     });
   });
 
   it("collects mixed text and toolCall items", () => {
-    const content = [text("Some analysis"), toolCall("Bash"), text("More text"), toolCall("Write")];
+    const content = [
+      text("Some analysis"),
+      toolCall("Bash"),
+      text("More text"),
+      toolCall("Write"),
+    ];
     expect(extractAssistantContent(content)).toEqual({
       textParts: ["Some analysis", "More text"],
       toolNames: ["Bash", "Write"],
@@ -58,7 +72,9 @@ describe("extractAssistantContent", () => {
 
   it("skips items with other types (e.g. thinking blocks)", () => {
     const thinking = { type: "thinking" };
-    expect(extractAssistantContent([text("Before"), thinking, toolCall("Read")])).toEqual({
+    expect(
+      extractAssistantContent([text("Before"), thinking, toolCall("Read")]),
+    ).toEqual({
       textParts: ["Before"],
       toolNames: ["Read"],
     });

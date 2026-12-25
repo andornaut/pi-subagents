@@ -38,14 +38,18 @@ import {
   type MarkdownTheme,
   matchesKey,
   type OverlayOptions,
+  truncateToWidth,
   type TUI,
   type TuiMode,
   type TuiMouseEvent,
   type TuiMouseEventResult,
-  truncateToWidth,
 } from "@earendil-works/pi-tui";
+
 import type { AgentConfigLookup } from "#src/config/agent-types";
-import { readPersistedRuns, type SessionEntryLike } from "#src/persisted-record";
+import {
+  readPersistedRuns,
+  type SessionEntryLike,
+} from "#src/persisted-record";
 import { formatModel, type ModelIdentity, type Theme } from "#src/ui/display";
 import { labeledRule } from "#src/ui/labeled-rule";
 import {
@@ -118,7 +122,10 @@ export interface SessionNavigatorUI {
   notify(message: string, level: "info" | "warning" | "error"): void;
   /** Whether the main conversation shows tool output expanded (Pi's `app.tools.expand` state). */
   getToolsExpanded(): boolean;
-  custom<R>(component: CustomComponentFactory<R>, options?: ViewerMountOptions): Promise<R>;
+  custom<R>(
+    component: CustomComponentFactory<R>,
+    options?: ViewerMountOptions,
+  ): Promise<R>;
 }
 
 /** How `ui.custom` mounts a component: Pi's options, narrowed to what the navigator sets. */
@@ -171,8 +178,19 @@ export interface TranscriptPaneOptions {
  * holds, such as those from before a `/reload`.
  */
 export class SessionNavigatorHandler {
-  async handle({ ui, agents, registry, cwd, readFile, sessionEntries }: SessionNavigatorParams): Promise<void> {
-    const entries = listNavigableAgents(agents, registry, readPersistedRuns(sessionEntries));
+  async handle({
+    agents,
+    cwd,
+    readFile,
+    registry,
+    sessionEntries,
+    ui,
+  }: SessionNavigatorParams): Promise<void> {
+    const entries = listNavigableAgents(
+      agents,
+      registry,
+      readPersistedRuns(sessionEntries),
+    );
     if (entries.length === 0) {
       ui.notify("No subagent sessions to view.", "info");
       return;
@@ -183,11 +201,16 @@ export class SessionNavigatorHandler {
       entries.map((entry) => entry.label),
     );
     const entry = entries.find((candidate) => candidate.label === choice);
-    if (!entry) return;
+    if (!entry) {
+      return;
+    }
 
     let source: TranscriptSource;
     try {
-      source = entry.kind === "live" ? liveSource(entry.record) : fileSnapshotSource(entry.outputFile, readFile);
+      source =
+        entry.kind === "live"
+          ? liveSource(entry.record)
+          : fileSnapshotSource(entry.outputFile, readFile);
     } catch {
       ui.notify("Could not read the session transcript file.", "error");
       return;
@@ -198,7 +221,17 @@ export class SessionNavigatorHandler {
     const mode = await probeTuiMode(ui);
     await ui.custom<undefined>(
       (tui, theme, keys, done) =>
-        new TranscriptPane({ tui, theme, keys, source, heading: entry.heading, done, cwd, markdownTheme, toolsExpanded }),
+        new TranscriptPane({
+          tui,
+          theme,
+          keys,
+          source,
+          heading: entry.heading,
+          done,
+          cwd,
+          markdownTheme,
+          toolsExpanded,
+        }),
       viewerMountOptions(mode),
     );
   }
@@ -212,16 +245,23 @@ export class SessionNavigatorHandler {
  * resolves `undefined`, which keeps the docked default.
  */
 async function probeTuiMode(ui: SessionNavigatorUI): Promise<TuiMode> {
-  const mode = await ui.custom<TuiMode | undefined>((tui, _theme, _keys, done) => {
-    done(tui.mode);
-    return NOTHING;
-  });
+  const mode = await ui.custom<TuiMode | undefined>(
+    (tui, _theme, _keys, done) => {
+      done(tui.mode);
+      return NOTHING;
+    },
+  );
   return mode === "fullscreen" ? "fullscreen" : "regular";
 }
 
-/** Docked in regular mode (ADR 0007); a focused overlay in fullscreen mode, so the viewport keys reach it (ADR 0012). */
+/**
+ * Docked in regular mode (ADR 0007); a focused overlay in fullscreen mode,
+ * so the viewport keys reach it (ADR 0012).
+ */
 function viewerMountOptions(mode: TuiMode): ViewerMountOptions {
-  return mode === "fullscreen" ? { overlay: true, overlayOptions: FULLSCREEN_OVERLAY } : { overlay: false };
+  return mode === "fullscreen"
+    ? { overlay: true, overlayOptions: FULLSCREEN_OVERLAY }
+    : { overlay: false };
 }
 
 /**
@@ -249,16 +289,34 @@ export class TranscriptPane implements Component {
   /** The transcript rows the last paint showed: the first row's index, and how many. */
   private renderedView: { start: number; rows: number } | undefined;
 
-  constructor({ tui, theme, keys, source, heading, done, cwd, markdownTheme, toolsExpanded }: TranscriptPaneOptions) {
+  constructor({
+    cwd,
+    done,
+    heading,
+    keys,
+    markdownTheme,
+    source,
+    theme,
+    toolsExpanded,
+    tui,
+  }: TranscriptPaneOptions) {
     this.tui = tui;
     this.theme = theme;
     this.keys = keys;
     this.source = source;
     this.heading = heading;
     this.done = done;
-    this.content = new TranscriptContent({ tui, cwd, markdownTheme, source, toolsExpanded });
+    this.content = new TranscriptContent({
+      tui,
+      cwd,
+      markdownTheme,
+      source,
+      toolsExpanded,
+    });
     this.unsubscribe = source.subscribe((event) => {
-      if (this.closed) return;
+      if (this.closed) {
+        return;
+      }
       this.content.apply(event);
       this.tui.requestRender();
     });
@@ -282,9 +340,15 @@ export class TranscriptPane implements Component {
       this.scrollBy(-1);
     } else if (matchesKey(data, "down") || matchesKey(data, "j")) {
       this.scrollBy(1);
-    } else if (this.keys.matches(data, "tui.altScreen.pageUp") || matchesKey(data, "shift+up")) {
+    } else if (
+      this.keys.matches(data, "tui.altScreen.pageUp") ||
+      matchesKey(data, "shift+up")
+    ) {
       this.scrollBy(-viewportHeight, { follow: false });
-    } else if (this.keys.matches(data, "tui.altScreen.pageDown") || matchesKey(data, "shift+down")) {
+    } else if (
+      this.keys.matches(data, "tui.altScreen.pageDown") ||
+      matchesKey(data, "shift+down")
+    ) {
       this.scrollBy(viewportHeight);
     } else if (this.keys.matches(data, "tui.altScreen.top")) {
       this.scrollTo(0, { follow: false });
@@ -308,12 +372,20 @@ export class TranscriptPane implements Component {
     const view = this.renderedView;
     // Row 0 is the header rule; the transcript rows follow it.
     const offset = event.y - HEADER_LINES;
-    if (width === undefined || !view || offset < 0 || offset >= view.rows) return undefined;
-    return this.content.handleMouse({ ...event, y: view.start + offset, width });
+    if (width === undefined || !view || offset < 0 || offset >= view.rows) {
+      return undefined;
+    }
+    return this.content.handleMouse({
+      ...event,
+      y: view.start + offset,
+      width,
+    });
   }
 
   render(width: number): string[] {
-    if (width < 6) return [];
+    if (width < 6) {
+      return [];
+    }
     const th = this.theme;
     this.renderedWidth = width;
     const lines: string[] = [];
@@ -323,14 +395,20 @@ export class TranscriptPane implements Component {
     const { model, thinkingLevel } = this.source.sessionModel();
     const paint = th.getThinkingBorderColor(thinkingLevel ?? "off");
 
-    lines.push(labeledRule(width, paint, this.headerLabels(model, thinkingLevel)));
+    lines.push(
+      labeledRule(width, paint, this.headerLabels(model, thinkingLevel)),
+    );
 
-    const { totalLines, viewportHeight, maxScroll } = this.scrollBounds(width);
-    if (this.autoScroll) this.scrollOffset = maxScroll;
+    const { maxScroll, totalLines, viewportHeight } = this.scrollBounds(width);
+    if (this.autoScroll) {
+      this.scrollOffset = maxScroll;
+    }
     const visibleStart = Math.min(this.scrollOffset, maxScroll);
     const visible = this.content.slice(width, visibleStart, viewportHeight);
     this.renderedView = { start: visibleStart, rows: viewportHeight };
-    for (let i = 0; i < viewportHeight; i++) lines.push(fit(visible[i] ?? ""));
+    for (let i = 0; i < viewportHeight; i++) {
+      lines.push(fit(visible[i] ?? ""));
+    }
 
     const scrollPct =
       totalLines <= viewportHeight
@@ -343,7 +421,6 @@ export class TranscriptPane implements Component {
     return lines;
   }
 
-  // fallow-ignore-next-line unused-class-member
   invalidate(): void {
     this.content.invalidate();
   }
@@ -365,12 +442,23 @@ export class TranscriptPane implements Component {
    * tool-output toggle is the first hint a narrow footer drops.
    */
   private footerHints(): string[] {
-    const page = this.firstKeys("tui.altScreen.pageUp", "tui.altScreen.pageDown");
+    const page = this.firstKeys(
+      "tui.altScreen.pageUp",
+      "tui.altScreen.pageDown",
+    );
     const ends = this.firstKeys("tui.altScreen.top", "tui.altScreen.bottom");
     const toggle = this.firstKeys("app.tools.expand");
-    const withToggle = ["↑↓ scroll", page, ends, toggle && `${toggle} expand`, "Esc close"];
+    const withToggle = [
+      "↑↓ scroll",
+      page,
+      ends,
+      toggle && `${toggle} expand`,
+      "Esc close",
+    ];
     const withoutToggle = ["↑↓ scroll", page, ends, "Esc close"];
-    return [withToggle, withoutToggle].map((segments) => segments.filter((segment) => segment !== "").join(" · "));
+    return [withToggle, withoutToggle].map((segments) =>
+      segments.filter((segment) => segment !== "").join(" · "),
+    );
   }
 
   /**
@@ -388,13 +476,21 @@ export class TranscriptPane implements Component {
    * Header labels, most to least informative: the rule drops the task first,
    * then the model and thinking level, before it truncates the agent's name.
    */
-  private headerLabels(model: ModelIdentity | undefined, thinkingLevel: string | undefined): string[] {
+  private headerLabels(
+    model: ModelIdentity | undefined,
+    thinkingLevel: string | undefined,
+  ): string[] {
     const th = this.theme;
-    const { name, modeLabel, description } = this.heading;
-    const identity = th.bold(name) + (modeLabel ? ` ${th.fg("muted", `(${modeLabel})`)}` : "");
+    const { description, modeLabel, name } = this.heading;
+    const identity =
+      th.bold(name) + (modeLabel ? ` ${th.fg("muted", `(${modeLabel})`)}` : "");
     const runtime = describeRuntime(model, thinkingLevel);
     const runtimeTag = runtime ? th.fg("muted", ` · ${runtime}`) : "";
-    return [`${identity}  ${th.fg("muted", description)}${runtimeTag}`, identity + runtimeTag, identity];
+    return [
+      `${identity}  ${th.fg("muted", description)}${runtimeTag}`,
+      identity + runtimeTag,
+      identity,
+    ];
   }
 
   private scrollBy(delta: number, options?: ScrollOptions): void {
@@ -418,10 +514,18 @@ export class TranscriptPane implements Component {
    * The single place a width becomes a viewport height, so `render` and
    * `handleInput` cannot disagree about how far the transcript scrolls.
    */
-  private scrollBounds(width: number): { totalLines: number; viewportHeight: number; maxScroll: number } {
+  private scrollBounds(width: number): {
+    totalLines: number;
+    viewportHeight: number;
+    maxScroll: number;
+  } {
     const totalLines = this.content.lineCount(width);
     const viewportHeight = this.viewportHeight(totalLines);
-    return { totalLines, viewportHeight, maxScroll: Math.max(0, totalLines - viewportHeight) };
+    return {
+      totalLines,
+      viewportHeight,
+      maxScroll: Math.max(0, totalLines - viewportHeight),
+    };
   }
 
   /**
@@ -439,7 +543,9 @@ export class TranscriptPane implements Component {
    * floored so a short one still reads as a pane.
    */
   private viewportHeight(totalLines: number): number {
-    const cap = Math.floor((this.tui.terminal.rows * VIEWPORT_HEIGHT_PCT) / 100) - CHROME_LINES;
+    const cap =
+      Math.floor((this.tui.terminal.rows * VIEWPORT_HEIGHT_PCT) / 100) -
+      CHROME_LINES;
     return Math.max(MIN_VIEWPORT, Math.min(totalLines, cap));
   }
 }
@@ -456,9 +562,16 @@ function displayKey(key: KeyId): string {
  * `anthropic/claude-sonnet-5 • high`, in Pi's footer wording: `thinking off` rather
  * than a bare `off`, and `thinking <level>` when no model is named to attach it to.
  */
-function describeRuntime(model: ModelIdentity | undefined, thinkingLevel: string | undefined): string {
-  if (!model) return thinkingLevel ? `thinking ${thinkingLevel}` : "";
-  if (!thinkingLevel) return formatModel(model);
+function describeRuntime(
+  model: ModelIdentity | undefined,
+  thinkingLevel: string | undefined,
+): string {
+  if (!model) {
+    return thinkingLevel ? `thinking ${thinkingLevel}` : "";
+  }
+  if (!thinkingLevel) {
+    return formatModel(model);
+  }
   const level = thinkingLevel === "off" ? "thinking off" : thinkingLevel;
   return `${formatModel(model)} • ${level}`;
 }

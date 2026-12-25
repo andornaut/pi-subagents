@@ -1,13 +1,24 @@
 import { describe, expect, it, vi } from "vitest";
-import { type BackgroundParams, renderBackgroundLaunch, spawnBackground } from "#src/tools/background-spawner";
+
+import {
+  type BackgroundParams,
+  renderBackgroundLaunch,
+  spawnBackground,
+} from "#src/tools/background-spawner";
 import { createToolDeps } from "#test/helpers/make-deps";
 import { createResolvedSpawnConfig } from "#test/helpers/make-spawn-config";
 import { createTestSubagent } from "#test/helpers/make-subagent";
-import { createMockSession, createSubagentSessionStub, toSubagentSession } from "#test/helpers/mock-session";
+import {
+  createMockSession,
+  createSubagentSessionStub,
+  toSubagentSession,
+} from "#test/helpers/mock-session";
 import { STUB_SNAPSHOT } from "#test/helpers/stub-ctx";
 import { textOf } from "#test/helpers/text-of";
 
-function makeConfig(overrides: Parameters<typeof createResolvedSpawnConfig>[0] = {}) {
+function makeConfig(
+  overrides: Parameters<typeof createResolvedSpawnConfig>[0] = {},
+) {
   return createResolvedSpawnConfig({
     displayName: "General-purpose",
     prompt: "do something",
@@ -17,11 +28,17 @@ function makeConfig(overrides: Parameters<typeof createResolvedSpawnConfig>[0] =
   });
 }
 
-function makeParams(overrides: Partial<BackgroundParams> = {}): BackgroundParams {
+function makeParams(
+  overrides: Partial<BackgroundParams> = {},
+): BackgroundParams {
   return {
     config: makeConfig(),
     snapshot: STUB_SNAPSHOT,
-    parentSession: { parentSessionFile: "/sessions/parent.jsonl", parentSessionId: "session-1", toolCallId: "tc-1" },
+    parentSession: {
+      parentSessionFile: "/sessions/parent.jsonl",
+      parentSessionId: "session-1",
+      toolCallId: "tc-1",
+    },
     settings: { maxConcurrent: 4 },
     ...overrides,
   };
@@ -106,14 +123,20 @@ describe("spawnBackground", () => {
       expect.anything(), // snapshot
       expect.any(String),
       "do something",
-      expect.objectContaining({ background: { kind: "explicit", isBackground: true } }),
+      expect.objectContaining({
+        background: { kind: "explicit", isBackground: true },
+      }),
     );
   });
 
   it("passes parentSession.toolCallId to manager.spawn", () => {
     const { manager } = createToolDeps();
-    spawnBackground(manager, makeParams({ parentSession: { toolCallId: "tc-99" } }));
-    const spawnOpts = (manager.spawn as ReturnType<typeof vi.fn>).mock.calls[0][3];
+    spawnBackground(
+      manager,
+      makeParams({ parentSession: { toolCallId: "tc-99" } }),
+    );
+    const spawnOpts = (manager.spawn as ReturnType<typeof vi.fn>).mock
+      .calls[0][3];
     expect(spawnOpts.parentSession?.toolCallId).toBe("tc-99");
   });
 
@@ -134,10 +157,15 @@ describe("spawnBackground", () => {
       manager: {
         ...createToolDeps().manager,
         spawn: vi.fn().mockReturnValue("bg-2"),
-        getRecord: vi.fn().mockReturnValue(createTestSubagent({ status: "queued" })),
+        getRecord: vi
+          .fn()
+          .mockReturnValue(createTestSubagent({ status: "queued" })),
       },
     });
-    const result = spawnBackground(deps.manager, makeParams({ settings: { maxConcurrent: 4 } }));
+    const result = spawnBackground(
+      deps.manager,
+      makeParams({ settings: { maxConcurrent: 4 } }),
+    );
     expect(textOf(result)).toContain("queued");
     expect(textOf(result)).toContain("max 4 concurrent");
   });
@@ -150,7 +178,9 @@ describe("spawnBackground", () => {
 
   it("includes output file path in result when present", () => {
     const record = createTestSubagent({ status: "running" });
-    record.subagentSession = toSubagentSession(createSubagentSessionStub(createMockSession(), "/sessions/bg.jsonl"));
+    record.subagentSession = toSubagentSession(
+      createSubagentSessionStub(createMockSession(), "/sessions/bg.jsonl"),
+    );
     const deps = createToolDeps({
       manager: {
         ...createToolDeps().manager,
@@ -166,9 +196,12 @@ describe("spawnBackground", () => {
     const { manager } = createToolDeps();
     const result = spawnBackground(
       manager,
-      makeParams({ config: makeConfig({ fellBack: true, rawType: "unknown-type" }) }),
+      makeParams({
+        config: makeConfig({ fellBack: true, rawType: "unknown-type" }),
+      }),
     );
     expect(textOf(result)).toMatch(
+      // eslint-disable-next-line max-len -- One pattern checks the whole opening.
       /^Note: Unknown subagent type "unknown-type"; using general-purpose\.\n\nSubagent (started|queued) in background\./,
     );
   });
@@ -176,15 +209,23 @@ describe("spawnBackground", () => {
   it("leads the result with the launch message when there are no notes", () => {
     const { manager } = createToolDeps();
     const result = spawnBackground(manager, makeParams());
-    expect(textOf(result)).toMatch(/^Subagent (started|queued) in background\./);
+    expect(textOf(result)).toMatch(
+      /^Subagent (started|queued) in background\./,
+    );
   });
 
   describe("launch message", () => {
     it("renders the started launch with its output file", () => {
       const record = createTestSubagent({ status: "running" });
-      record.subagentSession = toSubagentSession(createSubagentSessionStub(createMockSession(), "/sessions/bg.jsonl"));
+      record.subagentSession = toSubagentSession(
+        createSubagentSessionStub(createMockSession(), "/sessions/bg.jsonl"),
+      );
       const deps = createToolDeps({
-        manager: { ...createToolDeps().manager, spawn: vi.fn().mockReturnValue("bg-3"), getRecord: vi.fn().mockReturnValue(record) },
+        manager: {
+          ...createToolDeps().manager,
+          spawn: vi.fn().mockReturnValue("bg-3"),
+          getRecord: vi.fn().mockReturnValue(record),
+        },
       });
 
       const result = spawnBackground(deps.manager, makeParams());
@@ -218,11 +259,16 @@ describe("spawnBackground", () => {
         manager: {
           ...createToolDeps().manager,
           spawn: vi.fn().mockReturnValue("bg-2"),
-          getRecord: vi.fn().mockReturnValue(createTestSubagent({ status: "queued" })),
+          getRecord: vi
+            .fn()
+            .mockReturnValue(createTestSubagent({ status: "queued" })),
         },
       });
 
-      const result = spawnBackground(deps.manager, makeParams({ settings: { maxConcurrent: 4 } }));
+      const result = spawnBackground(
+        deps.manager,
+        makeParams({ settings: { maxConcurrent: 4 } }),
+      );
 
       expect(textOf(result)).toBe(
         "Subagent queued in background.\n" +
@@ -241,7 +287,9 @@ describe("spawnBackground", () => {
     const deps = createToolDeps({
       manager: {
         ...createToolDeps().manager,
-        spawn: vi.fn().mockImplementation(() => { throw new Error("spawn failed"); }),
+        spawn: vi.fn().mockImplementation(() => {
+          throw new Error("spawn failed");
+        }),
         getRecord: vi.fn(),
       },
     });

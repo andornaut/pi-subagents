@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+
 import { createResolvedSpawnConfig } from "#test/helpers/make-spawn-config";
 
 describe("createResolvedSpawnConfig", () => {
@@ -58,14 +59,22 @@ describe("createResolvedSpawnConfig", () => {
   });
 
   it("defaults rawType to subagentType but keeps an explicit fallback rawType", () => {
-    expect(createResolvedSpawnConfig().identity.rawType).toBe("general-purpose");
-    const fallback = createResolvedSpawnConfig({ fellBack: true, rawType: "unknown-type" });
+    expect(createResolvedSpawnConfig().identity.rawType).toBe(
+      "general-purpose",
+    );
+    const fallback = createResolvedSpawnConfig({
+      fellBack: true,
+      rawType: "unknown-type",
+    });
     expect(fallback.identity.fellBack).toBe(true);
     expect(fallback.identity.rawType).toBe("unknown-type");
   });
 
   it("derives the unknown-type note from fellBack and rawType", () => {
-    expect(createResolvedSpawnConfig({ fellBack: true, rawType: "unknown-type" }).notes).toEqual([
+    expect(
+      createResolvedSpawnConfig({ fellBack: true, rawType: "unknown-type" })
+        .notes,
+    ).toEqual([
       'Note: Unknown subagent type "unknown-type"; using general-purpose.',
     ]);
   });

@@ -38,17 +38,17 @@ export function isLockableField(name: string): name is LockableField {
  * agent's own `runInBackground` frontmatter fills it.
  */
 export type BackgroundRequest =
-	| { kind: "explicit"; isBackground: boolean }
-	| { kind: "default"; isBackground: boolean };
+  | { kind: "explicit"; isBackground: boolean }
+  | { kind: "default"; isBackground: boolean };
 
 /** Resolve the effective background mode. Explicit answers are honored verbatim. */
 export function resolveBackgroundMode(
-	agentConfig: Pick<AgentConfig, "runInBackground">,
-	request: BackgroundRequest,
+  agentConfig: Pick<AgentConfig, "runInBackground">,
+  request: BackgroundRequest,
 ): boolean {
-	return request.kind === "explicit"
-		? request.isBackground
-		: (agentConfig.runInBackground ?? request.isBackground);
+  return request.kind === "explicit"
+    ? request.isBackground
+    : (agentConfig.runInBackground ?? request.isBackground);
 }
 
 interface AgentInvocationParams {
@@ -97,8 +97,18 @@ export function resolveAgentInvocationConfig(
 ): AgentInvocationConfig {
   const locked = agentConfig.locked;
   const model = resolveField("model", agentConfig.model, params.model, locked);
-  const thinking = resolveField("thinking", agentConfig.thinking, params.thinking, locked);
-  const maxTurns = resolveField("max_turns", agentConfig.maxTurns, params.max_turns, locked);
+  const thinking = resolveField(
+    "thinking",
+    agentConfig.thinking,
+    params.thinking,
+    locked,
+  );
+  const maxTurns = resolveField(
+    "max_turns",
+    agentConfig.maxTurns,
+    params.max_turns,
+    locked,
+  );
   const inheritContext = resolveField(
     "inherit_context",
     agentConfig.inheritContext,
@@ -161,6 +171,8 @@ function isLocked(
   agentValue: unknown,
   locked: LockDeclaration | undefined,
 ): boolean {
-  if (locked === undefined) return false;
+  if (locked === undefined) {
+    return false;
+  }
   return locked === true ? agentValue !== undefined : locked.includes(field);
 }

@@ -51,6 +51,8 @@ export function inheritRegisteredProviders<TNative, TConfig>(
       continue;
     }
     const config = source.getRegisteredProviderConfig(id);
-    if (config !== undefined) target.registerConfigured(id, config);
+    if (config !== undefined) {
+      target.registerConfigured(id, config);
+    }
   }
 }

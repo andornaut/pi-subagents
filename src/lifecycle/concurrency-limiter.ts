@@ -10,54 +10,62 @@
  */
 
 export class ConcurrencyLimiter {
-	private active = 0;
-	private readonly pending: Array<{ start: () => void; settle: () => void }> = [];
+  private active = 0;
+  private readonly pending: Array<{ start: () => void; settle: () => void }> =
+    [];
 
-	/**
-	 * @param shouldDeferRecheck Holds admissions while related state is assembled.
-	 * The caller issues a final recheck after clearing the deferral.
-	 */
-	constructor(
-		private readonly getLimit: () => number,
-		private readonly shouldDeferRecheck: () => boolean = () => false,
-	) {}
+  /**
+   * @param shouldDeferRecheck Holds admissions while related state is assembled.
+   * The caller issues a final recheck after clearing the deferral.
+   */
+  constructor(
+    private readonly getLimit: () => number,
+    private readonly shouldDeferRecheck: () => boolean = () => false,
+  ) {}
 
-	/**
-	 * Schedule a task to run FIFO once a slot is free.
-	 * Returns a promise that settles with the task, or resolves early if the
-	 * task is dropped by clear() before it starts.
-	 */
-	schedule(task: () => Promise<void>): Promise<void> {
-		const { promise, resolve, reject } = Promise.withResolvers<void>(); // eslint-disable-line @typescript-eslint/no-invalid-void-type -- Promise.withResolvers<void> is valid; rule does not allow void in generic fn call type args
-		this.pending.push({
-			start: () => {
-				this.active++;
-				task()
-					.then(resolve, reject)
-					.finally(() => {
-						this.active--;
-						this.recheck();
-					});
-			},
-			settle: resolve,
-		});
-		this.recheck();
-		return promise;
-	}
+  /**
+   * Schedule a task to run FIFO once a slot is free.
+   * Returns a promise that settles with the task, or resolves early if the
+   * task is dropped by clear() before it starts.
+   */
+  schedule(task: () => Promise<void>): Promise<void> {
+    // eslint-disable-next-line @typescript-eslint/no-invalid-void-type -- The rule rejects void here.
+    const { promise, reject, resolve } = Promise.withResolvers<void>();
+    this.pending.push({
+      start: () => {
+        this.active++;
+        task()
+          .then(resolve, reject)
+          .finally(() => {
+            this.active--;
+            this.recheck();
+          });
+      },
+      settle: resolve,
+    });
+    this.recheck();
+    return promise;
+  }
 
-	/** Start pending tasks until the limit is reached. Call when the limit may have grown. */
-	recheck(): void {
-		if (this.shouldDeferRecheck()) return;
-		while (this.active < this.getLimit()) {
-			const next = this.pending.shift();
-			if (!next) break;
-			next.start();
-		}
-	}
+  /** Start pending tasks until the limit is reached. Call when the limit may have grown. */
+  recheck(): void {
+    if (this.shouldDeferRecheck()) {
+      return;
+    }
+    while (this.active < this.getLimit()) {
+      const next = this.pending.shift();
+      if (!next) {
+        break;
+      }
+      next.start();
+    }
+  }
 
-	/** Drop all pending tasks, resolving their promises without running them. */
-	clear(): void {
-		const dropped = this.pending.splice(0);
-		for (const task of dropped) task.settle();
-	}
+  /** Drop all pending tasks, resolving their promises without running them. */
+  clear(): void {
+    const dropped = this.pending.splice(0);
+    for (const task of dropped) {
+      task.settle();
+    }
+  }
 }

@@ -6,7 +6,11 @@
  * each turn's cacheRead is the cumulative cached prefix re-read on that one
  * call; summing across turns counts the prefix N times. See issue #38.
  */
-export type LifetimeUsage = { input: number; output: number; cacheWrite: number };
+export type LifetimeUsage = {
+  input: number;
+  output: number;
+  cacheWrite: number;
+};
 
 function sumUsage(usage: LifetimeUsage): number {
   return usage.input + usage.output + usage.cacheWrite;
@@ -43,19 +47,30 @@ export type SessionLike = { getSessionStats(): SessionStatsLike };
  * summing across turns counts the prefix N times (issue #38).
  */
 export function getSessionTokens(session: SessionLike | undefined): number {
-  if (!session) return 0;
+  if (!session) {
+    return 0;
+  }
   try {
     const t = session.getSessionStats().tokens;
     return sumUsage(t);
-  } catch { return 0; }
+  } catch {
+    return 0;
+  }
 }
 
 /**
  * Context-window utilization (0–100), or null when unavailable
  * (no model contextWindow, or post-compaction before the next response).
  */
-export function getSessionContextPercent(session: SessionLike | undefined): number | null {
-  if (!session) return null;
-  try { return session.getSessionStats().contextUsage?.percent ?? null; }
-  catch { return null; }
+export function getSessionContextPercent(
+  session: SessionLike | undefined,
+): number | null {
+  if (!session) {
+    return null;
+  }
+  try {
+    return session.getSessionStats().contextUsage?.percent ?? null;
+  } catch {
+    return null;
+  }
 }

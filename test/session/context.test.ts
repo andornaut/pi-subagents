@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+
 import { buildParentContext, extractText } from "#src/session/context";
 import type { SessionContext } from "#src/types";
 
@@ -46,7 +47,9 @@ describe("extractText", () => {
   });
 
   it("returns empty string when no text blocks exist", () => {
-    expect(extractText([{ type: "tool_result" }, { type: "thinking" }])).toBe("");
+    expect(extractText([{ type: "tool_result" }, { type: "thinking" }])).toBe(
+      "",
+    );
   });
 });
 
@@ -57,12 +60,16 @@ describe("buildParentContext", () => {
 
   it("returns empty string for null-ish branch", () => {
     // getBranch() may return undefined at runtime despite the type
-    expect(buildParentContext(makeCtx(undefined as unknown as unknown[]))).toBe("");
+    expect(buildParentContext(makeCtx(undefined as unknown as unknown[]))).toBe(
+      "",
+    );
   });
 
   it("formats a user message with string content", () => {
     const result = buildParentContext(
-      makeCtx([{ type: "message", message: { role: "user", content: "Hello" } }]),
+      makeCtx([
+        { type: "message", message: { role: "user", content: "Hello" } },
+      ]),
     );
     expect(result).toContain("[User]: Hello");
   });
@@ -84,7 +91,10 @@ describe("buildParentContext", () => {
       makeCtx([
         {
           type: "message",
-          message: { role: "user", content: [{ type: "text", text: "Hi there" }] },
+          message: {
+            role: "user",
+            content: [{ type: "text", text: "Hi there" }],
+          },
         },
       ]),
     );
@@ -93,7 +103,12 @@ describe("buildParentContext", () => {
 
   it("formats an assistant message with string content", () => {
     const result = buildParentContext(
-      makeCtx([{ type: "message", message: { role: "assistant", content: "I can help" } }]),
+      makeCtx([
+        {
+          type: "message",
+          message: { role: "assistant", content: "I can help" },
+        },
+      ]),
     );
     expect(result).toContain("[Assistant]: I can help");
   });
@@ -103,7 +118,10 @@ describe("buildParentContext", () => {
       makeCtx([
         {
           type: "message",
-          message: { role: "assistant", content: [{ type: "text", text: "Sure!" }] },
+          message: {
+            role: "assistant",
+            content: [{ type: "text", text: "Sure!" }],
+          },
         },
       ]),
     );
@@ -119,7 +137,9 @@ describe("buildParentContext", () => {
 
   it("skips toolResult messages", () => {
     const result = buildParentContext(
-      makeCtx([{ type: "message", message: { role: "tool", content: "result data" } }]),
+      makeCtx([
+        { type: "message", message: { role: "tool", content: "result data" } },
+      ]),
     );
     expect(result).toBe("");
   });
@@ -143,7 +163,9 @@ describe("buildParentContext", () => {
 
   it("wraps non-empty output in the header/footer template", () => {
     const result = buildParentContext(
-      makeCtx([{ type: "message", message: { role: "user", content: "test" } }]),
+      makeCtx([
+        { type: "message", message: { role: "user", content: "test" } },
+      ]),
     );
     expect(result).toMatch(/^# Parent Conversation Context/);
     expect(result).toContain("Use this context");

@@ -6,25 +6,28 @@
  */
 
 import { truncateToWidth } from "@earendil-works/pi-tui";
+
 import type { AgentConfigLookup } from "#src/config/agent-types";
 import {
-	isActiveStatus,
-	type SubagentStatus,
+  isActiveStatus,
+  type SubagentStatus,
 } from "#src/lifecycle/subagent-state";
-import { type TurnBudget, wrappedUpAtTurnLimit } from "#src/lifecycle/turn-limits";
-import type { LifetimeUsage } from "#src/lifecycle/usage";
-import { getLifetimeTotal } from "#src/lifecycle/usage";
+import {
+  type TurnBudget,
+  wrappedUpAtTurnLimit,
+} from "#src/lifecycle/turn-limits";
+import { getLifetimeTotal, type LifetimeUsage } from "#src/lifecycle/usage";
 import type { SubagentType } from "#src/types";
 import {
-	describeActivity,
-	formatModel,
-	formatMs,
-	formatSessionTokens,
-	formatTurnBudget,
-	getDisplayName,
-	getPromptModeLabel,
-	type ModelIdentity,
-	type Theme,
+  describeActivity,
+  formatModel,
+  formatMs,
+  formatSessionTokens,
+  formatTurnBudget,
+  getDisplayName,
+  getPromptModeLabel,
+  type ModelIdentity,
+  type Theme,
 } from "#src/ui/display";
 import { GLYPHS, SPINNER } from "#src/ui/glyphs";
 
@@ -32,109 +35,137 @@ import { GLYPHS, SPINNER } from "#src/ui/glyphs";
 
 /** Minimal agent snapshot for rendering — no class methods, no mutation surface. */
 export interface WidgetAgent {
-	readonly id: string;
-	readonly type: SubagentType;
-	readonly status: SubagentStatus;
-	readonly description: string;
-	readonly toolUses: number;
-	readonly startedAt: number;
-	readonly completedAt?: number;
-	readonly error?: string;
-	readonly lifetimeUsage?: Readonly<LifetimeUsage>;
-	readonly compactionCount: number;
-	// Live activity precomputed by AgentWidget.
-	/** The run's turn budget; absent until its turn loop starts. */
-	readonly turnBudget?: TurnBudget;
-	readonly activeTools: ReadonlyMap<string, string>;
-	readonly responseText: string;
-	/** Context-window utilisation (0–100), or null when unavailable. */
-	readonly contextPercent: number | null;
-	/** The model the agent runs, once known. */
-	readonly model?: ModelIdentity;
+  readonly id: string;
+  readonly type: SubagentType;
+  readonly status: SubagentStatus;
+  readonly description: string;
+  readonly toolUses: number;
+  readonly startedAt: number;
+  readonly completedAt?: number;
+  readonly error?: string;
+  readonly lifetimeUsage?: Readonly<LifetimeUsage>;
+  readonly compactionCount: number;
+  // Live activity precomputed by AgentWidget.
+  /** The run's turn budget; absent until its turn loop starts. */
+  readonly turnBudget?: TurnBudget;
+  readonly activeTools: ReadonlyMap<string, string>;
+  readonly responseText: string;
+  /** Context-window utilisation (0–100), or null when unavailable. */
+  readonly contextPercent: number | null;
+  /** The model the agent runs, once known. */
+  readonly model?: ModelIdentity;
 }
 
 // ── Per-agent rendering ──────────────────────────────────────────────────────
 
 /** Render a single finished agent line (no tree connector prefix). */
 export function renderFinishedLine(
-	agent: WidgetAgent,
-	registry: AgentConfigLookup,
-	theme: Theme,
+  agent: WidgetAgent,
+  registry: AgentConfigLookup,
+  theme: Theme,
 ): string {
-	const name = getDisplayName(agent.type, registry);
-	const modeLabel = getPromptModeLabel(agent.type, registry);
-	const duration = formatMs((agent.completedAt ?? Date.now()) - agent.startedAt);
+  const name = getDisplayName(agent.type, registry);
+  const modeLabel = getPromptModeLabel(agent.type, registry);
+  const duration = formatMs(
+    (agent.completedAt ?? Date.now()) - agent.startedAt,
+  );
 
-	let icon: string;
-	let statusText: string;
-	if (wrappedUpAtTurnLimit(agent)) {
-		icon = theme.fg("warning", GLYPHS.success);
-		statusText = theme.fg("warning", " (budget warning)");
-	} else if (agent.status === "completed") {
-		icon = theme.fg("success", GLYPHS.success);
-		statusText = "";
-	} else if (agent.status === "stopped") {
-		icon = theme.fg("dim", GLYPHS.stopped);
-		statusText = theme.fg("dim", " stopped");
-	} else if (agent.status === "error") {
-		icon = theme.fg("error", GLYPHS.failure);
-		const errMsg = agent.error ? `: ${agent.error.slice(0, 60)}` : "";
-		statusText = theme.fg("error", ` error${errMsg}`);
-	} else {
-		// aborted
-		icon = theme.fg("error", GLYPHS.failure);
-		statusText = theme.fg("warning", " aborted");
-	}
+  let icon: string;
+  let statusText: string;
+  if (wrappedUpAtTurnLimit(agent)) {
+    icon = theme.fg("warning", GLYPHS.success);
+    statusText = theme.fg("warning", " (budget warning)");
+  } else if (agent.status === "completed") {
+    icon = theme.fg("success", GLYPHS.success);
+    statusText = "";
+  } else if (agent.status === "stopped") {
+    icon = theme.fg("dim", GLYPHS.stopped);
+    statusText = theme.fg("dim", " stopped");
+  } else if (agent.status === "error") {
+    icon = theme.fg("error", GLYPHS.failure);
+    const errMsg = agent.error ? `: ${agent.error.slice(0, 60)}` : "";
+    statusText = theme.fg("error", ` error${errMsg}`);
+  } else {
+    // aborted
+    icon = theme.fg("error", GLYPHS.failure);
+    statusText = theme.fg("warning", " aborted");
+  }
 
-	const parts: string[] = [];
-	if (agent.turnBudget) parts.push(formatTurnBudget(agent.turnBudget));
-	if (agent.toolUses > 0) parts.push(`${agent.toolUses} tool use${agent.toolUses === 1 ? "" : "s"}`);
-	parts.push(duration);
+  const parts: string[] = [];
+  if (agent.turnBudget) {
+    parts.push(formatTurnBudget(agent.turnBudget));
+  }
+  if (agent.toolUses > 0) {
+    parts.push(`${agent.toolUses} tool use${agent.toolUses === 1 ? "" : "s"}`);
+  }
+  parts.push(duration);
 
-	const modeTag = modeLabel ? ` ${theme.fg("dim", `(${modeLabel})`)}` : "";
-	return `${icon} ${theme.fg("dim", name)}${modeTag}${modelTag(agent, theme)}  ${theme.fg("dim", agent.description)} ${theme.fg("dim", "·")} ${theme.fg("dim", parts.join(" · "))}${statusText}`;
+  const modeTag = modeLabel ? ` ${theme.fg("dim", `(${modeLabel})`)}` : "";
+  return (
+    `${icon} ${theme.fg("dim", name)}${modeTag}${modelTag(agent, theme)}  ` +
+    `${theme.fg("dim", agent.description)} ${theme.fg("dim", "·")} ` +
+    `${theme.fg("dim", parts.join(" · "))}${statusText}`
+  );
 }
 
 /** Render a single running agent as header + activity line pair (no tree connector prefix). */
 export function renderRunningLines(
-	agent: WidgetAgent,
-	registry: AgentConfigLookup,
-	spinnerFrame: number,
-	theme: Theme,
+  agent: WidgetAgent,
+  registry: AgentConfigLookup,
+  spinnerFrame: number,
+  theme: Theme,
 ): [header: string, activity: string] {
-	const name = getDisplayName(agent.type, registry);
-	const modeLabel = getPromptModeLabel(agent.type, registry);
-	const modeTag = modeLabel ? ` ${theme.fg("dim", `(${modeLabel})`)}` : "";
-	const elapsed = formatMs(Date.now() - agent.startedAt);
+  const name = getDisplayName(agent.type, registry);
+  const modeLabel = getPromptModeLabel(agent.type, registry);
+  const modeTag = modeLabel ? ` ${theme.fg("dim", `(${modeLabel})`)}` : "";
+  const elapsed = formatMs(Date.now() - agent.startedAt);
 
-	const tokens = getLifetimeTotal(agent.lifetimeUsage);
-	const tokenText = tokens > 0 ? formatSessionTokens(tokens, agent.contextPercent, theme, agent.compactionCount) : "";
+  const tokens = getLifetimeTotal(agent.lifetimeUsage);
+  const tokenText =
+    tokens > 0
+      ? formatSessionTokens(
+          tokens,
+          agent.contextPercent,
+          theme,
+          agent.compactionCount,
+        )
+      : "";
 
-	const parts: string[] = [];
-	if (agent.turnBudget) parts.push(renderRunningTurns(agent.turnBudget, theme));
-	if (agent.toolUses > 0) parts.push(`${agent.toolUses} tool use${agent.toolUses === 1 ? "" : "s"}`);
-	if (tokenText) parts.push(tokenText);
-	parts.push(elapsed);
-	const statsText = parts.join(" · ");
+  const parts: string[] = [];
+  if (agent.turnBudget) {
+    parts.push(renderRunningTurns(agent.turnBudget, theme));
+  }
+  if (agent.toolUses > 0) {
+    parts.push(`${agent.toolUses} tool use${agent.toolUses === 1 ? "" : "s"}`);
+  }
+  if (tokenText) {
+    parts.push(tokenText);
+  }
+  parts.push(elapsed);
+  const statsText = parts.join(" · ");
 
-	const frame = SPINNER[spinnerFrame % SPINNER.length];
-	const activityText = describeActivity(agent.activeTools, agent.responseText);
+  const frame = SPINNER[spinnerFrame % SPINNER.length];
+  const activityText = describeActivity(agent.activeTools, agent.responseText);
 
-	const header = `${theme.fg("accent", frame)} ${theme.bold(name)}${modeTag}${modelTag(agent, theme)}  ${theme.fg("muted", agent.description)} ${theme.fg("dim", "·")} ${theme.fg("dim", statsText)}`;
-	const activityLine = theme.fg("dim", `  ${GLYPHS.subLine}  ${activityText}`);
+  const header =
+    `${theme.fg("accent", frame)} ${theme.bold(name)}${modeTag}${modelTag(agent, theme)}  ` +
+    `${theme.fg("muted", agent.description)} ${theme.fg("dim", "·")} ${theme.fg("dim", statsText)}`;
+  const activityLine = theme.fg("dim", `  ${GLYPHS.subLine}  ${activityText}`);
 
-	return [header, activityLine];
+  return [header, activityLine];
 }
 
 /** A running agent's turns, in the warning color once the harness has warned it about its budget. */
 function renderRunningTurns(budget: TurnBudget, theme: Theme): string {
-	const turns = formatTurnBudget(budget);
-	return budget.phase === "warned" ? theme.fg("warning", turns) : turns;
+  const turns = formatTurnBudget(budget);
+  return budget.phase === "warned" ? theme.fg("warning", turns) : turns;
 }
 
 /** ` [provider/id]` after the agent's name, or nothing while the model is unknown. */
 function modelTag(agent: WidgetAgent, theme: Theme): string {
-	return agent.model ? ` ${theme.fg("dim", `[${formatModel(agent.model)}]`)}` : "";
+  return agent.model
+    ? ` ${theme.fg("dim", `[${formatModel(agent.model)}]`)}`
+    : "";
 }
 
 // ── Full widget rendering ────────────────────────────────────────────────────
@@ -162,90 +193,118 @@ const DOCK_LINES_BELOW_WIDGET = 6;
  * guarantee.
  */
 export function widgetLineBudget(terminalRows: number): number {
-	return Math.max(
-		MIN_WIDGET_LINES,
-		Math.min(MAX_WIDGET_LINES, terminalRows - DOCK_LINES_BELOW_WIDGET),
-	);
+  return Math.max(
+    MIN_WIDGET_LINES,
+    Math.min(MAX_WIDGET_LINES, terminalRows - DOCK_LINES_BELOW_WIDGET),
+  );
 }
 
 interface AgentCategories {
-	running: WidgetAgent[];
-	queued: WidgetAgent[];
-	finished: WidgetAgent[];
+  running: WidgetAgent[];
+  queued: WidgetAgent[];
+  finished: WidgetAgent[];
 }
 
 /** Partition agents into rendering buckets. */
 function categorizeAgents(
-	agents: readonly WidgetAgent[],
-	shouldShowFinished: (agentId: string, status: string) => boolean,
+  agents: readonly WidgetAgent[],
+  shouldShowFinished: (agentId: string, status: string) => boolean,
 ): AgentCategories {
-	return {
-		running: agents.filter(a => a.status === "running"),
-		queued: agents.filter(a => a.status === "queued"),
-		finished: agents.filter(
-			a => !isActiveStatus(a.status) && a.completedAt != null
-				&& shouldShowFinished(a.id, a.status),
-		),
-	};
+  return {
+    running: agents.filter((a) => a.status === "running"),
+    queued: agents.filter((a) => a.status === "queued"),
+    finished: agents.filter(
+      (a) =>
+        !isActiveStatus(a.status) &&
+        a.completedAt != null &&
+        shouldShowFinished(a.id, a.status),
+    ),
+  };
 }
 
 interface WidgetSections {
-	finishedLines: string[];
-	runningLines: [string, string][];
-	queuedLine: string | undefined;
-	/** Agents behind `queuedLine`, which collapses all of them into one row. */
-	queuedCount: number;
+  finishedLines: string[];
+  runningLines: [string, string][];
+  queuedLine: string | undefined;
+  /** Agents behind `queuedLine`, which collapses all of them into one row. */
+  queuedCount: number;
 }
 
 /** Render each agent bucket into pre-formatted lines with ├─ tree connectors. */
 function buildSections(
-	categories: AgentCategories,
-	registry: AgentConfigLookup,
-	spinnerFrame: number,
-	theme: Theme,
-	truncate: (line: string) => string,
+  categories: AgentCategories,
+  registry: AgentConfigLookup,
+  spinnerFrame: number,
+  theme: Theme,
+  truncate: (line: string) => string,
 ): WidgetSections {
-	const finishedLines: string[] = [];
-	for (const a of categories.finished) {
-		finishedLines.push(truncate(theme.fg("dim", "\u251C\u2500") + " " + renderFinishedLine(a, registry, theme)));
-	}
+  const finishedLines: string[] = [];
+  for (const a of categories.finished) {
+    finishedLines.push(
+      truncate(
+        `${theme.fg("dim", "\u251C\u2500")} ${renderFinishedLine(
+          a,
+          registry,
+          theme,
+        )}`,
+      ),
+    );
+  }
 
-	const runningLines: [string, string][] = [];
-	for (const a of categories.running) {
-		const [header, act] = renderRunningLines(a, registry, spinnerFrame, theme);
-		runningLines.push([
-			truncate(theme.fg("dim", "\u251C\u2500") + ` ${header}`),
-			truncate(theme.fg("dim", "\u2502  ") + act),
-		]);
-	}
+  const runningLines: [string, string][] = [];
+  for (const a of categories.running) {
+    const [header, act] = renderRunningLines(a, registry, spinnerFrame, theme);
+    runningLines.push([
+      truncate(`${theme.fg("dim", "\u251C\u2500")} ${header}`),
+      truncate(theme.fg("dim", "\u2502  ") + act),
+    ]);
+  }
 
-	const queuedLine = categories.queued.length > 0
-		? truncate(theme.fg("dim", "\u251C\u2500") + ` ${theme.fg("muted", GLYPHS.queued)} ${theme.fg("dim", `${categories.queued.length} queued`)}`)
-		: undefined;
+  const queuedLine =
+    categories.queued.length > 0
+      ? truncate(
+          `${theme.fg(
+            "dim",
+            "\u251C\u2500",
+          )} ${theme.fg("muted", GLYPHS.queued)} ${theme.fg("dim", `${categories.queued.length} queued`)}`,
+        )
+      : undefined;
 
-	return { finishedLines, runningLines, queuedLine, queuedCount: categories.queued.length };
+  return {
+    finishedLines,
+    runningLines,
+    queuedLine,
+    queuedCount: categories.queued.length,
+  };
 }
 
 /**
  * Assemble widget lines when the total body fits within the height budget.
  * Fixes the last tree connector: ├─ → └─, and │ → space for the running-agent activity line.
  */
-function assembleWithinBudget(heading: string, sections: WidgetSections): string[] {
-	const { finishedLines, runningLines, queuedLine } = sections;
-	const lines: string[] = [heading, ...finishedLines];
-	for (const pair of runningLines) lines.push(...pair);
-	if (queuedLine) lines.push(queuedLine);
+function assembleWithinBudget(
+  heading: string,
+  sections: WidgetSections,
+): string[] {
+  const { finishedLines, queuedLine, runningLines } = sections;
+  const lines: string[] = [heading, ...finishedLines];
+  for (const pair of runningLines) {
+    lines.push(...pair);
+  }
+  if (queuedLine) {
+    lines.push(queuedLine);
+  }
 
-	// Fix last connector: swap ├─ → └─.
-	if (lines.length > 1) {
-		const last = lines.length - 1;
-		lines[last] = lines[last].replace("\u251C\u2500", "\u2514\u2500");
-		if (runningLines.length > 0 && !queuedLine) {
-			lines[last - 1] = lines[last - 1].replace("\u251C\u2500", "\u2514\u2500");
-			lines[last] = lines[last].replace("\u2502  ", "   ");
-		}
-	}
-	return lines;
+  // Fix last connector: swap ├─ → └─.
+  if (lines.length > 1) {
+    const last = lines.length - 1;
+    lines[last] = lines[last].replace("\u251C\u2500", "\u2514\u2500");
+    if (runningLines.length > 0 && !queuedLine) {
+      lines[last - 1] = lines[last - 1].replace("\u251C\u2500", "\u2514\u2500");
+      lines[last] = lines[last].replace("\u2502  ", "   ");
+    }
+  }
+  return lines;
 }
 
 /**
@@ -253,96 +312,128 @@ function assembleWithinBudget(heading: string, sections: WidgetSections): string
  * Prioritizes running > queued > finished and appends an overflow indicator.
  */
 function assembleOverflow(
-	heading: string,
-	sections: WidgetSections,
-	maxBody: number,
-	truncate: (line: string) => string,
-	theme: Theme,
+  heading: string,
+  sections: WidgetSections,
+  maxBody: number,
+  truncate: (line: string) => string,
+  theme: Theme,
 ): string[] {
-	const { finishedLines, runningLines, queuedLine, queuedCount } = sections;
-	const lines: string[] = [heading];
-	let budget = maxBody - 1;
-	let hiddenRunning = 0;
-	let hiddenQueued = 0;
-	let hiddenFinished = 0;
+  const { finishedLines, queuedCount, queuedLine, runningLines } = sections;
+  const lines: string[] = [heading];
+  let budget = maxBody - 1;
+  let hiddenRunning = 0;
+  let hiddenQueued = 0;
+  let hiddenFinished = 0;
 
-	for (const pair of runningLines) {
-		if (budget >= 2) {
-			lines.push(...pair);
-			budget -= 2;
-		} else {
-			hiddenRunning++;
-		}
-	}
+  for (const pair of runningLines) {
+    if (budget >= 2) {
+      lines.push(...pair);
+      budget -= 2;
+    } else {
+      hiddenRunning++;
+    }
+  }
 
-	if (queuedLine) {
-		if (budget >= 1) {
-			lines.push(queuedLine);
-			budget--;
-		} else {
-			// The line is one row but stands for every queued agent, so dropping it
-			// hides all of them.
-			hiddenQueued = queuedCount;
-		}
-	}
+  if (queuedLine) {
+    if (budget >= 1) {
+      lines.push(queuedLine);
+      budget--;
+    } else {
+      // The line is one row but stands for every queued agent, so dropping it
+      // hides all of them.
+      hiddenQueued = queuedCount;
+    }
+  }
 
-	for (const fl of finishedLines) {
-		if (budget >= 1) {
-			lines.push(fl);
-			budget--;
-		} else {
-			hiddenFinished++;
-		}
-	}
+  for (const fl of finishedLines) {
+    if (budget >= 1) {
+      lines.push(fl);
+      budget--;
+    } else {
+      hiddenFinished++;
+    }
+  }
 
-	const overflowParts: string[] = [];
-	if (hiddenRunning > 0) overflowParts.push(`${hiddenRunning} running`);
-	if (hiddenQueued > 0) overflowParts.push(`${hiddenQueued} queued`);
-	if (hiddenFinished > 0) overflowParts.push(`${hiddenFinished} finished`);
-	const overflowText = overflowParts.join(", ");
-	const hiddenTotal = hiddenRunning + hiddenQueued + hiddenFinished;
-	lines.push(truncate(theme.fg("dim", "\u2514\u2500") + ` ${theme.fg("dim", `+${hiddenTotal} more (${overflowText})`)}`));
-	return lines;
+  const overflowParts: string[] = [];
+  if (hiddenRunning > 0) {
+    overflowParts.push(`${hiddenRunning} running`);
+  }
+  if (hiddenQueued > 0) {
+    overflowParts.push(`${hiddenQueued} queued`);
+  }
+  if (hiddenFinished > 0) {
+    overflowParts.push(`${hiddenFinished} finished`);
+  }
+  const overflowText = overflowParts.join(", ");
+  const hiddenTotal = hiddenRunning + hiddenQueued + hiddenFinished;
+  lines.push(
+    truncate(
+      `${theme.fg(
+        "dim",
+        "\u2514\u2500",
+      )} ${theme.fg("dim", `+${hiddenTotal} more (${overflowText})`)}`,
+    ),
+  );
+  return lines;
 }
 
 /** Render the widget body to lines for display. */
 export function renderWidgetLines(params: {
-	agents: readonly WidgetAgent[];
-	registry: AgentConfigLookup;
-	spinnerFrame: number;
-	terminalWidth: number;
-	terminalHeight: number;
-	theme: Theme;
-	shouldShowFinished: (agentId: string, status: string) => boolean;
+  agents: readonly WidgetAgent[];
+  registry: AgentConfigLookup;
+  spinnerFrame: number;
+  terminalWidth: number;
+  terminalHeight: number;
+  theme: Theme;
+  shouldShowFinished: (agentId: string, status: string) => boolean;
 }): string[] {
-	const { agents, registry, spinnerFrame, terminalWidth, terminalHeight, theme, shouldShowFinished } = params;
+  const {
+    agents,
+    registry,
+    shouldShowFinished,
+    spinnerFrame,
+    terminalHeight,
+    terminalWidth,
+    theme,
+  } = params;
 
-	const { running, queued, finished } = categorizeAgents(agents, shouldShowFinished);
+  const { finished, queued, running } = categorizeAgents(
+    agents,
+    shouldShowFinished,
+  );
 
-	const hasActive = running.length > 0 || queued.length > 0;
-	const hasFinished = finished.length > 0;
+  const hasActive = running.length > 0 || queued.length > 0;
+  const hasFinished = finished.length > 0;
 
-	if (!hasActive && !hasFinished) return [];
+  if (!hasActive && !hasFinished) {
+    return [];
+  }
 
-	const truncate = (line: string) => truncateToWidth(line, terminalWidth);
-	const headingColor = hasActive ? "accent" : "dim";
-	const headingIcon = hasActive ? GLYPHS.agentsActive : GLYPHS.agentsIdle;
+  const truncate = (line: string) => truncateToWidth(line, terminalWidth);
+  const headingColor = hasActive ? "accent" : "dim";
+  const headingIcon = hasActive ? GLYPHS.agentsActive : GLYPHS.agentsIdle;
 
-	const sections = buildSections(
-		{ running, queued, finished },
-		registry,
-		spinnerFrame,
-		theme,
-		truncate,
-	);
-	const { finishedLines, runningLines, queuedLine } = sections;
+  const sections = buildSections(
+    { running, queued, finished },
+    registry,
+    spinnerFrame,
+    theme,
+    truncate,
+  );
+  const { finishedLines, queuedLine, runningLines } = sections;
 
-	// Assemble with overflow cap (heading takes 1 line).
-	const maxBody = widgetLineBudget(terminalHeight) - 1;
-	const totalBody = finishedLines.length + runningLines.length * 2 + (queuedLine ? 1 : 0);
-	const heading = truncate(theme.fg(headingColor, headingIcon) + " " + theme.fg(headingColor, "Subagents"));
-	if (totalBody <= maxBody) {
-		return assembleWithinBudget(heading, sections);
-	}
-	return assembleOverflow(heading, sections, maxBody, truncate, theme);
+  // Assemble with overflow cap (heading takes 1 line).
+  const maxBody = widgetLineBudget(terminalHeight) - 1;
+  const totalBody =
+    finishedLines.length + runningLines.length * 2 + (queuedLine ? 1 : 0);
+  const heading = truncate(
+    `${theme.fg(headingColor, headingIcon)} ${theme.fg(
+      headingColor,
+      "Subagents",
+    )}`,
+  );
+  if (totalBody <= maxBody) {
+    return assembleWithinBudget(heading, sections);
+  }
+  return assembleOverflow(heading, sections, maxBody, truncate, theme);
 }

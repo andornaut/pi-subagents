@@ -1,7 +1,15 @@
 import { describe, expect, it } from "vitest";
+
 import { DEFAULT_MAX_MODEL_TEXT_CHARS } from "#src/observation/text-bounds";
-import type { TypeListRegistry } from "#src/tools/helpers";
-import { buildAgentGuidelines, buildDetails, buildTypeListText, formatLifetimeTokens, getModelLabelFromConfig, textResult } from "#src/tools/helpers";
+import {
+  buildAgentGuidelines,
+  buildDetails,
+  buildTypeListText,
+  formatLifetimeTokens,
+  getModelLabelFromConfig,
+  textResult,
+  type TypeListRegistry,
+} from "#src/tools/helpers";
 import type { AgentDetails } from "#src/ui/display";
 import { createTestSubagent } from "#test/helpers/make-subagent";
 
@@ -20,7 +28,9 @@ function makeRegistry(opts: {
     getDefaultAgentNames: () => opts.defaults ?? [],
     getUserAgentNames: () => opts.users ?? [],
     resolveAgentConfig: (name: string) =>
-      ({ ...opts.resolve?.(name) ?? { description: "", model: undefined } }) as ReturnType<TypeListRegistry["resolveAgentConfig"]>,
+      ({
+        ...(opts.resolve?.(name) ?? { description: "", model: undefined }),
+      }) as ReturnType<TypeListRegistry["resolveAgentConfig"]>,
     getToolNamesForType: () => [],
   };
 }
@@ -58,7 +68,9 @@ describe("textResult", () => {
 
     expect(result.details).toBe(details);
     expect(result.content[0].text).toHaveLength(DEFAULT_MAX_MODEL_TEXT_CHARS);
-    expect(result.content[0].text).toContain("Full transcript: /tasks/agent.jsonl");
+    expect(result.content[0].text).toContain(
+      "Full transcript: /tasks/agent.jsonl",
+    );
   });
 
   it("uses the configured model-text cap", () => {
@@ -70,47 +82,67 @@ describe("textResult", () => {
     );
 
     expect(result.content[0].text).toHaveLength(2048);
-    expect(result.content[0].text).toContain("Output truncated at 2048 characters");
-    expect(result.content[0].text).toContain("Full transcript: /tasks/agent.jsonl");
+    expect(result.content[0].text).toContain(
+      "Output truncated at 2048 characters",
+    );
+    expect(result.content[0].text).toContain(
+      "Full transcript: /tasks/agent.jsonl",
+    );
   });
 });
 
 describe("formatLifetimeTokens", () => {
   it("returns formatted string when tokens > 0", () => {
-    const result = formatLifetimeTokens({ lifetimeUsage: { input: 500, output: 500, cacheWrite: 0 } });
+    const result = formatLifetimeTokens({
+      lifetimeUsage: { input: 500, output: 500, cacheWrite: 0 },
+    });
     expect(result).toBe("1.0k token");
   });
 
   it('returns "" when total is zero', () => {
-    const result = formatLifetimeTokens({ lifetimeUsage: { input: 0, output: 0, cacheWrite: 0 } });
+    const result = formatLifetimeTokens({
+      lifetimeUsage: { input: 0, output: 0, cacheWrite: 0 },
+    });
     expect(result).toBe("");
   });
 
   it("formats large token counts with k suffix", () => {
-    const result = formatLifetimeTokens({ lifetimeUsage: { input: 15000, output: 18800, cacheWrite: 0 } });
+    const result = formatLifetimeTokens({
+      lifetimeUsage: { input: 15000, output: 18800, cacheWrite: 0 },
+    });
     expect(result).toBe("33.8k token");
   });
 });
 
 describe("getModelLabelFromConfig", () => {
   it("strips provider prefix", () => {
-    expect(getModelLabelFromConfig("anthropic/claude-sonnet-4-6")).toBe("claude-sonnet-4-6");
+    expect(getModelLabelFromConfig("anthropic/claude-sonnet-4-6")).toBe(
+      "claude-sonnet-4-6",
+    );
   });
 
   it("strips trailing date suffix", () => {
-    expect(getModelLabelFromConfig("claude-haiku-4-5-20251001")).toBe("claude-haiku-4-5");
+    expect(getModelLabelFromConfig("claude-haiku-4-5-20251001")).toBe(
+      "claude-haiku-4-5",
+    );
   });
 
   it("strips both provider prefix and date suffix", () => {
-    expect(getModelLabelFromConfig("anthropic/claude-haiku-4-5-20251001")).toBe("claude-haiku-4-5");
+    expect(getModelLabelFromConfig("anthropic/claude-haiku-4-5-20251001")).toBe(
+      "claude-haiku-4-5",
+    );
   });
 
   it("returns the string as-is when no prefix or suffix", () => {
-    expect(getModelLabelFromConfig("claude-sonnet-4-6")).toBe("claude-sonnet-4-6");
+    expect(getModelLabelFromConfig("claude-sonnet-4-6")).toBe(
+      "claude-sonnet-4-6",
+    );
   });
 
   it("handles model with multiple slashes", () => {
-    expect(getModelLabelFromConfig("provider/sub/model-name")).toBe("model-name");
+    expect(getModelLabelFromConfig("provider/sub/model-name")).toBe(
+      "model-name",
+    );
   });
 });
 
@@ -118,7 +150,10 @@ describe("buildTypeListText", () => {
   it("lists default subagents with their descriptions", () => {
     const registry = makeRegistry({
       defaults: ["general-purpose"],
-      resolve: () => ({ description: "General purpose subagent", model: undefined }),
+      resolve: () => ({
+        description: "General purpose subagent",
+        model: undefined,
+      }),
     });
     const result = buildTypeListText(registry, "/home/.pi");
     expect(result).toContain("- general-purpose: General purpose subagent");
@@ -127,7 +162,10 @@ describe("buildTypeListText", () => {
   it("includes model suffix for default subagents that have a model set", () => {
     const registry = makeRegistry({
       defaults: ["Explore"],
-      resolve: () => ({ description: "Fast explorer", model: "anthropic/claude-haiku-4-5" }),
+      resolve: () => ({
+        description: "Fast explorer",
+        model: "anthropic/claude-haiku-4-5",
+      }),
     });
     const result = buildTypeListText(registry, "/home/.pi");
     expect(result).toContain("- Explore: Fast explorer (claude-haiku-4-5)");
@@ -158,7 +196,11 @@ describe("buildTypeListText", () => {
       defaults: ["general-purpose", "Plan"],
       resolve: (name) =>
         name === "Plan"
-          ? { description: "Planning subagent", model: undefined, enabled: false }
+          ? {
+              description: "Planning subagent",
+              model: undefined,
+              enabled: false,
+            }
           : { description: "General purpose subagent", model: undefined },
     });
     const result = buildTypeListText(registry, "/home/.pi");
@@ -172,7 +214,11 @@ describe("buildTypeListText", () => {
       users: ["my-agent", "disabled-custom"],
       resolve: (name) =>
         name === "disabled-custom"
-          ? { description: "disabled custom subagent", model: undefined, enabled: false }
+          ? {
+              description: "disabled custom subagent",
+              model: undefined,
+              enabled: false,
+            }
           : { description: "My custom subagent", model: undefined },
     });
     const result = buildTypeListText(registry, "/home/.pi");
@@ -226,7 +272,9 @@ describe("buildAgentGuidelines", () => {
         toolGuideline: `- Use ${name} for stuff.`,
       }),
     });
-    expect(buildAgentGuidelines(registry)).toEqual(["- Use general-purpose for stuff."]);
+    expect(buildAgentGuidelines(registry)).toEqual([
+      "- Use general-purpose for stuff.",
+    ]);
   });
 
   it("omits default subagents that declare no guideline", () => {
@@ -235,10 +283,15 @@ describe("buildAgentGuidelines", () => {
       resolve: (name) => ({
         description: `${name} subagent`,
         model: undefined,
-        toolGuideline: name === "general-purpose" ? "- Use general-purpose for stuff." : undefined,
+        toolGuideline:
+          name === "general-purpose"
+            ? "- Use general-purpose for stuff."
+            : undefined,
       }),
     });
-    expect(buildAgentGuidelines(registry)).toEqual(["- Use general-purpose for stuff."]);
+    expect(buildAgentGuidelines(registry)).toEqual([
+      "- Use general-purpose for stuff.",
+    ]);
   });
 
   it("returns an empty array when all default subagents are disabled", () => {
@@ -286,8 +339,17 @@ describe("buildDetails", () => {
   });
 
   it("carries the record's turn budget", () => {
-    const details = buildDetails(base, createTestSubagent({ turnBudget: { maxTurns: 2, used: 3, phase: "warned" } }));
-    expect(details.turnBudget).toEqual({ maxTurns: 2, used: 3, phase: "warned" });
+    const details = buildDetails(
+      base,
+      createTestSubagent({
+        turnBudget: { maxTurns: 2, used: 3, phase: "warned" },
+      }),
+    );
+    expect(details.turnBudget).toEqual({
+      maxTurns: 2,
+      used: 3,
+      phase: "warned",
+    });
   });
 
   it("applies overrides on top of computed fields", () => {
@@ -300,15 +362,22 @@ describe("buildDetails", () => {
     const before = Date.now();
     const details = buildDetails(base, openRecord);
     const after = Date.now();
-    expect(details.durationMs).toBeGreaterThanOrEqual(before - openRecord.startedAt);
-    expect(details.durationMs).toBeLessThanOrEqual(after - openRecord.startedAt);
+    expect(details.durationMs).toBeGreaterThanOrEqual(
+      before - openRecord.startedAt,
+    );
+    expect(details.durationMs).toBeLessThanOrEqual(
+      after - openRecord.startedAt,
+    );
   });
 
   describe("model label", () => {
     const spawnBase = { ...base, modelName: "anthropic/claude-sonnet-5-5" };
 
     it("labels the model the record runs, over the one resolved at spawn", () => {
-      const details = buildDetails(spawnBase, { ...record, model: { provider: "openai", id: "gpt-5" } });
+      const details = buildDetails(spawnBase, {
+        ...record,
+        model: { provider: "openai", id: "gpt-5" },
+      });
       expect(details.modelName).toBe("openai/gpt-5");
     });
 

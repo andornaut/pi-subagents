@@ -9,6 +9,7 @@ vi.mock("#src/session/context", () => ({
 }));
 
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
+
 import {
   buildParentSnapshot,
   type ParentPromptOptions,
@@ -33,7 +34,9 @@ describe("buildParentSnapshot", () => {
   });
 
   it("captures systemPrompt from ctx.getSystemPrompt()", () => {
-    const snapshot = buildParentSnapshot(makeCtx({ getSystemPrompt: () => "my prompt" }));
+    const snapshot = buildParentSnapshot(
+      makeCtx({ getSystemPrompt: () => "my prompt" }),
+    );
     expect(snapshot.systemPrompt).toBe("my prompt");
   });
 
@@ -51,12 +54,16 @@ describe("buildParentSnapshot", () => {
 
   describe("project trust", () => {
     it("records a trusted parent as trusted", () => {
-      const snapshot = buildParentSnapshot(makeCtx({ isProjectTrusted: () => true }));
+      const snapshot = buildParentSnapshot(
+        makeCtx({ isProjectTrusted: () => true }),
+      );
       expect(snapshot.projectTrusted).toBe(true);
     });
 
     it("records an untrusted parent as untrusted", () => {
-      const snapshot = buildParentSnapshot(makeCtx({ isProjectTrusted: () => false }));
+      const snapshot = buildParentSnapshot(
+        makeCtx({ isProjectTrusted: () => false }),
+      );
       expect(snapshot.projectTrusted).toBe(false);
     });
   });
@@ -88,7 +95,9 @@ describe("buildParentSnapshot", () => {
 
   describe("portablePrompt", () => {
     it("is undefined when no prompt options were captured", () => {
-      expect(buildParentSnapshot(makeCtx(), false).portablePrompt).toBeUndefined();
+      expect(
+        buildParentSnapshot(makeCtx(), false).portablePrompt,
+      ).toBeUndefined();
     });
 
     it("is undefined when the captured options carry no operator-authored parts", () => {
