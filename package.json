@@ -95,6 +95,6 @@
     "verify:policy": "node scripts/verify-policy.mjs",
     "test": "vitest run",
     "test:watch": "vitest",
-    "prepare": "husky"
+    "prepare": "node scripts/prepare.mjs"
   }
 }
