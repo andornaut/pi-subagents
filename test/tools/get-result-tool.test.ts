@@ -959,7 +959,7 @@ describe("GetResultTool — TUI rendering", () => {
       asSdkTheme,
       undefined as never,
     );
-    return component.render(width);
+    return [...component.render(width)];
   }
 
   describe("result rendering", () => {

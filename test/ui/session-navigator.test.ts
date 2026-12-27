@@ -337,23 +337,23 @@ describe("TranscriptPane", () => {
       stripAnsi(makePane({ keys }).render(width).at(-1) ?? "");
 
     it("carries the scroll position on the left and the key hints on the right", () => {
-      const footer = footerAt(80);
+      const footer = footerAt(90);
       expect(footer.startsWith("── 3 lines · 100% ─")).toBe(true);
       expect(
         footer.endsWith(
-          " ↑↓ scroll · PageUp/PageDown · Home/End · Esc close ──",
+          " ↑↓ scroll · PageUp/PageDown · Ctrl+Home/Ctrl+End · Esc close ──",
         ),
       ).toBe(true);
     });
 
     it("names the keys the operator bound", () => {
       const footer = footerAt(
-        80,
+        90,
         keysWith({ "tui.altScreen.pageUp": "ctrl+b" }),
       );
       expect(
         footer.endsWith(
-          " ↑↓ scroll · Ctrl+B/PageDown · Home/End · Esc close ──",
+          " ↑↓ scroll · Ctrl+B/PageDown · Ctrl+Home/Ctrl+End · Esc close ──",
         ),
       ).toBe(true);
     });
@@ -373,7 +373,7 @@ describe("TranscriptPane", () => {
     it("names the tool-output toggle key when the terminal is wide enough", () => {
       expect(
         footerAt(100).endsWith(
-          " ↑↓ scroll · PageUp/PageDown · Home/End · Ctrl+O expand · Esc close ──",
+          " ↑↓ scroll · PageUp/PageDown · Ctrl+Home/Ctrl+End · Ctrl+O expand · Esc close ──",
         ),
       ).toBe(true);
     });
@@ -382,7 +382,7 @@ describe("TranscriptPane", () => {
       const footer = footerAt(100, keysWith({ "app.tools.expand": [] }));
       expect(
         footer.endsWith(
-          " ↑↓ scroll · PageUp/PageDown · Home/End · Esc close ──",
+          " ↑↓ scroll · PageUp/PageDown · Ctrl+Home/Ctrl+End · Esc close ──",
         ),
       ).toBe(true);
     });
@@ -419,8 +419,8 @@ describe("TranscriptPane", () => {
     const PAGE = 26;
     const PG_UP = "\x1b[5~";
     const PG_DN = "\x1b[6~";
-    const HOME = "\x1b[H";
-    const END = "\x1b[F";
+    const CTRL_HOME = "\x1b[1;5H";
+    const CTRL_END = "\x1b[1;5F";
 
     /** The numbered rows the pane shows, in order. */
     const visibleRows = (pane: TranscriptPane): number[] =>
@@ -472,7 +472,7 @@ describe("TranscriptPane", () => {
 
     it("jumps to the top", () => {
       const pane = longPane();
-      pane.handleInput(HOME);
+      pane.handleInput(CTRL_HOME);
       expect(visibleRows(pane)[0]).toBe(0);
     });
 
@@ -488,8 +488,8 @@ describe("TranscriptPane", () => {
           },
         }),
       );
-      pane.handleInput(HOME);
-      pane.handleInput(END);
+      pane.handleInput(CTRL_HOME);
+      pane.handleInput(CTRL_END);
       expect(visibleRows(pane).at(-1)).toBe(79);
 
       messages = rowsOf(90);
@@ -816,7 +816,7 @@ describe("SessionNavigatorHandler", () => {
       keysWith(),
       vi.fn(),
     );
-    return pane.render(width);
+    return [...pane.render(width)];
   }
 
   const noReadFile = (): string => {

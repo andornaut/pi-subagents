@@ -7,16 +7,17 @@ linkWorkspacePackages: false
 # Do not let individual scripts trigger an implicit, different installation.
 verifyDepsBeforeRun: false
 
-# Pi 1.0.0's own caret ranges otherwise resolve a mixed, untested Pi family.
+# Pi 1.6.1's own caret ranges otherwise resolve a mixed, untested Pi family.
 # Keep the standalone development graph on the release's tested major line.
 overrides:
-  "@earendil-works/chord": "1.0.0"
-  "@earendil-works/pi-agent-core": "1.0.0"
-  "@earendil-works/pi-ai": "1.0.0"
-  "@earendil-works/pi-codemode": "1.0.0"
-  "@earendil-works/pi-mcp": "1.0.0"
-  "@earendil-works/pi-telemetry": "1.0.0"
-  "@earendil-works/pi-tui": "1.0.0"
+  "@earendil-works/chord": "1.6.1"
+  "@earendil-works/pi-agent-core": "1.6.1"
+  "@earendil-works/pi-ai": "1.6.1"
+  "@earendil-works/pi-codemode": "1.6.1"
+  "@earendil-works/pi-mcp": "1.6.1"
+  "@earendil-works/pi-schema": "1.6.1"
+  "@earendil-works/pi-telemetry": "1.6.1"
+  "@earendil-works/pi-tui": "1.6.1"
   # Patched releases of development-only transitive dependencies.
   cross-spawn: "7.1.2"
   minimatch: "11.0.23"

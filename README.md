@@ -291,7 +291,7 @@ The viewer is framed by two rules in the style of pi's editor border, coloured f
 ```text
 ── Subagent (twin)  Refactor auth module · anthropic/claude-sonnet-5 • high ───────
 … transcript …
-── 142 lines · 87% ──────── ↑↓ scroll · PageUp/PageDown · Home/End · Esc close ──
+── 142 lines · 87% ─ ↑↓ scroll · PageUp/PageDown · Ctrl+Home/Ctrl+End · Esc close ──
 ```
 
 The top rule names the subagent, its task, model, and thinking level; the bottom carries the scroll position and key hints.
