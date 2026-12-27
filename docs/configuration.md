@@ -15,6 +15,7 @@ For the tools, commands, events, and service API, see the [README](../README.md)
 
 The `general-purpose` agent is a **parent twin** — it receives the parent's inherited identity and nothing of its own, so it follows the same rules the parent does.
 Explore and Plan use `replace` mode: the parent prompt is the cacheable base and their specialist read-only instructions are appended last, giving them the final say.
+Their read-only behavior is an instruction, not an enforced restriction: neither has `edit` or `write`, but both have `bash`, which can change files.
 
 Default agents can be **overridden** by a global agent file, or by a project file after both project-resource checks, with the same name (e.g. `general-purpose.md`).
 They can be **disabled** in the same authorized scope with `enabled: false` frontmatter.
@@ -440,6 +441,9 @@ A child of a trusted parent loads the project's settings, extensions, and skills
 The decision is captured when the agent spawns, like the rest of the parent state a child inherits.
 A queued agent keeps the decision from its spawn request, and a resumed agent keeps the session it was created with.
 An agent a workspace provider relocated to another directory, such as a git worktree, inherits the parent's decision rather than resolving one for that directory.
+
+Project trust does not cover context files such as `AGENTS.md` and `CLAUDE.md`.
+Pi loads them even in an untrusted project, and their instructions reach its children too.
 
 To give children a project's resources, trust the project in the parent: accept Pi's trust prompt, or launch with `--approve`.
 

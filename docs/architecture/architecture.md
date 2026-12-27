@@ -713,6 +713,8 @@ These policy and environment concerns were removed so the core stays narrow; eac
 - **Per-agent extension lifecycle control** (`extensions: false`, `isolated`, `noSkills`) — removed in #264; deny-at-use covers what `isolated` pretended to do for tools.
   Prevent-load ships instead as the global/project `excludedExtensionPackages` setting (#696): a provider seam was declined because no _extension_ wants to supply the policy, which would make the seam a vacant hook.
 
+This fork ships and requires neither `@gotgenes/pi-permission-system` nor `@gotgenes/pi-subagents-worktrees`; their controls are absent unless the operator installs them.
+
 ### Composition model
 
 In the target state, pi-subagents publishes events and a provider seam; other packages hook in:

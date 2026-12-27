@@ -46,6 +46,7 @@ Fork of [`@gotgenes/pi-subagents`](https://github.com/gotgenes/pi-packages/tree/
 - **Bounded context injection:** each model-facing tool result or notification is capped at 50,000 characters by default, preserving the head and a bounded tail for questions, updates, workspace notices, and transcript routes.
   The cap is configurable through `/subagents:settings`.
   Overlong paths use the session-viewer fallback, and full session records remain available.
+  The cap is per message, not a total context or token budget.
 - **Standalone reproducibility:** committed lockfile, frozen-install CI, unit and composition tests, packaged public-type consumer checks, and isolated real-SDK project-policy checks.
 - **No companion plugin requirement:** this fork does not install or require Gotgenes permission, worktree, or other third-party packages.
 
@@ -116,6 +117,9 @@ The underlying session transcript and cross-extension service record are not tru
 Each child's `notify_parent` update has a separate **2,000 UTF-16 code unit** cap by default.
 Set **Mid-run update cap** (`maxUpdateMessageChars`) in `/subagents:settings` to any integer from 1 through 1,000,000; children created afterwards use the current value, and the child is told when its update is cut.
 The parent-side model-message cap still applies to the resulting notification.
+
+The cap applies to each message separately.
+This extension does not limit the total across messages, a session's overall context or token use, or the parent conversation that `inherit_context` copies into a child.
 
 ### Concurrency
 
@@ -247,7 +251,7 @@ A report on a running subagent names what it is doing, the turns it has used, an
 
 The result renders as a compact three-line summary — status, stats, description, and a one-line preview.
 Press `Ctrl+O` to expand it to the full report, bounded so a long result cannot fill the terminal; the expanded view names the transcript path when it withholds anything.
-The complete report, including the conversation `verbose` requests, always reaches the model regardless of what the terminal shows.
+The model receives the report, including any conversation requested with `verbose`, up to the [per-message cap](#model-text-bounds), regardless of what the terminal shows.
 
 #### `steer_subagent`
 
@@ -350,7 +354,7 @@ Use `contextUsage.percent` (surfaced as `(NN%)` in the widget) for current conte
 
 ### For Extension Authors
 
-This package exposes two public subpath exports for companion extensions to import from the published tarball.
+This package exposes two public entry points for companion extensions to import.
 
 #### `@andornaut/pi-subagents` — cross-extension service contract
 
