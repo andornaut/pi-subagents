@@ -824,16 +824,21 @@ describe("composition root: child project trust", () => {
 });
 
 describe("composition root: session manager", () => {
-  it.skipIf(process.platform === "win32")(
-    "makes child transcript directories private",
-    async () => {
+  it.skipIf(process.platform === "win32").each([
+    ["existing", true],
+    ["missing", false],
+  ])(
+    "makes a child transcript directory that is %s private",
+    async (_state, exists) => {
       const io = (await captureSessionFactoryIO(makeParentRegistry().registry))
         .io;
       const root = mkdtempSync(join(tmpdir(), "pi-root-session-mode-"));
       const tasks = join(root, "tasks");
       try {
-        mkdirSync(tasks, { recursive: true });
-        chmodSync(tasks, 0o755);
+        if (exists) {
+          mkdirSync(tasks, { recursive: true });
+          chmodSync(tasks, 0o755);
+        }
 
         io.createSessionManager(root, tasks);
 

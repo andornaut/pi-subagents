@@ -9,7 +9,7 @@
  * Commands:
  */
 
-import { chmodSync, readFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import {
@@ -164,8 +164,9 @@ export default function (pi: ExtensionAPI) {
       deriveSessionDir: deriveSubagentSessionDir,
       createSessionManager: (cwd, dir) => {
         const sessionManager = SessionManager.create(cwd, dir);
-        // The SDK uses default modes and writes the first transcript later.
+        // The SDK creates the directory with its default mode, and only with the first transcript.
         // Keep the package-owned tasks directory private, including temp fallbacks.
+        mkdirSync(dir, { recursive: true });
         chmodSync(dir, 0o700);
         return sessionManager;
       },
