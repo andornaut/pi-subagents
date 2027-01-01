@@ -20,7 +20,7 @@ overrides:
   "@earendil-works/pi-tui": "1.6.1"
   # Patched releases of development-only transitive dependencies.
   cross-spawn: "7.1.2"
-  minimatch: "11.0.23"
+  minimatch: "11.0.33"
   undici: "8.14.1"
 
 catalog:
@@ -35,5 +35,5 @@ catalog:
   vitest: "^5.1.1"
 
 minimumReleaseAgeExclude:
-  - "@isaacs/nonrecursive-glob-match@1.1.11"
-  - minimatch@11.0.23
+  - "@isaacs/nonrecursive-glob-match@1.1.15"
+  - minimatch@11.0.33
